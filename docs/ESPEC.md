@@ -37,12 +37,16 @@ parte **inferior**, hueco arriba (ley `knobAngleCont` del Neve). Sin lecturas nu
 
 | Control | Rango | Default | Color |
 |---|---|---|---|
-| HF GAIN / FREQ | ±18 dB · 1.5–16 kHz | 0 · 10 kHz | **roja** |
-| HF BELL | shelf ↔ bell (Q 1.3) | shelf | botón |
-| HMF GAIN / FREQ / Q | ±18 dB · 600 Hz–7 kHz · Q 0.5–4 | 0 · 3 kHz · 1.4 | **verde** |
-| LMF GAIN / FREQ / Q | ±18 dB · 200 Hz–2.5 kHz · Q 0.5–4 | 0 · 1 kHz · 1.4 | **azul** |
-| LF GAIN / FREQ | ±18 dB · 30–450 Hz | 0 · 100 Hz | **negra** |
-| LF BELL | shelf ↔ bell (Q 1.3) | shelf | botón |
+| HF GAIN / FREQ | ±18 dB (shelf ±15) · 1.5–20 kHz | 0 · 10 kHz | **roja** |
+| HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
+| HMF GAIN / FREQ / Q | ±18 dB · 600 Hz–10 kHz · Q 0.5–4.5 | 0 · 3 kHz · 1.4 | **verde** |
+| LMF GAIN / FREQ / Q | ±18 dB · 160 Hz–2.2 kHz · Q 0.5–4.5 | 0 · 1 kHz · 1.4 | **azul** |
+| LF GAIN / FREQ | ±18 dB (shelf ±15) · 40–450 Hz | 0 · 100 Hz | **negra** |
+| LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
+
+*(rangos y Q = memorando SSL 82E242 **Rev.4** del 15-Nov-1985, fuente primaria en
+`docs/sch/ssl_82E242_eco.pdf`, transcrito en CIRCUITO §11.1; el techo en modo shelf es
+±15 dB y en bell ±18 dB — CIRCUITO §11.1)*
 | EQ IN / DYN SC / PRE DYN | 0/1 | EQ IN on | botones/LED |
 | EQ OVL (LED) | indicador de recorte del amp de EQ | — | LED |
 
@@ -81,16 +85,16 @@ taper de consola (−∞ … +10 dB, 0 a ~1/3 desde arriba; nudos lineales del `
 | 21 | Filters To Input | 0/1 | 0 |
 | 22 | Filters Dyn SC | 0/1 | 0 |
 | 23 | HF Gain | ±18 dB | 0 |
-| 24 | HF Freq | 1500..16000 Hz | 10000 |
+| 24 | HF Freq | 1500..20000 Hz | 10000 |
 | 25 | HF Bell | 0/1 | 0 |
 | 26 | HMF Gain | ±18 dB | 0 |
-| 27 | HMF Freq | 600..7000 Hz | 3000 |
-| 28 | HMF Q | 0.5..4 | 1.4 |
+| 27 | HMF Freq | 600..10000 Hz | 3000 |
+| 28 | HMF Q | 0.5..4.5 | 1.4 |
 | 29 | LMF Gain | ±18 dB | 0 |
-| 30 | LMF Freq | 200..2500 Hz | 1000 |
-| 31 | LMF Q | 0.5..4 | 1.4 |
+| 30 | LMF Freq | 160..2200 Hz | 1000 |
+| 31 | LMF Q | 0.5..4.5 | 1.4 |
 | 32 | LF Gain | ±18 dB | 0 |
-| 33 | LF Freq | 30..450 Hz | 100 |
+| 33 | LF Freq | 40..450 Hz | 100 |
 | 34 | LF Bell | 0/1 | 0 |
 | 35 | Output Fader | −80 (=−∞) .. +10 dB | 0 |
 | 36 | Polarity | 0/1 | 0 |
@@ -204,7 +208,7 @@ con ganancia unity). Conmutación **sin clicks**: dip coseno ~2 ms + carga del F
 
 | Probe | Target |
 |---|---|
-| `probe_eq` | Curvas por banda/Q/gain coherentes con S2/S5/S12; techos de gain **±18 dB**; picos de bell en LF 80 Hz / LMF 1 k / HMF 3 k / HF 12 k con gain al máximo (S5) |
+| `probe_eq` | Curvas por banda/Q/gain coherentes con S2/S5/S12 + memorando Rev.4 (§11.1); techos **shelf ±15 / bell ±18 dB**; Q bell HF 1.0 / LF 1.7; picos de bell en LF 80 Hz / LMF 1 k / HMF 3 k / HF 12 k con gain al máximo (S5) |
 | `probe_filters` | HPF 18 dB/oct y LPF 12 dB/oct medidos; −3 dB en la frecuencia leída; OUT = plano ±0.1 dB |
 | `probe_drive` | Drive 0 = plano ±0.1 dB; con drive máx: **H3/H5 > H2** y THD decreciente de 60 Hz → 5 kHz |
 | `probe_mk` | make-up 0 dB @ +10 y +15 dB @ −20; salida ±2 dB constante al barrer umbral |

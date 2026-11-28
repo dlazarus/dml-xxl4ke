@@ -8,3 +8,8 @@ core
 .cache/
 compile_commands.json
 .clangd/
+
+# SDK CLAP: build.sh lo clona si falta (1.2.9) — no versionarlo
+third_party/
+# rasterizados de trabajo de los esquemáticos (los PDF son la fuente)
+docs/sch/*.png

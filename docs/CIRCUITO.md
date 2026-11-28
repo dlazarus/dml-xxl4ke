@@ -312,3 +312,104 @@ Waves es su manual (S7), que sí está leído íntegro.
    escalar 3…30 ms con la pendiente del frente de onda.
 5. Escala angular/leyes de las perillas (taper) para que las etiquetas del frontal (0/±15/±18,
    Hz, kHz, ms, s) caigan donde deben en la GUI.
+
+## 11. Lectura de esquemáticos ka-electronics — sesión 2 (2026-11-28)
+
+PDFs en `docs/sch/` (rasterizados `pdftoppm`, sin capa de texto → lectura por visión).
+
+### 11.1 `ssl_82E242_eco.pdf` — **no es un esquema: es el memorando SSL del 15-Nov-1985
+(Trevor S, "The 82E242 Rev. 4")**. Specs primarias, citadas literal:
+
+| Banda | Amplitud | Frecuencia | Q |
+|---|---|---|---|
+| HF | ±15 dB shelf / ±18 dB bell (±1 dB) | 1.5–20 kHz (±10 %) | bell **1.0** (±10 %) — bajada de 1.7 en Rev.4 |
+| HMF | ±15 dB (lowest Q) / ±18 dB (highest Q) | 600 Hz–10 kHz (±10 %) | **0.5–4.5 variable** (±15 %) |
+| LMF(IMF) | ±15/±18 igual | 160 Hz–2.2 kHz | 0.5–4.5 |
+| LF | ±15 dB shelf / ±18 dB bell | 40–450 Hz | bell **1.7** |
+
+> *"The Q of the HF section on bell has been decreased from approx 1.7 to 1.0, to make
+> something that is felt by most people to be less extreme and more generally useful
+> (the Q on the '02 is approx 0.6)."*
+
+Cambios de componentes a Rev.4: R6,44→5K1 · R7,45→2K4 · R81→33K · R87→7K5 · R69,71→680R ·
+RV1,4 (HF+LF Q pots)→10K. Set-up: *"Set Q pots for +18 dB boost with frequency pots at mid
+position, and highest Q (MFs) or bell (HF, LF) selected."*
+**→ Corregimos ESPEC: HF 1.5–20 k, HMF 600–10 k, LMF 160–2.2 k, LF 40–450, Q 0.5–4.5,
+bell Q HF 1.0 / LF 1.7, techo shelf ±15 / bell ±18.** (La '242 de consola E es Rev.4/5,
+dibujo T82242-70 "ASSY REV No 5", Rev.4 Jan-86 "CAPACITOR ADD, ADJ R3".)
+
+### 11.2 `ssl_82E242.pdf` (2 h) — topología por banda ("EQUALISER FILTERS", T82242-70)
+Notas del dibujo: *"ALL IC's 5534N"* (NE5534), *"ALL DIODES 1S44"*, resistencias *=0.5 %.
+- **Arquitectura por banda = dos op-amps**: (a) filtro de la banda (T1 HF, T4 HMF, T6/T8 LMF,
+  T9 LF) y (b) amplificador sumador boost/cut (T2, T5, T7, T10) con el **pote BOOST/CUT
+  25K LIN** en la rama de realimentación (R11/R16 1K0*, ladder C6 220pF + R12/R13 4K75*,
+  R94/R95 12K): la posición del pote de gain mete cero/polo en el lazo → shelf o bell.
+- **Frecuencia**: pote doble **50K Alog/Alog** ("HF f 50K Alog/Alog", "HMF f 50K Alog Alog",
+  "LMF f", "LF f 50K Alog Alog") en serie con C fijos: HF C5 2n2 (+C4 220pF), HMF C10 4n7
+  (+C13 22n), LMF C12 22n (+C13 22n), LF C18 33n y C19 47n → **fc ≈ 1/(2π·Rpot·C)**: el rango
+  sale (2n2·1.5k→~48k? R 50K: 1/(2π·50k·2.2n)=1.45 kHz; C5 + Rmin → 20 kHz: cuadra con el
+  memorando). **Log-frecuencia real = taper Alog del pote**, no lineal.
+- **Q**: RV1 10K "SET HF Q" y RV3 "SET LMF Q RV3", RV6 "SET LF Q": el pote de Q (con
+  R6 5K1+R7 2K4 de tope) deriva a tierra la rama C6 100µF del amortiguamiento del filtro —
+  ley de Q por división en el lazo, trimmer de calibración. En bell el C de realimentación
+  pasa por J112/F2 (conmutación shelf↔bell: HF J112 "C2 2µ2/R81 33K/R82 100K/R83 10M";
+  LF **SHELF/BELL por C16 33nF vs C17 40nF** — dos redes distintas, no un mismo filtro).
+- **LF "filter corner"**: red T12 con RV5 "UNITY GAIN SET" y R59/R60 1K8 + 47K Alog TRIPLE
+  (+SWITCH) — el LF shelf usa un conmutador triple (posiciones a/b/c).
+- **HF FILTER de salida**: tras el EQ, T13 "HF FILTER" con C43 68n + C44 3n3 + dual 10K LIN
+  (+SWITCH) = **DC/estante de aire post-EQ fijo** (recorte HF global), no es una banda más.
+- Salida: C46/C47 220µF + R75 10R; alimentación ±18 V con D1 3v3/R92 ajuste; entrada
+  "EQ INPUT" pin 48 con R50 1M, C1/C22 220µF 25V.
+
+### 11.3 `ssl_82E10.pdf` (2 h, Rev.12 Oct-84 "DYNAMICS SECTION" T82010-71)
+- **Detector = AD536J (TrueRMS-DC)** — T1 "AD536J", notas *"LAW = 10 dB = 1 V"*: tras el
+  conversor la ley es **logarítmica 10 dB/V** (los amps con transistores en el lazo — BC184/
+  BC212/BC184 T3/T4 — son los log/anti-log). **Sidechain**: pin 25 → R1 100K (AJUST SYM) →
+  C1 10µ → R2 6K2 → R3 10K → AD536; R7 36K + C (C2 3n3) fijan la balística del AD536.
+  → Confirmado: detección RMS (S2/S3/S4), GR en dB lineal de tensión.
+- **VCA = DBX2151** en el camino de audio (entrada pin 60 → C10 2µ2 → DBX2151 → T9 5534 →
+  salida pin 61 R84 10R), con nota **"10 dB = 2 V S"** → ley dB-lineal 5 dB/V. ✔ (decisión ESPEC §5).
+- **THRESHOLD "10K LIN.DUAL" y RATIO "10K LIN.DUAL"**: **potes DOBLES acoplados** → el
+  segundo elemento del umbral genera la **ganancia fija ligada a la posición (make-up estático)**
+  — mecanismo confirmado; el valor exacto del coeficiente (nuestro k=0.5, 15 dB al fondo)
+  **no es legible a esta resolución** → queda como decisión de proyecto (ESPEC §6).
+- **Attack**: conmutador "ATTACK" pin 21: **22 SLOW** (R22 1K + C5 3µ3 → τ≈3 ms), **FAST 19**
+  (R19 300R + C5 3µ3 → τ≈0.3 ms… con C total efectiva), **AUTO** vía T4 BC212 (corriente de
+  carga proporcional a la pendiente ⇒ ataque program-dependent: **la red es un seguidor de
+  pendiente, no un τ fijo** — valida la ley d|x|/dt de ESPEC §7). C6 22µ trimmer.
+- **Release**: 250K LOG con diodo D7 y C de integración (C6 22µ trimmer, "0V RELEASE"),
+  R23 10K; descarga exponencial ⇒ release logarítmico ✔.
+- **Gate/Expander**: segundo camino conmutado "EXPAND/GATE"; **EXPAND THRESHOLD 25K LIN**,
+  **RANGE 25K LIN** (pin 31) con trimmer "*", **RELEASE 250K LOG** + **AUTO** (R47 10K/R108
+  27K), C9 6µ8; diodos de conmutación (D10/D11 6V6, D13/D14, D9/D8) suman las tensiones de
+  control en el VCA común (GR comp+exp en serie, ✔ ESPEC §7).
+- **Histéresis**: **no hay red dedicada de histéresis** en el dibujo (no se ve +feedback en
+  comparador). La "sensación de histéresis" nace de la interacción A/R + AUTO + RANGE, coherente
+  con "aumenta al bajar el umbral". **Mantenemos 5 dB (dato del usuario) como comportamiento**,
+  anotando que el circuito real no fija una histéresis constante.
+- **LINK**: "SW 2A LINK" con C1 0.1µ y diodos (OR de tensiones de control) → **enganche por
+  máximos (dominante gana)** ✔ ESPEC §5.
+- Medidor: drivers de LEDs T5/T6/T7 con umbrales **3/6/10/14/20 dB** (R 3K0 + LED por escala).
+
+### 11.4 `ssl_82E149.pdf` (previo activo) — entrada de línea
+- **-20 dB PAD** (relé, R8 100K/R5,R6 1K4) y **"LINE TRIM ±20dB 22K LIN CT INO"** → nuestro
+  TRIM ±20 dB coincide con el control real. **Limitación por zener D1–D4 6V8** (par de
+  zener en antiparalelo tras R15/R16 15K): recorte duro simétrico ~±6.8 V antes del buffer.
+  El trafo JT-115K-E está en la vía MIC (82E01, fuera de alcance) → el peso en graves de
+  nuestro DRIVE es decisión de proyecto (impares + LF), no un elemento del previo de línea.
+- Ganancia fija tras el buffer (T1/T2 con trimmers 5K1/2K4/5K1*) = "unity set"; fader select
+  (RC1A/RC1B reed + T10) ya es la etapa de fader de canal.
+
+### 11.5 Estado de los 5 huecos de §10
+1. **Resuelto** (11.1/11.2): topología, op-amps 5534N, leyes freq (Alog+RC), Q por división,
+   shelf/bell por redes distintas; overshoot del estante = consecuencia del lazo (se ajusta en F2).
+2. **Parcialmente resuelto** (11.3): RMS = AD536J con balística R7 36K (+C), ataque AUTO por
+   seguidor de pendiente, release log por 250K LOG; **make-up: mecanismo (LIN.DUAL acoplado)
+   confirmado, constante k sigue siendo decisión propia**.
+3. **Resuelto con matiz** (11.4): el recorte del previo de línea es simétrico (zener 6V8); el
+   peso en graves es del trafo MIC (fuera de alcance) → DRIVE = diseño propio documentado.
+4. **Resuelto** (11.3): la red AUTO (T4 BC212) carga el condensador de ataque con corriente
+   proporcional a la pendiente → ley 3…30 ms por d|x|/dt de ESPEC §7.
+5. **Pendiente (GUI, F4)**: la ley de los pots Alog reales no es lineal; en CLAP el valor del
+   parámetro ya es Hz/dB reales — solo afecta a la sensación del drag (curva de arrastre),
+   se ajusta en F4.
