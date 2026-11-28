@@ -40,6 +40,9 @@ def guid():
     return "{" + str(uuid.uuid4()).upper() + "}"
 
 
+# Volumen de item por escena (lineal): el material sintético va a tope y la
+# mezcla real viene de máster comercial; sin esto el máster de REAPER clippea y
+# la distorsión de recorte se confunde con el carácter del plugin.
 # (nombre pista, marker, wav, posición item, duración item, kwargs del estado)
 SCENES = [
     ("1 EQ pink · sedección", "1 EQ: pink noise + EQ típico (shelf LF/HF + bells medios)",
@@ -177,8 +180,8 @@ TRACK = """  <TRACK {{{tg}}}
     MIDIOUT -1 -1
     MAINSEND 1 0
     <FXCHAIN
-      WNDRECT 32 32 676 896
-      SHOW 0
+      WNDRECT {rect}
+      SHOW {show}
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
@@ -206,7 +209,7 @@ TRACK = """  <TRACK {{{tg}}}
       IGUID {ig}
       IID 1
       NAME {wav}
-      VOLPAN 1 0 1 -1
+      VOLPAN {vol} 0 1 -1
       SOFFS 0
       PLAYRATE 1 1 0 -1 0 0.0025
       CHANMODE 0
@@ -219,16 +222,23 @@ TRACK = """  <TRACK {{{tg}}}
 """
 
 
+# volumen de item por escena (mismo orden que SCENES)
+VOLS = [1.0, 0.8, 1.0, 0.8, 0.8, 0.7, 0.7, 0.8, 0.7, 0.8]
+
+
 def main():
     out = [HEADER]
     for i, (name, marker, wav, pos, dur, kw) in enumerate(SCENES, 1):
         out.append(MARKER.format(i=i, pos=pos, text=marker))
     for i, (name, marker, wav, pos, dur, kw) in enumerate(SCENES, 1):
-        if i == 1:
-            pass
+        # la cadena de la pista 1 se abre al cargar y a la derecha del todo,
+        # para no tapar la lista de pistas (posición determinista)
+        rect = "1008 56 880 896" if i == 1 else "32 32 676 896"
+        show = 1 if i == 1 else 0
         out.append(TRACK.format(tg=guid()[1:-1], name=name, st=state(**kw),
                                 fxg=guid(), ig=guid(), sg=guid(), pos=pos,
-                                dur=dur, wav=wav))
+                                dur=dur, wav=wav, vol=VOLS[i - 1],
+                                rect=rect, show=show))
     out.append(">  \n")
     path = os.path.join(ROOT, "test-xxl4ke.rpp")
     with open(path, "w") as f:
