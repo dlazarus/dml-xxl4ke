@@ -1,0 +1,10 @@
+build/
+build-rel/
+*.o
+*.so
+*.clap
+*.wasm
+core
+.cache/
+compile_commands.json
+.clangd/
