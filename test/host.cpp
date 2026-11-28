@@ -183,25 +183,93 @@ int main(int argc, char **argv) {
   printf("       pasamano: err max L=%.2e R=%.2e\n", maxErrL, maxErrR);
   CHECK(maxErrL < 1e-6 && maxErrR < 1e-6, "pasamano exacto L y R (F0)");
 
-  // con todos los params movidos sigue siendo pasamano (F0)
+  // Con params de dinámica movidos pero DYN_IN=0 sigue el pasamano; y con
+  // DYN_IN=1 la dinámica E responde (make-up + GR de ley sobre la senoidal).
   {
     InQueue iq{};
     iq.n = 12;
-    double vals[12] = {6.5, 0.8, 1, 0.6, 0.4, 1, 1, 1, 8, -12, 0.8, 1};
+    //              TRIM DRV DRV_ON HPF LPF DYNin CMPin EXPin RATIO THR REL FAST
+    // (DRV=0 con boton ON: el drive no debe alterar el pasamano)
+    double vals[12] = {0, 0, 1, 0, 0, 0, 1, 1, 8, -12, 0.8, 1};
     for (int i = 0; i < 12; ++i) fillEv(iq.evs[i], i, vals[i]);
     const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
     clap_process_t pr2 = mkProc(&INQ);
     memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
     p->process(p, &pr2);
+    clap_process_t idle0 = mkProc(&EMPTYQ);
+    p->process(p, &idle0);
     double e = 0;
     for (uint32_t i = 0; i < N; ++i) {
       e = std::max(e, fabs((double)outL[i] - inL[i]));
       e = std::max(e, fabs((double)outR[i] - inR[i]));
     }
-    CHECK(e < 1e-6, "params movidos: sigue pasamano (F0, DSP llega en F2)");
+    CHECK(e < 1e-6, "params de dinamica con DYN off: sigue pasamano");
     double v = 0;
     prm->get_value(p, 9, &v);
     CHECK(v == -12, "get_value refleja el evento param del host");
+
+    // DYN_IN on: senoidal -3 dBFS, thr -12, R=8, FAST, mk=11
+    //   x = +9 > rodilla -> GR = (1-1/8)*9 = 7.875 -> ganancia neta +3.125 dB
+    InQueue iq1{}; iq1.n = 1;
+    fillEv(iq1.evs[0], 5, 1.0);   // P_DYN_IN on
+    const clap_input_events_t INQ1 = {&iq1, InQueue::size, InQueue::get};
+    clap_process_t prD = mkProc(&INQ1);
+    p->process(p, &prD);
+    clap_process_t idleD = mkProc(&EMPTYQ);
+    for (int k = 0; k < 8; ++k) p->process(p, &idleD);   // ~0.19 s: regimen
+    double sq = 0;
+    for (uint32_t i = 0; i < N; ++i) sq += (double)outL[i] * (double)outL[i];
+    double gainDb = 10 * log10(sq / (N * 0.5 * 0.5));    // RMS_out^2 / RMS_in^2
+    printf("       DYN on: ganancia neta medida = %+.2f dB (esperado +3.13)\n", gainDb);
+    CHECK(std::fabs(gainDb - 3.125) < 0.6, "DYN on: ganancia neta = mk-GR (+3.1 dB)");
+
+    // todo fuera de circuito: vuelve el pasamano
+    InQueue iq2{}; iq2.n = 6;
+    int ids[6] = {5, 6, 7, 8, 9, 10};
+    double rv[6] = {0, 0, 0, 2, 0, 0.5};
+    for (int i = 0; i < 6; ++i) fillEv(iq2.evs[i], ids[i], rv[i]);
+    const clap_input_events_t INQ2 = {&iq2, InQueue::size, InQueue::get};
+    clap_process_t prR = mkProc(&INQ2);
+    p->process(p, &prR);
+    clap_process_t idleR = mkProc(&EMPTYQ);
+    p->process(p, &idleR);
+    memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
+    clap_process_t prR2 = mkProc(&EMPTYQ);
+    p->process(p, &prR2);
+    e = 0;
+    for (uint32_t i = 0; i < N; ++i) {
+      e = std::max(e, fabs((double)outL[i] - inL[i]));
+      e = std::max(e, fabs((double)outR[i] - inR[i]));
+    }
+    CHECK(e < 1e-6, "DYN off de nuevo: pasamano exacto");
+
+    // DRIVE on (0.8): salida finita y NO lineal (difiere del pasamano); al
+    // apagarlo vuelve la recta
+    InQueue iqD{}; iqD.n = 2;
+    fillEv(iqD.evs[0], 1, 0.8); fillEv(iqD.evs[1], 2, 1.0);   // DRIVE, DRIVE_ON
+    const clap_input_events_t INQD = {&iqD, InQueue::size, InQueue::get};
+    clap_process_t prD2 = mkProc(&INQD);
+    p->process(p, &prD2);
+    clap_process_t idleD2 = mkProc(&EMPTYQ);
+    for (int k = 0; k < 3; ++k) p->process(p, &idleD2);
+    CHECK(finiteBuf(outL, N) && finiteBuf(outR, N), "DRIVE on: salida finita");
+    double eD = 0;
+    for (uint32_t i = 0; i < N; ++i) eD = std::max(eD, fabs((double)outL[i] - inL[i]));
+    CHECK(eD > 0.01, "DRIVE on: senal modificada (no pasamano)");
+    InQueue iqD0{}; iqD0.n = 2;
+    fillEv(iqD0.evs[0], 1, 0.0); fillEv(iqD0.evs[1], 2, 0.0);
+    const clap_input_events_t INQD0 = {&iqD0, InQueue::size, InQueue::get};
+    clap_process_t prD3 = mkProc(&INQD0);
+    p->process(p, &prD3);
+    memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
+    clap_process_t prD4 = mkProc(&EMPTYQ);
+    p->process(p, &prD4);
+    eD = 0;
+    for (uint32_t i = 0; i < N; ++i) {
+      eD = std::max(eD, fabs((double)outL[i] - inL[i]));
+      eD = std::max(eD, fabs((double)outR[i] - inR[i]));
+    }
+    CHECK(eD < 1e-6, "DRIVE off: pasamano exacto de nuevo");
   }
 
   // mono-in: 1 canal de entrada, 2 de salida (sale por L la misma señal)
@@ -218,6 +286,29 @@ int main(int argc, char **argv) {
       e = std::max(e, fabs((double)outR[i] - inL[i]));
     }
     CHECK(e < 1e-6, "mono-in: la misma senal sale por L y R");
+  }
+
+  // POWER off = bypass PURO: EQ a tope sigue pasando recta (solo fader/Ø)
+  {
+    InQueue iq{};
+    iq.n = 2;
+    fillEv(iq.evs[0], 23, 18.0);   // HF gain +18
+    fillEv(iq.evs[1], 38, 0.0);    // POWER off
+    const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
+    clap_process_t pr2 = mkProc(&INQ);
+    memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
+    p->process(p, &pr2);
+    clap_process_t idleB = mkProc(&EMPTYQ);
+    p->process(p, &idleB);
+    double e = 0;
+    for (uint32_t i = 0; i < N; ++i) e = std::max(e, fabs((double)outL[i] - inL[i]));
+    CHECK(e < 1e-3, "POWER off: bypass puro con EQ+18 (err<1e-3)");
+    // POWER on otra vez + EQ a 0
+    InQueue iq2{}; iq2.n = 2;
+    fillEv(iq2.evs[0], 23, 0.0); fillEv(iq2.evs[1], 38, 1.0);
+    const clap_input_events_t INQ2 = {&iq2, InQueue::size, InQueue::get};
+    clap_process_t pr3 = mkProc(&INQ2);
+    p->process(p, &pr3);
   }
 
   CHECK(g_pushed == 0, "no se re-emiten eventos que envió el host");

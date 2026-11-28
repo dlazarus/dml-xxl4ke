@@ -1,27 +1,427 @@
 #pragma once
 // ---------------------------------------------------------------------------
-// DSP del Apolo XXL 4k E. Fase 0: PASAMANO estéreo (float in-place).
-// Las fases F2/F3 irán añadiendo: TRIM/DRIVE, filtros 18/12 dB/oct, EQ '242,
-// dinámica RMS + make-up, ruteo, oversampling x4 (ver docs/ESPEC.md §4-§9).
+// DSP del Apolo XXL 4k E — ver docs/ESPEC.md y docs/CIRCUITO.md §11.
+//  F0: pasamano.
+//  F2.1 (esta sesión): TRIM + filtros (HPF 3er orden 18 dB/oct, LPF 2º 12 dB/oct)
+//      + EQ '242 Rev.4 (LF/LMF/HMF/HF; shelf ±15 con Q=1.., bell ±18; Q bell
+//      HF 1.0 / LF 1.7; medios Q 0.5–4.5) + fader/polaridad de salida.
+//  Pendientes F2.2+: DRIVE, dinámica RMS+make-up, ruteo, OS x4, metering.
+// Topologías de referencia (esquema '242): cada banda = filtro + sumador
+// boost/cut; aquí biquads RBJ como caja blanca, corregidos contra probes.
 // ---------------------------------------------------------------------------
 #include <cmath>
 #include <cstring>
+#include "params.h"
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+// ---- biquad (Transposed Direct Form II, double) ----------------------------
+struct Biquad {
+  double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0;
+  double z1 = 0, z2 = 0;
+
+  void reset() { z1 = z2 = 0; }
+  inline double process(double x) {
+    double y = b0 * x + z1;
+    z1 = b1 * x - a1 * y + z2;
+    z2 = b2 * x - a2 * y;
+    return y;
+  }
+  // respuesta compleja en f (para probes)
+  void response(double f, double sr, double *magDb, double *phzDeg) const {
+    double w = 2 * M_PI * f / sr;
+    double c1 = std::cos(w), s1 = std::sin(w);
+    double c2 = std::cos(2 * w), s2 = std::sin(2 * w);
+    double nr = b0 + b1 * c1 + b2 * c2, ni = -(b1 * s1 + b2 * s2);
+    double dr = 1 + a1 * c1 + a2 * c2, di = -(a1 * s1 + a2 * s2);
+    double mr = nr * dr + ni * di, mi = ni * dr - nr * di;
+    double den = dr * dr + di * di;
+    if (magDb) *magDb = 10 * log10((mr * mr + mi * mi) / (den ? den * den : 1e-30));
+    if (phzDeg) *phzDeg = atan2(mi, mr) * 180 / M_PI;
+  }
+};
+
+// ---- secciones estándar -----------------------------------------------------
+// HPF de 1er orden (prototipo s/(s+1)) — para el cascado de 18 dB/oct
+static inline void setHpf1(Biquad &b, double fc, double sr) {
+  double K = tan(M_PI * fc / sr);
+  double d = 1.0 + K;
+  b.b0 = 1.0 / d; b.b1 = -1.0 / d; b.b2 = 0;
+  b.a1 = (K - 1.0) / d; b.a2 = 0;
+}
+// HPF 2º orden, Q=1 (prototipo 1/(s²+s+1)): 0 dB en fc → con el de 1er orden
+// el conjunto da −3 dB exactos en fc y 18 dB/oct asintóticos.
+static inline void setHpf2(Biquad &b, double fc, double sr, double Q = 1.0) {
+  double w = 2 * M_PI * fc / sr, cs = cos(w), al = sin(w) / (2 * Q), d = 1 + al;
+  b.b0 = (1 + cs) / 2 / d; b.b1 = -(1 + cs) / d; b.b2 = (1 + cs) / 2 / d;
+  b.a1 = -2 * cs / d; b.a2 = (1 - al) / d;
+}
+// LPF 2º Butterworth (12 dB/oct, −3 dB en fc)
+static inline void setLpf2(Biquad &b, double fc, double sr, double Q = 0.70711) {
+  double w = 2 * M_PI * fc / sr, cs = cos(w), al = sin(w) / (2 * Q), d = 1 + al;
+  b.b0 = (1 - cs) / 2 / d; b.b1 = (1 - cs) / d; b.b2 = (1 - cs) / 2 / d;
+  b.a1 = -2 * cs / d; b.a2 = (1 - al) / d;
+}
+
+// ---- EQ '242 Rev.4 ----------------------------------------------------------
+// Fórmulas EXACTAS del RBJ Audio-EQ-Cookbook (musicdsp.org, txt oficial):
+//   A = 10^(dBgain/40); al(shelf) = sin/2*sqrt((A+1/A)(1/S-1)+2).
+// Bell: pico en f0 = A^2 = gain dB exactos; boost/cut son inversos exactos
+// (espejo log, propiedad del prototipo H(s)=(s²+s(A/Q)+1)/(s²+s/(AQ)+1)).
+// Shelf: LF = lowShelf, HF = highShelf; techo ±15 en shelf lo impone update().
+// El '242 real tiene leve overshoot en el estante: cero/polo extra si probe_eq
+// no casa (ver ESPEC §10).
+static inline void setBell(Biquad &b, double f, double sr, double gainDb, double Q) {
+  double A = pow(10.0, gainDb / 40.0);
+  double w = 2 * M_PI * f / sr, cs = cos(w), al = sin(w) / (2 * Q), d = 1 + al / A;
+  b.b0 = (1 + al * A) / d; b.b1 = -2 * cs / d; b.b2 = (1 - al * A) / d;
+  b.a1 = -2 * cs / d; b.a2 = (1 - al / A) / d;
+}
+static inline void setLowShelf(Biquad &b, double f, double sr, double gainDb, double S = 1.0) {
+  double A = pow(10.0, gainDb / 40.0);
+  double w = 2 * M_PI * f / sr, c = cos(w), sn = sin(w);
+  double al = (sn / 2.0) * sqrt((A + 1.0 / A) * (1.0 / S - 1.0) + 2.0);
+  double sa = 2.0 * sqrt(A) * al;
+  double den = (A + 1) + (A - 1) * c + sa;
+  b.b0 = A * ((A + 1) - (A - 1) * c + sa) / den;
+  b.b1 = 2.0 * A * ((A - 1) - (A + 1) * c) / den;
+  b.b2 = A * ((A + 1) - (A - 1) * c - sa) / den;
+  b.a1 = -2.0 * ((A - 1) + (A + 1) * c) / den;
+  b.a2 = ((A + 1) + (A - 1) * c - sa) / den;
+}
+static inline void setHighShelf(Biquad &b, double f, double sr, double gainDb, double S = 1.0) {
+  double A = pow(10.0, gainDb / 40.0);
+  double w = 2 * M_PI * f / sr, c = cos(w), sn = sin(w);
+  double al = (sn / 2.0) * sqrt((A + 1.0 / A) * (1.0 / S - 1.0) + 2.0);
+  double sa = 2.0 * sqrt(A) * al;
+  double den = (A + 1) - (A - 1) * c + sa;
+  b.b0 = A * ((A + 1) + (A - 1) * c + sa) / den;
+  b.b1 = -2.0 * A * ((A - 1) + (A + 1) * c) / den;
+  b.b2 = A * ((A + 1) + (A - 1) * c - sa) / den;
+  b.a1 = 2.0 * ((A - 1) - (A + 1) * c) / den;
+  b.a2 = ((A + 1) - (A - 1) * c - sa) / den;
+}
+
+// ---- EQ por banda -----------------------------------------------------------
+struct EqBand {
+  Biquad bq;
+  double gain = 0, freq = 1000, q = 1.4;
+  bool bell = false;
+  bool lowShelf = false;      // en modo shelf: LF=low, HF=high
+
+  // shelf: techo ±15 dB (Rev.4); bell: ±18 dB
+  void update(double sr) {
+    double g = gain;
+    if (!bell && g > 15.0) g = 15.0;
+    if (!bell && g < -15.0) g = -15.0;
+    if (bell) setBell(bq, freq, sr, g, q);
+    else if (lowShelf) setLowShelf(bq, freq, sr, g, 1.0);
+    else setHighShelf(bq, freq, sr, g, 1.0);
+  }
+};
+
+// ---- mapeos de los potenciómetros (ESPEC §2; ley Alog de los pots reales) ---
+static inline double hpfHzFromKnob(double t) {   // 0=OUT; 20 Hz → 500 Hz exp
+  return t <= 1e-4 ? 0.0 : 20.0 * pow(25.0, t);
+}
+static inline double lpfHzFromKnob(double t) {   // 0=OUT; 3 kHz → 22 kHz exp
+  return t <= 1e-4 ? 0.0 : 3000.0 * pow(22000.0 / 3000.0, t);
+}
+
+// ---- DSP completo (canal) ----------------------------------------------------
+// ---- DRIVE (F2.3): saturacion asimetrica propia, no clon ---------------------
+// Documentado como diseno propio (82E149 recorta con zener simetrico 6V8; el
+// caracter "impares + graves gordos" del canal E viene del transformador MIC,
+// fuera de alcance). Modelo:
+//   1) estante LF +6·drive dB a 150 Hz ANTES del clipper -> los graves se
+//      saturan antes (mas peso en LF, como oimos en la mesa);
+//   2) curvatura asimetrica x + c2*x^2 (c2 = 0.22·drive) -> par moderado;
+//   3) tanh(k*x), k = 1 + 5·drive -> saturacion suave con dominance de
+//      IMPARES (mas 3er/5o arm. que el Neve, que es predominantemente par);
+//   4) ganancia de pequena senal = 1 (tanh(k x)/k) -> el knob solo ensucia.
+// OS x4 en la etapa: interpolacion lineal + tanh a 4x, LP 2xButterworth 20 kHz
+// (corta imagenes a 3sr/2 y alias de harmonicos altos antes del downsample).
+struct DriveStage {
+  Biquad shelf;              // a tasa OS
+  Biquad lpA, lpB;           // anti-alias post-clipper, a tasa OS
+  double xPrev = 0;
+  double dcL = 0;            // bloqueador DC (un polo, ~8 Hz): LP del offset
+  double k = 1, c2 = 0;
+  void reset() { xPrev = 0; dcL = 0; }
+  void configure(double drive, double sr) {
+    double osr = 4.0 * sr;
+    k = 1.0 + 5.0 * drive;
+    c2 = 0.22 * drive;
+    setLowShelf(shelf, 150.0, osr, 6.0 * drive);
+    setLpf2(lpA, 20000.0, osr);
+    setLpf2(lpB, 20000.0, osr);
+  }
+  double step(double x, double &yOut) {   // sub-paso a tasa OS
+    double y = shelf.process(x);
+    y = y + c2 * y * y;
+    y = std::tanh(k * y) / k;
+    y = lpA.process(y);
+    y = lpB.process(y);
+    yOut = y;
+    return y;
+  }
+  // DC blocker a tasa base (HP un polo ~8 Hz): quita el offset de la asimetria
+  double dcBlock(double y, double sr) {
+    const double a = exp(-2 * M_PI * 8.0 / sr);
+    dcL = a * dcL + (1.0 - a) * y;    // componente DC (lowpass)
+    return y - dcL;                   // HP = todo - DC
+  }
+};
+
+struct XxlChannel {
+  DriveStage drive;
+  // lineal
+  double trimDb = 0, outDb = 0;
+  bool invert = false;
+  Biquad hp1, hp2, lp;
+  double hpfKnob = 0, lpfKnob = 0;
+  double hpWet = 0, lpWet = 0;          // crossfade OUT (2 ms)
+  double hpWetT = 0, lpWetT = 0;
+  EqBand lf, lmf, hmf, hf;
+
+  void reset() {
+    hp1.reset(); hp2.reset(); lp.reset();
+    lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
+    drive.reset();
+  }
+
+  void setCrossovers(double sr) {
+    double fh = hpfHzFromKnob(hpfKnob), fl = lpfHzFromKnob(lpfKnob);
+    hpWetT = fh > 0 ? 1 : 0;
+    lpWetT = fl > 0 ? 1 : 0;
+    if (fh > 0) { setHpf1(hp1, fh, sr); setHpf2(hp2, fh, sr); }
+    if (fl > 0) setLpf2(lp, fl > 20000 ? 20000 : fl, sr);
+  }
+  void setEq(double sr) {
+    lf.update(sr); lmf.update(sr); hmf.update(sr); hf.update(sr);
+  }
+};
+
+// ---- dinámica E (ESPEC §7 + CIRCUITO §11.3) ---------------------------------
+// Detector RMS: one-pole de potencia con balística ~10 ms (equivalente al
+// AD536J + red del 82E10), ley en dB (sidechain real: 10 dB = 1 V).
+// COMP: GR = (1-1/R)*over-easy(level-thr), rodilla W=6 dB; ataque 3..30 ms
+// program-dependent (seguidor de la pendiente del frente de onda — la red AUTO
+// del 82E10 carga con corriente proporcional a dL/dt) o FAST 3 ms; release
+// exponencial (lineal en dB = log en amplitud) 0.1..4 s.
+// GATE ∞:1 / EXPANDER 2:1 hacia abajo. Como en el canal E, el ATTACKE del
+// expander gobierna la APERTURA (1.5 ms; FAST 100 µs) y el RELEASE el cierre
+// (0.1..4 s). Histéresis de apertura 5 dB fija (el 82E10 no tiene red de
+// histéresis: es comportamiento de la interacción A/R+RANGE; ESPEC §7).
+// MAKE-UP estático (pote LIN.DUAL del 82E10): thr +10 -> 0 dB, -20 -> +15.
+// LINK: dominante gana (los diodos del 82E10 hacen OR de tensiones).
+// GR total = GR_comp + GR_exp en serie sobre el mismo VCA (10 dB = 2 V).
+static inline double makeupFromThr(double thr) {
+  double mk = 15.0 * (10.0 - thr) / 30.0;
+  if (mk < 0) mk = 0; if (mk > 15) mk = 15;
+  return mk;
+}
+
+struct Dyn {
+  // config (valores físicos; la pone setParams)
+  double cmpThr = 0, cmpRel = 0.5, ratio = 2;
+  bool cmpIn = false, cmpFast = false, dynOn = false;
+  double expThr = -20, expRel = 0.2, expRange = 0;
+  bool expIn = false, expGate = true, expFast = false;
+
+  // estado
+  double rmsP = 0, levelPrev = -200;
+  double grC = 0, grE = 0;
+  bool gateClosed = false;
+
+  void reset() { rmsP = 0; levelPrev = -200; grC = 0; grE = 0; gateClosed = false; }
+
+  // una muestra del sidechain; actualiza envoltorios y devuelve GR total (dB)
+  void update(double x, double sr) {
+    // RMS one-pole sobre la potencia (tau 10 ms); con senoide pura converge a
+    // level = 20log10(A) dBFS (10log10(A^2/2)+3.0103)
+    const double kRms = 1.0 - exp(-1.0 / (0.010 * sr));
+    rmsP += kRms * (x * x - rmsP);
+    double level = 10.0 * log10(rmsP + 1e-12) + 3.0103;
+
+    // ---- compresor ----------------------------------------------------------
+    double dC = 0;
+    if (dynOn && cmpIn) {
+      double xg = level - cmpThr;
+      const double W = 6.0;                       // rodilla over-easy (v1)
+      double f;
+      if (xg <= -W / 2) f = 0;
+      else if (xg >= W / 2) f = xg;
+      else f = (xg + W / 2) * (xg + W / 2) / (2 * W);
+      double R = ratio; if (R < 1) R = 1; if (R > 20) R = 20;
+      dC = (1.0 - 1.0 / R) * f;
+    }
+    double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms
+    levelPrev = level;
+
+    double tauA = 0.003;
+    if (!cmpFast) {
+      // program-dependent 3..30 ms: pendiente >=3 dB/ms -> 3 ms; ~0 -> 30 ms
+      double s = dLms > 0 ? dLms : 0;
+      double t = s / 3.0; if (t > 1) t = 1;
+      tauA = 0.030 - 0.027 * t;
+    }
+    if (dC > grC) grC += (dC - grC) * (1.0 - exp(-1.0 / (tauA * sr)));
+    else          grC += (dC - grC) * (1.0 - exp(-1.0 / (cmpRel * sr)));
+
+    // ---- gate / expander ------------------------------------------------------
+    double dE = 0;
+    if (dynOn && expIn && expRange > 0) {
+      double below = expThr - level;
+      if (below > 0) {
+        dE = expGate ? expRange : below * 0.5;    // ∞:1 todo el RANGE; 2:1 half
+        if (dE > expRange) dE = expRange;
+        gateClosed = true;
+      } else if (gateClosed && expGate && level < expThr + 5.0) {
+        dE = expRange;                            // histéresis solo en el gate
+      } else {
+        gateClosed = false;
+      }
+    } else gateClosed = false;
+    // apertura (baja la GR) = FAST 100us / 1.5 ms; cierre (sube) = release
+    if (dE > grE) grE += (dE - grE) * (1.0 - exp(-1.0 / (expRel * sr)));
+    else          grE += (dE - grE) * (1.0 - exp(-1.0 / ((expFast ? 100e-6 : 1.5e-3) * sr)));
+  }
+
+  double gr() const { double g = grC + grE; return g < 0 ? 0 : g; }
+};
 
 struct XxlDSP {
   double sr = 44100.0;
+  bool eqIn = true, fltIn = true, driveOn = false;       // secciones "in" (ruteo completo: F3)
+  XxlChannel ch[2];
+  Dyn dyn[2];
+  bool link = true;
+  double makeupDb = 0;
 
-  // Medidor (F3): GR máxima del bloque en dB, 0 = sin reducción.
-  double grDb = 0.0;
+  double grDb = 0.0;                    // medidor: GR total del bloque
   bool clipping = false;
 
   void setSampleRate(double s) { sr = s <= 0 ? 44100.0 : s; }
-  void reset() { grDb = 0.0; clipping = false; }
+  void reset() {
+    grDb = 0.0; clipping = false;
+    ch[0].reset(); ch[1].reset(); dyn[0].reset(); dyn[1].reset();
+  }
 
-  // F0: pasamano puro. in/out pueden ser los mismos punteros (in-place).
+  // El plugin llama esto cuando cambian parámetros; v[] = valores físicos.
+  void refresh(const double v[P_NPARAMS]) {
+    eqIn = v[P_EQ_IN] > 0.5;
+    fltIn = true;
+    driveOn = v[P_DRIVE_ON] > 0.5 && v[P_DRIVE] > 1e-3;                        // filtros en el camino (ruteo: F3)
+    link = v[P_LINK] > 0.5;
+    makeupDb = makeupFromThr(v[P_CMP_THR]);
+    for (int c = 0; c < 2; ++c) {
+      XxlChannel &x = ch[c];
+      x.trimDb = v[P_TRIM]; x.outDb = v[P_OUT_FADER]; x.invert = v[P_POLARITY] > 0.5;
+      x.hpfKnob = v[P_HPF]; x.lpfKnob = v[P_LPF];
+      x.lf.gain = v[P_LF_GAIN];  x.lf.freq = v[P_LF_FREQ];
+      x.lf.bell = v[P_LF_BELL] > 0.5; x.lf.lowShelf = true;
+      x.lf.q = x.lf.bell ? 1.7 : 1.0;
+      x.lmf.gain = v[P_LMF_GAIN]; x.lmf.freq = v[P_LMF_FREQ]; x.lmf.q = v[P_LMF_Q];
+      x.lmf.bell = true;
+      x.hmf.gain = v[P_HMF_GAIN]; x.hmf.freq = v[P_HMF_FREQ]; x.hmf.q = v[P_HMF_Q];
+      x.hmf.bell = true;
+      x.hf.gain = v[P_HF_GAIN];  x.hf.freq = v[P_HF_FREQ];
+      x.hf.bell = v[P_HF_BELL] > 0.5; x.hf.lowShelf = false;
+      x.hf.q = 1.0;
+      x.setCrossovers(sr);
+      x.setEq(sr);
+      x.drive.configure(v[P_DRIVE], sr);
+      Dyn &d = dyn[c];
+      d.cmpThr = v[P_CMP_THR]; d.cmpRel = v[P_CMP_REL]; d.ratio = v[P_RATIO];
+      d.cmpIn = v[P_CMP_IN] > 0.5; d.cmpFast = v[P_CMP_FATK] > 0.5;
+      d.dynOn = v[P_DYN_IN] > 0.5;
+      d.expThr = v[P_EXP_THR]; d.expRel = v[P_EXP_REL]; d.expRange = v[P_EXP_RANGE];
+      d.expIn = v[P_EXP_IN] > 0.5; d.expGate = v[P_EXP_MODE] < 0.5;
+      d.expFast = v[P_EXP_FATK] > 0.5;
+    }
+  }
+
+  // IN(trim) -> DYN -> EQ -> FLT -> OUT(fader). (DYN_TO/E/KEY, PRE DYN, FLT_SC:
+  // ruteo completo en F3; POWER off = bypass puro lo hace plugin.cpp.)
   void process(double *const *in, double *const *out, int n) {
-    grDb = 0.0;
-    if (out[0] == in[0] && out[1] == in[1]) return;   // in-place: ya pasado
-    for (int c = 0; c < 2; ++c)
-      for (int i = 0; i < n; ++i) out[c][i] = in[c][i];
+    bool act = dyn[0].dynOn && (dyn[0].cmpIn || dyn[0].expIn ||
+                                dyn[1].cmpIn || dyn[1].expIn);
+    double tg0 = pow(10.0, ch[0].trimDb / 20.0), tg1 = pow(10.0, ch[1].trimDb / 20.0);
+    double og0 = ch[0].outDb <= -79.5 ? 0.0 : pow(10.0, ch[0].outDb / 20.0);
+    double og1 = ch[1].outDb <= -79.5 ? 0.0 : pow(10.0, ch[1].outDb / 20.0);
+    if (ch[0].invert) og0 = -og0;
+    if (ch[1].invert) og1 = -og1;
+    const double ramp = 1.0 / (0.002 * sr);        // crossfade OUT ~2 ms
+    // el make-up es la ganancia ligada al umbral del COMPRESOR: solo actua si
+    // el comp esta en circuito (un gate solo no lo aplica)
+    double mk = (dyn[0].cmpIn || dyn[1].cmpIn) ? makeupDb : 0.0;
+    double grMax = 0;
+    double *i0 = in[0], *i1 = in[1], *o0 = out[0], *o1 = out[1];
+
+    for (int i = 0; i < n; ++i) {
+      double v0 = i0[i] * tg0, v1 = i1[i] * tg1;
+      if (driveOn) {
+        double y0, y1;
+        double xp = ch[0].drive.xPrev;
+        for (int jj = 0; jj < 4; ++jj) {
+          double xj = xp + (v0 - xp) * 0.25 * (jj + 1);
+          ch[0].drive.step(xj, y0);
+        }
+        ch[0].drive.xPrev = v0;
+        v0 = ch[0].drive.dcBlock(y0, sr);
+        xp = ch[1].drive.xPrev;
+        for (int jj = 0; jj < 4; ++jj) {
+          double xj = xp + (v1 - xp) * 0.25 * (jj + 1);
+          ch[1].drive.step(xj, y1);
+        }
+        ch[1].drive.xPrev = v1;
+        v1 = ch[1].drive.dcBlock(y1, sr);
+      }
+      double g0 = 0, g1 = 0;
+      if (act) {
+        dyn[0].update(v0, sr); dyn[1].update(v1, sr);
+        g0 = dyn[0].gr(); g1 = dyn[1].gr();
+        if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
+        v0 *= pow(10.0, (mk - g0) / 20.0);
+        v1 *= pow(10.0, (mk - g1) / 20.0);
+        grMax = g0 > g1 ? g0 : g1;
+      }
+      if (eqIn) {
+        v0 = ch[0].lf.bq.process(v0); v0 = ch[0].lmf.bq.process(v0);
+        v0 = ch[0].hmf.bq.process(v0); v0 = ch[0].hf.bq.process(v0);
+        v1 = ch[1].lf.bq.process(v1); v1 = ch[1].lmf.bq.process(v1);
+        v1 = ch[1].hmf.bq.process(v1); v1 = ch[1].hf.bq.process(v1);
+      }
+      if (fltIn) {
+        XxlChannel &x = ch[0];
+        double hw = x.hpWet;
+        if (hw < x.hpWetT) x.hpWet = std::min(hw + ramp, x.hpWetT);
+        else if (hw > x.hpWetT) { x.hpWet = std::max(hw - ramp, x.hpWetT); hw = x.hpWet; }
+        double fw = x.hp1.process(v0); fw = x.hp2.process(fw);
+        v0 = v0 * (1 - hw) + fw * hw;
+        double lw = x.lpWet;
+        if (lw < x.lpWetT) x.lpWet = std::min(lw + ramp, x.lpWetT);
+        else if (lw > x.lpWetT) { x.lpWet = std::max(lw - ramp, x.lpWetT); lw = x.lpWet; }
+        double gw = x.lp.process(v0);
+        v0 = v0 * (1 - lw) + gw * lw;
+        XxlChannel &y = ch[1];
+        hw = y.hpWet;
+        if (hw < y.hpWetT) y.hpWet = std::min(hw + ramp, y.hpWetT);
+        else if (hw > y.hpWetT) { y.hpWet = std::max(hw - ramp, y.hpWetT); hw = y.hpWet; }
+        fw = y.hp1.process(v1); fw = y.hp2.process(fw);
+        v1 = v1 * (1 - hw) + fw * hw;
+        lw = y.lpWet;
+        if (lw < y.lpWetT) y.lpWet = std::min(lw + ramp, y.lpWetT);
+        else if (lw > y.lpWetT) { y.lpWet = std::max(lw - ramp, y.lpWetT); lw = y.lpWet; }
+        gw = y.lp.process(v1);
+        v1 = v1 * (1 - lw) + gw * lw;
+      }
+      o0[i] = v0 * og0;
+      o1[i] = v1 * og1;
+    }
+    grDb = grMax;
   }
 };

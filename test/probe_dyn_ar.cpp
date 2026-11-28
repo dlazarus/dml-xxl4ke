@@ -1,0 +1,174 @@
+// probe_dyn_ar — balística de ataque/release y gate/expander (ESPEC §7/§10,
+// CIRCUITO §11.3: el FAST de comp es 3 ms; el AUTO sigue la pendiente del
+// frente; el release es exponencial; el gate abre con el ATTACK (1.5 ms /
+// 100 us) y cierra con el RELEASE; histéresis de apertura 5 dB).
+#include "dsp.h"
+#include <cstdio>
+#include <cmath>
+
+static int fails = 0;
+static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
+  printf("  %s : %-52s got=%8.2f want=%8.2f (tol %.2f)\n", ok ? "ok  " : "FALLO",
+         msg, got, want, tol);
+  if (!ok) fails = 1;
+}
+
+static double pv[P_NPARAMS];
+static void base() {
+  for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
+  pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_CMP_THR] = -10; pv[P_RATIO] = 10;
+}
+
+int main() {
+  const double sr = 44100; const int N = 16;   // bloques cortos: resolucion temporal
+  printf("== probe_dyn_ar :: ataque program-dependent, release, gate ==\n");
+
+  // ---- FAST: tiempo de subida del GR hasta 63% del regimen -------------------
+  {
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    base(); pv[P_CMP_FATK] = 1; dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    double phase = 0; double amp = pow(10.0, -3.0 / 20.0);
+    double steady = 0.9 * 7.0;                  // (1-1/10)*x, x=+7 (rodilla W/4)
+    double t63 = -1;
+    for (int k = 0; k < 3000 && t63 < 0; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+      if (dsp.dyn[0].grC >= 0.63 * steady) t63 = (k * N) / sr * 1000.0;
+    }
+    // El 63% del GR total incluye la balistica RMS (~10 ms, el AD536 real
+    // tambien integra); el ataque VCA de 3 ms va EN SERIE. Target: 8..16 ms.
+    CHECK(t63 > 8.0 && t63 < 16.0, "FAST: 63% GR en 8..16 ms (RMS 10 + ata 3)",
+          t63, 11.6, 4.0);
+  }
+
+  // ---- AUTO (normal): frente empinado ~3 ms; rampa lenta -> GR mucho menor ---
+  {
+    // frente empinado (salto de amplitud)
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    base(); pv[P_CMP_FATK] = 0; dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    double phase = 0; double amp = pow(10.0, -3.0 / 20.0);
+    double grSteep[2] = {0, 0};
+    for (int k = 0; k < 3000; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+      double tms = k * N / sr * 1000.0;
+      if (tms >= 50 && grSteep[0] == 0) grSteep[0] = dsp.dyn[0].grC;   // 50 ms
+    }
+    // rampa lenta: fade de 300 ms desde silencio hasta el mismo nivel
+    XxlDSP d2; d2.setSampleRate(sr); d2.reset(); d2.refresh(pv);
+    double phase2 = 0, grSlow = 0;
+    int fadeSamples = (int)(0.3 * sr);
+    for (int k = 0; k < 3000; ++k) {
+      for (int i = 0; i < N; ++i) {
+        double g = std::min(1.0, (phase2) / fadeSamples);
+        in[i] = amp * g * sin(2 * M_PI * 1000.0 * (phase2++) / sr);
+      }
+      d2.process(ins, outs, N);
+      double tms = k * N / sr * 1000.0;
+      if (tms >= 50 && grSlow == 0) grSlow = d2.dyn[0].grC;             // 50 ms
+    }
+    printf("       GR a los 50 ms: frente-empinado=%.2f  rampa-lenta=%.2f\n",
+           grSteep[0], grSlow);
+    CHECK(grSteep[0] > 4.5, "AUTO: frente empinado GR>4.5 a los 50 ms",
+          grSteep[0], 5.7, 2.0);
+    CHECK(grSlow < grSteep[0] / 3.0, "AUTO: rampa lenta GR < 1/3 que frente empinado",
+          grSlow, 0, grSteep[0] / 3.0);
+  }
+
+  // ---- release exponencial: 1/e del GR a ~tau --------------------------------
+  {
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    base(); pv[P_CMP_FATK] = 1; pv[P_CMP_REL] = 0.5; dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    double phase = 0; double amp = pow(10.0, -3.0 / 20.0);
+    for (int k = 0; k < 800; ++k) {           // 0.3 s: regimen
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+    }
+    double g0 = dsp.dyn[0].grC;
+    double t1e = -1;
+    for (int k = 0; k < 20000 && t1e < 0; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = 0.0;   // señal cortada
+      dsp.process(ins, outs, N);
+      if (dsp.dyn[0].grC <= 0.368 * g0) t1e = k * N / sr;
+    }
+    CHECK(t1e > 0.30 && t1e < 0.75, "release 0.5 s: GR cae a 1/e en ~0.5 s", t1e, 0.5, 0.25);
+  }
+
+  // ---- GATE: cierre con silencio, apertura 1.5 ms, histeresis 5 dB ------------
+  {
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
+    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;   // GATE
+    dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    // silencio: gate cerrado
+    for (int k = 0; k < 2000; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = 1e-7 * sin(2 * M_PI * 1000.0 * i / sr);
+      dsp.process(ins, outs, N);
+    }
+    CHECK(std::fabs(dsp.dyn[0].grE - 30.0) < 1.5, "gate: silencio -> GR = RANGE",
+          dsp.dyn[0].grE, 30, 1.5);
+    // burst -14 dBFS (> thr+5): abre en ~1.5 ms
+    double phase = 0; double amp = pow(10.0, -14.0 / 20.0);
+    double tOpen = -1;
+    for (int k = 0; k < 2000 && tOpen < 0; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+      if (dsp.dyn[0].grE <= 1.0) tOpen = k * N / sr * 1000.0;
+    }
+    // apertura = balistica RMS (~10 ms para que el detector vea el burst) +
+    // ataque de apertura 1.5 ms -> target < 40 ms
+    CHECK(tOpen >= 0 && tOpen < 40.0, "gate: burst -14 abre (<40 ms c/RMS)", tOpen, 21, 19);
+  }
+  {
+    // histeresis: desde silencio, senal -17 (por encima del thr pero dentro de
+    // los +5 dB) -> debe PERMANECER cerrado
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
+    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;
+    dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    for (int k = 0; k < 2000; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = 1e-7;
+      dsp.process(ins, outs, N);
+    }
+    double phase = 0; double amp = pow(10.0, -17.0 / 20.0);
+    for (int k = 0; k < 10000; ++k) {   // 3.6 s con -17 dBFS
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+    }
+    CHECK(dsp.dyn[0].grE > 25.0, "gate: -17 (dentro de histeresis) sigue cerrado",
+          dsp.dyn[0].grE, 30, 5);
+  }
+
+  // ---- EXPANDER 2:1: con nivel 10 dB bajo el umbral, GR ~ 5 dB ----------------
+  {
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
+    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 40; pv[P_EXP_MODE] = 1;   // EXPANDER
+    dsp.refresh(pv);
+    static double in[N], oL[N], oR[N];
+    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+    double phase = 0; double amp = pow(10.0, -30.0 / 20.0);   // 10 dB bajo thr
+    for (int k = 0; k < 4000; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+    }
+    CHECK(std::fabs(dsp.dyn[0].grE - 5.0) < 1.2, "expander 2:1: 10 dB bajo thr -> GR 5",
+          dsp.dyn[0].grE, 5, 1.2);
+  }
+
+  printf(fails ? "\nprobe_dyn_ar: HAY FALLOS\n" : "\nprobe_dyn_ar: TODO OK\n");
+  return fails;
+}

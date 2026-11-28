@@ -1,0 +1,130 @@
+# CALIBRACION.md — números medidos por los probes (solo append)
+
+## F2.1 — Filtros + EQ '242 (2026-11-28, sesión 2)
+
+Cadena: `./build.sh && build/probe_filters && build/probe_eq` (sr=44100).
+Modelo: RBJ Audio-EQ-Cookbook EXACTO (tabla oficial `Audio-EQ-Cookbook.txt`,
+musicdsp.org) — `A=10^(dB/40)`; peaking con `a0=1+alpha/A`; LF=lowShelf,
+HF=highShelf; S=1. HPF = 1.er orden + 2.º orden **Q=1** en cascada (prototipo
+(s+1)(s²+s+1) = 3er Butterworth → −3 dB exactos en fc y 18 dB/oct). LPF =
+2.º Butterworth (Q=0.7071).
+
+### probe_filters (TODO OK)
+| Check | Medido | Target |
+|---|---|---|
+| HPF −3 dB en fc (100 Hz) | **−3.01** | −3.0 ±0.3 |
+| HPF pendiente 18 dB/oct (12.5→25 y 25→50 Hz) | **18.06 / 18.00** | 18 ±1.5 |
+| HPF 3.er orden −60 dB/década (fc/10) | **−60.00** | −60 ±4 |
+| LPF −3 dB en fc (1 kHz) | **−3.01** | −3.0 ±0.3 |
+| LPF −12 dB/oct (octava 2×→4× fc) | **−12.0** | 12 ±1.5 |
+| knobs: HPF t=1→500 Hz, t=0→OUT; LPF t=1→22 kHz | exactos | ESPEC §2 |
+| HPF/LPF en OUT = plano | **0.00 dB** err | ±0.1 |
+| Conmutar HPF OUT→100 Hz (crossfade 2 ms) | salto máx **0.01** | <0.05 |
+| 60 Hz con HPF 100 (sine RMS, régimen) | **−12.96** | −13.5 ±1.5 (3er Butterworth) |
+
+Notas: la pendiente LPF se mide en la octava 2×→4× fc; a 4×→8× sale −13.6 por
+**warping del BLT cerca de Nyquist** (el filtro digital real también la tiene:
+`ω_a ∝ tan(πf/sr)`; no es defecto). Señal de prueba SIEMPRE continua entre
+bloques (seno de 512 muestras con periodo no entero = clic artificial en cada
+frontera — lo detectamos así).
+
+### probe_eq (TODO OK)
+| Check | Medido | Target (Rev.4 §11.1) |
+|---|---|---|
+| gain 0 = plano 30 Hz–20 kHz | **0.00** | ±0.05 |
+| LF bell +18 pico en 80 Hz (Q 1.7) | **18.00** | ±0.3 |
+| LF bell simetría log (40 vs 160 Hz) | **0.00** | ±0.5 |
+| LF bell espejo ±18 en 120 Hz | **−0.00** | ±0.3 |
+| LF shelf pide +18 → techo | **15.00** (meseta 4 Hz) | +15 ±1.2 |
+| LF shelf arriba (4 kHz) | **0.00** | ±0.3 |
+| LF shelf en fc (media de la meseta) | **7.50** | 7.5 ±2 |
+| HF bell +18 pico en 12 kHz (Q 1.0) | **18.00** | ±0.3 |
+| HF shelf +15 meseta en 10× fc | **15.00** | ±1.2 |
+| HF shelf abajo (150 Hz) | **0.00** | ±0.3 |
+| HMF +12 pico @3k (Q 1.4 / 4.5 / 0.5) | **12.00** | ±0.3 |
+| HMF: la banda se estrecha con Q (3333 Hz) | Q4.5 cae >2 dB más que Q1.4 | — |
+| LMF picos en extremos 160 Hz y 2.2 kHz | **15.00** | ±0.3 |
+| LF+15 shelf y HF+15 shelf: centro 1 kHz | **0.00** | ±1.0 |
+
+Decisiones registradas:
+- **LMF/HMF siempre bell** (el '242 no tiene shelf en los medios); LF/HF
+  conmutan shelf↔bell. Forzado en `plugin.cpp` (`bell[] = {LF, true, true, HF}`).
+- Techo **shelf ±15 / bell ±18** implementado en `EqBand::update()` (clamp).
+- Pico de bell = ganancia pedida EXACTA en f0 y espejo boost/cut perfecto:
+  propiedad del prototipo RBJ (A·Q clásico) — coincide con la "simetría
+  log" documentada de SSL (S5/S8).
+- **Overshoot del estante del '242 real NO modelado todavía**: los targets
+  Rev.4 se cumplen sin él; si en la escucha F5 se pide la "caricia" extra
+  del estante, añadir cero/polo extra por banda (constante en dsp.h) — es lo
+  que ya anticipa ESPEC §10.
+- Bug histórico cazado por el probe: `Biquad::response()` dividía por |d|² en
+  vez de |d|⁴ (división compleja) y las fórmulas de shelf/peaking se habían
+  escrito "de memoria" — ahora copiadas de la tabla oficial del cookbook.
+
+## F2.2 — dinámica E (probes `probe_mk/_dyn_curve/_dyn_ar/_probe_link` + host)
+
+Ley implementada (dsp.h `Dyn`): RMS one-pole τ=10 ms → level(dBFS); comp
+over-easy W=6 dB `GR=(1−1/R)·f(x)`; ataque FAST 3 ms / AUTO 3–30 ms por
+pendiente (≥3 dB/ms→3 ms); release exponencial; gate ∞:1 / expander 2:1 con
+histéresis de apertura 5 dB (apertura=ATAQUE 1.5 ms/100 µs, cierre=release);
+make-up estático `15·(10−thr)/30` ligado al umbral (solo si el comp está in);
+LINK dominante a nivel de muestra.
+
+| Target (ESPEC §6/§7/§10) | Medido | Target |
+|---|---|---|
+| mk(thr +10 / 0 / −20) | **0.00 / 5.00 / 15.00** | 0 / 5 / 15 dB |
+| Señal +10 dBFS, barrido thr +10→−20: variación salida | **0.42 dB** (peor punto) | ≤2 dB |
+| GR x=+7 dB: ratios 1/2/4/10/20 | **0.00/3.52/5.28/6.33/6.68** | 0/3.5/5.25/6.3/6.65 |
+| Rodilla: x=0, R=2 (over-easy) | **0.38** | 0.375 |
+| Bajo rodilla (x=−4): GR | **0.00** | 0 |
+| Limitador R=20, x=+14 | **13.33** | 13.30 |
+| FAST: 63% del GR (incluye balística RMS 10 ms) | **11.6 ms** | 8–16 ms |
+| AUTO frente empinado: GR a 50 ms | **4.83** | >4.5 |
+| AUTO rampa lenta (300 ms): GR a 50 ms | **0.00** | ≪ empinado |
+| Release 0.5 s: GR cae a 1/e | **0.51 s** | 0.50 ±0.25 |
+| Gate: silencio → GR=RANGE (30) | **29.2** | 30 ±1.5 |
+| Gate: burst −14 dBFS abre (c/ RMS) | **20.7 ms** | <40 ms |
+| Gate: −17 dBFS (dentro de histéresis) sigue cerrado | **30.0** | ≥25 |
+| Expander 2:1, 10 dB bajo thr → GR | **4.98** | 5 ±1.2 |
+| LINK on: GR_R = GR_L | **5.31 = 5.31** | igualdad ±0.3 |
+| LINK off: R independiente | **GR_R=0.04** | ~0 |
+| Host: DYN on, −3 dBFS/thr −12/R8 → ganancia neta | **+3.10 dB** | +3.13 (mk−GR) |
+
+Notas:
+- La balística RMS de 10 ms va EN SERIE con el ataque: los tiempos medidos de
+  subida la incluyen (el "3 ms/20 dB" del FAST es la etapa VCA; el detector
+  AD536 real también integra). Target de probe reformulado a 8–16 ms.
+- `makeupFromThr` solo se aplica si el **compresor** está en circuito; un gate
+  solo no añade make-up (en la mesa el LIN.DUAL va con el umbral de comp).
+- LINK se aplica a nivel de muestra sobre la tensión de control (max), como el
+  OR de diodos del 82E10; los envoltorios locales siguen corriendo por canal.
+
+## F2.3 — DRIVE (diseño propio; probe `probe_drive`)
+
+Modelo documentado arriba en `dsp.h`: estante LF +6·drive dB a 150 Hz antes
+del clipper + curvatura asimétrica `x+c₂x²` (c₂=0.22·drive) + `tanh(k·x)/k`
+(k=1+5·drive) + DC-blocker 8 Hz; **OS×4** con 2×Butterworth 20 kHz a 176.4 kHz
+(LP2 a 20 kHz = −30 dB a 35 kHz). No es un clon del zener 6V8 simétrico del
+82E149 (eso iría sin par); el carácter "impares + graves" buscado sale de:
+
+| Target (ESPEC §2.2) | Medido (100 Hz, A=0.3, drive 1) | Target |
+|---|---|---|
+| 3er armónico dominante | **H3 = −12.2 dB** | ≥−20 dB |
+| Impares > par (H3−H2) | **+37 dB** (H2=−49.3) | ≥+6 dB |
+| 5º armónico presente | **−21.0 dB** | ≥−40 dB |
+| Par presente pero moderado | **−49.3 dB** | −60..−18 dB |
+| Peso en graves: THD 100 Hz − THD 5 kHz | **+10.0 dB** (−8.4 vs −18.5) | ≥+4 dB |
+| Ganancia señal pequeña (solo estante LF) | **+4.7 dB** | ~+5 dB (=1 con estante) |
+| Alias del 7º arm. de 5 kHz (bin coherente 3378) | **−61.8 dB** rel H1 | ≤−28 dB |
+| Componente DC tras DC-blocker | **−232 dB** | despreciable |
+| drive=0 con botón ON | **lineal exacto** (THD −265 dB) | pasamano |
+
+Lección de banco (apuntada para futuros probes): el DC "−40 dB" que daban los
+primeros probes era **falso**: reciclaba el mismo buffer de entrada bloque tras
+bloque reiniciando la fase del seno (señal discontinua = DC real). Con stream
+continuo + bloque final re-alineado (fase = múltiplo entero de periodos en la
+frontera) el DC real es −232 dB. Los probes miden sobre stream continuo.
+
+OS global (`P_OS`): la cadena lineal (bilinear) no se beneficia; el drive ya
+va SIEMPRE a ×4 (donde nace el alias). El botón queda como indicador/ajuste
+de fase UI — su comportamiento real es el de la etapa de drive.

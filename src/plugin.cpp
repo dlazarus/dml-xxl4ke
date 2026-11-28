@@ -90,9 +90,9 @@ struct MyPlugin : UiSink {
     if (editor) editor->wake();
   }
 
-  // F2 llenará esto de coeficientes reales; de momento solo sincroniza sr.
   void refreshCoeffs() {
     for (int i = 0; i < P_NPARAMS; ++i) snap[i] = values[i].load();
+    dsp.refresh(snap);   // POWER off = bypass puro se aplica en AP_process
   }
 };
 
@@ -181,7 +181,15 @@ static clap_process_status AP_process(const clap_plugin_t *p, const clap_process
   }
   double *ins[2] = {dL, dR};
   double *outs[2] = {dL, dR};      // in-place sobre el buffer temporal
-  m->dsp.process(ins, outs, (int)nFrames);
+  if (m->snap[P_POWER] < 0.5) {
+    // POWER off = bypass PURO (sin drive, sin dinamica, sin EQ): solo fader y
+    // polaridad, como en la mesa (ESPEC §4)
+    double g = m->snap[P_OUT_FADER] <= -79.5 ? 0.0 : pow(10.0, m->snap[P_OUT_FADER] / 20.0);
+    if (m->snap[P_POLARITY] > 0.5) g = -g;
+    for (uint32_t i = 0; i < nFrames; ++i) { dL[i] *= g; dR[i] *= g; }
+  } else {
+    m->dsp.process(ins, outs, (int)nFrames);
+  }
   float *oL = outB.data32[0], *oR = outB.channel_count > 1 ? outB.data32[1] : outB.data32[0];
   for (uint32_t i = 0; i < nFrames; ++i) {
     oL[i] = (float)dL[i];
