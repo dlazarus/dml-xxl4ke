@@ -77,7 +77,7 @@ SCENES = [
      dict(TRIM=2, DRIVE=0.3, DRIVE_ON=1, OS=1, EQ_IN=1, LF_GAIN=2, LF_FREQ=80,
           HF_GAIN=1.5, HF_FREQ=10000, DYN_IN=1, CMP_IN=1, RATIO=2, CMP_THR=-4,
           CMP_REL=0.6)),
-    ("10 MAKE-UP · sine220", "10 Make-up: barre THR y comprueba que la salida no cambia",
+    ("10 MAKE-UP · sine220", "10 Make-up (5 dB): al barrer THR la salida BAJA ~0.3 dB/dB, sin auto-compensar",
      "sine220.wav", 116.0, 8.0,
      dict(DYN_IN=1, CMP_IN=1, RATIO=8, CMP_THR=-15, CMP_REL=0.5)),
 ]

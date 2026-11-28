@@ -52,7 +52,11 @@ static double settledGr() {
 }
 
 int main() {
+  // make-up de la ley vigente para el THR de base() (-12): 11 dB con MK_FULL=15,
+  // 3.67 dB con MK_FULL=5. Todas las esperanzas de nivel se escriben con MK.
+  const double THR = -12.0, MK = makeupFromThr(THR), GR9 = (1.0 - 1.0 / 8.0) * 9.0;
   printf("== probe_route :: matriz DYN_TO / EQ SC-PRE / FLT SC-TO-IN ==\n");
+  printf("   MK_FULL=%.2f dB -> mk(thr %.1f)=%.2f dB\n", mkFullDb(), THR, MK);
 
   // Referencia: sin EQ ni dyn = -3.00
   {
@@ -64,27 +68,31 @@ int main() {
     base(); pv[P_DYN_IN] = 0;
     CHECK(std::fabs(out80() - 15.0) < 0.4, "solo EQ: 80 Hz +18 bell -> +15.0", out80(), 15, 0.4);
   }
-  // DYN_TO=0 (DYN pre-EQ): comp ve -3 (x=+9, GR=7.875, mk=11) y el EQ despues
-  //   out = -3 + 11 - 7.875 + 18 = +18.1
+  // DYN_TO=0 (DYN pre-EQ): comp ve -3 (x=+9, GR=7.875) y el EQ despues
+  //   out = -3 + MK - GR + 18
   {
     base(); pv[P_DYN_TO] = 0;
-    CHECK(std::fabs(out80() - 18.1) < 0.8, "DYN_TO=DYN: pre-EQ (out=+18.1)", out80(), 18.1, 0.8);
+    double want = -3.0 + MK - GR9 + 18.0;
+    CHECK(std::fabs(out80() - want) < 0.8, "DYN_TO=DYN: pre-EQ", out80(), want, 0.8);
   }
-  // DYN_TO=1 (E post-EQ): comp ve +15 (x=27, GR=23.6) -> out = 15+11-23.6 = +2.4
+  // DYN_TO=1 (E post-EQ): comp ve +15 (x=27, GR=23.6) -> out = 15 + MK - 23.6
   {
     base(); pv[P_DYN_TO] = 1;
-    CHECK(std::fabs(out80() - 2.4) < 1.0, "DYN_TO=E: post-EQ (out=+2.4)", out80(), 2.4, 1.0);
+    double want = 15.0 + MK - 23.6;
+    CHECK(std::fabs(out80() - want) < 1.0, "DYN_TO=E: post-EQ", out80(), want, 1.0);
   }
   // PRE_DYN con DYN_TO=0 equivale a E en niveles
   {
     base(); pv[P_DYN_TO] = 0; pv[P_EQ_PRE] = 1;
-    CHECK(std::fabs(out80() - 2.4) < 1.0, "PRE DYN: EQ antes del comp (out=+2.4)", out80(), 2.4, 1.0);
+    double want = 15.0 + MK - 23.6;
+    CHECK(std::fabs(out80() - want) < 1.0, "PRE DYN: EQ antes del comp", out80(), want, 1.0);
   }
-  // EQ al SC: sale del audio (sin +18) y sube el GR (SC ve +15): out=-3+11-23.6=-15.6
+  // EQ al SC: sale del audio (sin +18) y sube el GR (SC ve +15): out=-3+MK-23.6
   {
     base(); pv[P_DYN_TO] = 0; pv[P_EQ_SC] = 1;
-    CHECK(std::fabs(out80() + 15.6) < 1.0, "EQ to SC: fuera audio, SC bombeado (out=-15.6)",
-          out80(), -15.6, 1.0);
+    double want = -3.0 + MK - 23.6;
+    CHECK(std::fabs(out80() - want) < 1.0, "EQ to SC: fuera audio, SC bombeado",
+          out80(), want, 1.0);
   }
   // KEY: dinamica fuera del audio; EQ pasa; sin GR ni mk sobre la salida
   {
@@ -96,19 +104,21 @@ int main() {
   // FLT al SC: HPF fc=100 (18 dB/oct) NO esta en el audio; el SC lo ve a -6.8 dB
   //   (1er orden -4.1 + 2o orden Q=1 -2.7). SC=-9.8: x=+2.2 (rodilla) ->
   //   f=(2.2+3)^2/12=2.20 -> GR=1.93; EQ +18 sigue en el audio:
-  //   out = -3 + 11 - 1.93 + 18 = +24.07 (medible ~0.5 menos: ripple RMS a 80 Hz)
+  //   out = -3 + MK - 1.93 + 18 (medible ~0.5 menos: ripple RMS a 80 Hz)
   {
     base(); pv[P_DYN_TO] = 0; pv[P_HPF] = 0.5; pv[P_FLT_SC] = 1;   // fc=100 Hz
     double o = out80();
-    CHECK(std::fabs(o - 24.07) < 1.0, "FLT to SC: audio sin filtro, SC atenuado (out=+24.1)",
-          o, 24.07, 1.0);
+    double want = -3.0 + MK - 1.93 + 18.0;
+    CHECK(std::fabs(o - want) < 1.0, "FLT to SC: audio sin filtro, SC atenuado",
+          o, want, 1.0);
   }
   // FLT to INPUT: el filtro va justo tras IN (tambien antes del tap SC):
-  //   audio -6.8; SC igual -9.8 (GR 1.93); EQ +18 -> out = -3-6.8+11-1.93+18 = +17.3
+  //   audio -6.8; SC igual -9.8 (GR 1.93); EQ +18 -> out = -3-6.8+MK-1.93+18
   {
     base(); pv[P_DYN_TO] = 0; pv[P_HPF] = 0.5; pv[P_FLT_IN] = 1;
     double o = out80();
-    CHECK(std::fabs(o - 17.27) < 1.0, "FLT to IN: filtro antes de todo (out=+17.3)", o, 17.27, 1.0);
+    double want = -3.0 - 6.8 + MK - 1.93 + 18.0;
+    CHECK(std::fabs(o - want) < 1.0, "FLT to IN: filtro antes de todo", o, want, 1.0);
   }
   // Medidor: DYN_TO=DYN regimen -> GR = (1-1/8)*( -3+12 ) = 7.875
   {

@@ -10,6 +10,7 @@
 // boost/cut; aquí biquads RBJ como caja blanca, corregidos contra probes.
 // ---------------------------------------------------------------------------
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 #include "params.h"
@@ -251,12 +252,34 @@ struct XxlChannel {
 // expander gobierna la APERTURA (1.5 ms; FAST 100 µs) y el RELEASE el cierre
 // (0.1..4 s). Histéresis de apertura 5 dB fija (el 82E10 no tiene red de
 // histéresis: es comportamiento de la interacción A/R+RANGE; ESPEC §7).
-// MAKE-UP estático (pote LIN.DUAL del 82E10): thr +10 -> 0 dB, -20 -> +15.
+// MAKE-UP estático (pote LIN.DUAL del 82E10): thr +10 -> 0 dB, thr -20 -> MK_FULL_DB.
 // LINK: dominante gana (los diodos del 82E10 hacen OR de tensiones).
 // GR total = GR_comp + GR_exp en serie sobre el mismo VCA (10 dB = 2 V).
+//
+// MK_FULL_DB -- tope del make-up con el umbral al fondo (thr -20):
+//   15 dB  -> ley k=0.5 histórica: con RATIO 2 la salida queda CONSTANTE al barrer
+//             THR (target del probe_mk original). En la escucha de F5 (sesión 3) el
+//             usuario la juzga excesiva: sube el nivel de forma artificial.
+//   5 dB   -> valor vigente (decisión de escucha 2026-11-28). Con k=1/6 la salida ya
+//             NO es invariante al barrer THR: cae ~1/3 dB por dB de umbral (ratio 2),
+//             que es lo que se oye en una mesa real cuando no hay make-up total.
+// Para A/B por oído sin recompilar: XXL_MK_FULL=<dB> en el entorno del host.
+static inline double mkFullDb() {
+  static const double v = [] {
+    double d = 5.0;
+    if (const char *e = getenv("XXL_MK_FULL")) {
+      double x = atof(e);
+      if (x >= 0.0 && x <= 40.0) d = x;
+    }
+    return d;
+  }();
+  return v;
+}
+
 static inline double makeupFromThr(double thr) {
-  double mk = 15.0 * (10.0 - thr) / 30.0;
-  if (mk < 0) mk = 0; if (mk > 15) mk = 15;
+  double full = mkFullDb();
+  double mk = full * (10.0 - thr) / 30.0;
+  if (mk < 0) mk = 0; if (mk > full) mk = full;
   return mk;
 }
 

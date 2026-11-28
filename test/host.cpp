@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "../src/params.h"
+#include "../src/dsp.h"      // mkFullDb(): la expected de ganancia depende del make-up
 
 #include <clap/entry.h>
 #include <clap/host.h>
@@ -208,8 +209,10 @@ int main(int argc, char **argv) {
     prm->get_value(p, 9, &v);
     CHECK(v == -12, "get_value refleja el evento param del host");
 
-    // DYN_IN on: senoidal -3 dBFS, thr -12, R=8, FAST, mk=11
-    //   x = +9 > rodilla -> GR = (1-1/8)*9 = 7.875 -> ganancia neta +3.125 dB
+    // DYN_IN on: senoidal -3 dBFS, thr -12, R=8, FAST -> mk = full*22/30
+    //   x = +9 > rodilla -> GR = (1-1/8)*9 = 7.875 -> ganancia neta = mk - GR
+    //   (con full=15 sale +3.13 dB; con full=5 sale -4.21 dB)
+    const double wantNet = mkFullDb() * 22.0 / 30.0 - 7.875;
     InQueue iq1{}; iq1.n = 1;
     fillEv(iq1.evs[0], 5, 1.0);   // P_DYN_IN on
     const clap_input_events_t INQ1 = {&iq1, InQueue::size, InQueue::get};
@@ -220,8 +223,11 @@ int main(int argc, char **argv) {
     double sq = 0;
     for (uint32_t i = 0; i < N; ++i) sq += (double)outL[i] * (double)outL[i];
     double gainDb = 10 * log10(sq / (N * 0.5 * 0.5));    // RMS_out^2 / RMS_in^2
-    printf("       DYN on: ganancia neta medida = %+.2f dB (esperado +3.13)\n", gainDb);
-    CHECK(std::fabs(gainDb - 3.125) < 0.6, "DYN on: ganancia neta = mk-GR (+3.1 dB)");
+    printf("       DYN on: ganancia neta medida = %+.2f dB (esperado %+.2f, mk full %.1f dB)\n",
+           gainDb, wantNet, mkFullDb());
+    char mkmsg[96];
+    snprintf(mkmsg, sizeof mkmsg, "DYN on: ganancia neta = mk-GR (%+.2f dB)", wantNet);
+    CHECK(std::fabs(gainDb - wantNet) < 0.6, mkmsg);
 
     // todo fuera de circuito: vuelve el pasamano
     InQueue iq2{}; iq2.n = 6;

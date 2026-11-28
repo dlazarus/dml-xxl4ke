@@ -67,13 +67,16 @@ Ley implementada (dsp.h `Dyn`): RMS one-pole τ=10 ms → level(dBFS); comp
 over-easy W=6 dB `GR=(1−1/R)·f(x)`; ataque FAST 3 ms / AUTO 3–30 ms por
 pendiente (≥3 dB/ms→3 ms); release exponencial; gate ∞:1 / expander 2:1 con
 histéresis de apertura 5 dB (apertura=ATAQUE 1.5 ms/100 µs, cierre=release);
-make-up estático `15·(10−thr)/30` ligado al umbral (solo si el comp está in);
-LINK dominante a nivel de muestra.
+make-up estático `MK_FULL·(10−thr)/30` ligado al umbral (solo si el comp está in);
+LINK dominante a nivel de muestra. **MK_FULL = 5 dB** desde la escucha de F5
+(sesión 3; antes 15 dB). A/B sin recompilar: `XXL_MK_FULL=<dB>` en el entorno del host.
 
 | Target (ESPEC §6/§7/§10) | Medido | Target |
 |---|---|---|
-| mk(thr +10 / 0 / −20) | **0.00 / 5.00 / 15.00** | 0 / 5 / 15 dB |
-| Señal +10 dBFS, barrido thr +10→−20: variación salida | **0.42 dB** (peor punto) | ≤2 dB |
+| mk(thr +10 / 0 / −20) | **0.00 / 1.67 / 5.00** | 0 / MK_FULL⁄3 / MK_FULL (=5) |
+| mk saturado con thr −40 | **5.00** | MK_FULL |
+| Señal +10 dBFS, barrido thr +10→−20: caída total salida | **9.58 dB** | (1−1/R−k)·30 = 10 (R=2, k=1/6) |
+| Ídem, monotonicidad (nunca sube) | **0.00 dB de subida** | 0 |
 | GR x=+7 dB: ratios 1/2/4/10/20 | **0.00/3.52/5.28/6.33/6.68** | 0/3.5/5.25/6.3/6.65 |
 | Rodilla: x=0, R=2 (over-easy) | **0.38** | 0.375 |
 | Bajo rodilla (x=−4): GR | **0.00** | 0 |
@@ -88,7 +91,7 @@ LINK dominante a nivel de muestra.
 | Expander 2:1, 10 dB bajo thr → GR | **4.98** | 5 ±1.2 |
 | LINK on: GR_R = GR_L | **5.31 = 5.31** | igualdad ±0.3 |
 | LINK off: R independiente | **GR_R=0.04** | ~0 |
-| Host: DYN on, −3 dBFS/thr −12/R8 → ganancia neta | **+3.10 dB** | +3.13 (mk−GR) |
+| Host: DYN on, −3 dBFS/thr −12/R8 → ganancia neta | **−4.23 dB** | −4.21 = mk(3.67) − GR(7.875) |
 
 Notas:
 - La balística RMS de 10 ms va EN SERIE con el ataque: los tiempos medidos de
@@ -96,6 +99,11 @@ Notas:
   AD536 real también integra). Target de probe reformulado a 8–16 ms.
 - `makeupFromThr` solo se aplica si el **compresor** está en circuito; un gate
   solo no añade make-up (en la mesa el LIN.DUAL va con el umbral de comp).
+- Con MK_FULL=15 y R=2 la ley k=0.5 hacía la salida **constante** al barrer THR
+  (target histórico del probe: ≤2 dB). Con MK_FULL=5 (k=1/6) la salida cae
+  ~0.83 dB por cada 2.5 dB de umbral: el usuario sigue teniendo "más compresión
+  a la derecha" pero sin que el plugin se auto-compense. Tabla del barrido
+  (señal +10 dBFS, R=2), salida dBFS: +10→6.61, 0→3.67, −10→0.35, −20→−2.97.
 - LINK se aplica a nivel de muestra sobre la tensión de control (max), como el
   OR de diodos del 82E10; los envoltorios locales siguen corriendo por canal.
 
@@ -141,20 +149,20 @@ coeficientes). LINK dominante a nivel de muestra (probe_link). Medidor `grDb` =
 GR aplicada (o la del SC en KEY), ya cableado a la aguja de la GUI (`needle()`).
 
 Salida pico (dBFS) con senoidal 80 Hz a −3 dBFS, LF bell +18 @80, comp
-thr −12 / R 8 / FAST / mk +11:
+thr −12 / R 8 / FAST / **mk +3.67** (MK_FULL=5; con el MK_FULL viejo de 15 era +11):
 
 | Ruteo predicho (ESPEC §4) | Teoría | Medido |
 |---|---|---|
 | Todo fuera | −3.00 | **−3.17** |
 | Solo EQ | +15.00 | **+14.83** |
-| DYN_TO=DYN (comp ve −3: GR 7.88; EQ después) | +18.07 | **+17.63** |
-| DYN_TO=E (comp ve +15: GR 23.6) | +2.38 | **+1.88** |
-| DYN_TO=DYN + PRE DYN (= E) | +2.38 | **+1.88** |
-| EQ to SC (audio sin EQ, SC bombeado) | −15.62 | **−16.12** |
+| DYN_TO=DYN (comp ve −3: GR 7.88; EQ después) | +10.79 | **+10.30** |
+| DYN_TO=E (comp ve +15: GR 23.6) | −4.93 | **−5.45** |
+| DYN_TO=DYN + PRE DYN (= E) | −4.93 | **−5.45** |
+| EQ to SC (audio sin EQ, SC bombeado) | −22.93 | **−23.45** |
 | KEY (audio solo EQ, sin GR/mk) | +15.00 | **+14.83** |
 | KEY medidor (SC post-EQ) | 23.6 | **23.95** |
-| FLT to SC (audio sin filtro; SC −6.8 dB, GR 1.93) | +24.07 | **+23.59** |
-| FLT to IN (filtro antes de todo) | +17.27 | **+16.74** |
+| FLT to SC (audio sin filtro; SC −6.8 dB, GR 1.93) | +16.74 | **+16.26** |
+| FLT to IN (filtro antes de todo) | +9.94 | **+9.40** |
 | Meter regimen DYN_TO=DYN | 7.88 | **8.20** |
 | Meter gate cerrado (RANGE 30) | 30.0 | **30.00** |
 

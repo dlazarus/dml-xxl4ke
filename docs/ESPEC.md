@@ -158,17 +158,28 @@ Si ningún bloque está "in", la señal pasa recta (bypass de sección), con ram
 
 ```
 makeup_dB = MK_FULL_DB * (THR_HI - thr_set) / (THR_HI - THR_LO)
-THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 15.0     // constante interna
+THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 ```
-- thr = +10 dB → make-up 0 dB; thr = −20 dB → **+15 dB**. Perilla a la derecha = más
-  compresión **y** más make-up (coherente con "rotate clockwise for more compression", S7/S8).
+- thr = +10 dB → **0 dB**; thr = 0 → **+1.67 dB**; thr = −20 dB → **+5 dB** (saturado por
+  debajo de −20). Perilla a la derecha = más compresión **y** algo más de make-up
+  (coherente con "rotate clockwise for more compression", S7/S8).
+- **MK_FULL_DB: 15 → 5 dB** (decisión de escucha F5, 2026-11-28). Con 15 dB (k = 0.5) y
+  RATIO 2 la salida quedaba *constante* al barrer THR: el usuario lo juzga excesivo (el
+  plugin se auto-compensa y sube el nivel de forma artificial). Con 5 dB (k = 1/6) la
+  salida cae (1 − 1/R − k)·30 = 10 dB en el barrido completo (medido 9.58): sigue
+  "más a la derecha = más compresión", pero sin colchón de nivel.
+- **A/B por oído sin recompilar**: `XXL_MK_FULL=<dB>` (0…40) en el entorno del host; si no
+  está, 5.0.
 - **Estático**: depende solo de la posición del umbral, **no del material** (unanime en S3–S15).
+  Solo actúa si el **compresor** está en circuito (gate/expander solos no aportan make-up).
 - El ratio **no** interviene en v1 (simplificación documentada; la alterna
   `(1 − 1/R)·(L_ref − thr)` con `L_ref = +4 dBu` queda anotada en CIRCUITO §5 por si
   quisiéramos la ley "4K E").
 - El medidor de GR muestra la **GR real**, sin descontar el make-up (como en la mesa).
-- Target de probe (`probe_mk`): con senoida a nivel de referencia, la salida debe variar
-  **≤ ±2 dB** a lo largo de todo el barrido de umbral; make-up 0 dB en +10 y +15 dB en −20.
+- Target de probe (`probe_mk`): mk exacto y lineal (0 / 1.67 / 5 dB en +10 / 0 / −20) y
+  saturado bajo −20; con senoidal a nivel de referencia y RATIO 2, la salida al barrer THR
+  debe ser **monótona no creciente** con caída total **(1 − 1/R − k)·30 dB**. El target
+  antiguo "variación ≤ ±2 dB" queda **derogado**: era propiedad de k = 0.5 (MK_FULL 15).
 
 ## 7. Dinámica — leyes del modelo
 
