@@ -128,3 +128,39 @@ frontera) el DC real es −232 dB. Los probes miden sobre stream continuo.
 OS global (`P_OS`): la cadena lineal (bilinear) no se beneficia; el drive ya
 va SIEMPRE a ×4 (donde nace el alias). El botón queda como indicador/ajuste
 de fase UI — su comportamiento real es el de la etapa de drive.
+
+## F3 — matriz de ruteo y medidor (probe `probe_route`, 12 checks)
+
+Implementado en `XxlDSP::process` (ESPEC §4): `DYN_TO` DYN (pre-EQ, defecto) /
+E (post-EQ, "CH OUT") / KEY (dinámica fuera del audio, solo medidor); `EQ IN` +
+`PRE DYN` + `EQ to DYN SC` (el EQ sale del audio y alimenta el sidechain,
+excluye PRE DYN); `FILTERS TO INPUT` (filtros justo tras IN) y `FLT to DYN SC`
+(filtros SOLO al sidechain; anula TO INPUT). Sidechain con **estados
+independientes** (`hp1s/hp2s/lps`, `slf/slmf/shmf/shf` con los mismos
+coeficientes). LINK dominante a nivel de muestra (probe_link). Medidor `grDb` =
+GR aplicada (o la del SC en KEY), ya cableado a la aguja de la GUI (`needle()`).
+
+Salida pico (dBFS) con senoidal 80 Hz a −3 dBFS, LF bell +18 @80, comp
+thr −12 / R 8 / FAST / mk +11:
+
+| Ruteo predicho (ESPEC §4) | Teoría | Medido |
+|---|---|---|
+| Todo fuera | −3.00 | **−3.17** |
+| Solo EQ | +15.00 | **+14.83** |
+| DYN_TO=DYN (comp ve −3: GR 7.88; EQ después) | +18.07 | **+17.63** |
+| DYN_TO=E (comp ve +15: GR 23.6) | +2.38 | **+1.88** |
+| DYN_TO=DYN + PRE DYN (= E) | +2.38 | **+1.88** |
+| EQ to SC (audio sin EQ, SC bombeado) | −15.62 | **−16.12** |
+| KEY (audio solo EQ, sin GR/mk) | +15.00 | **+14.83** |
+| KEY medidor (SC post-EQ) | 23.6 | **23.95** |
+| FLT to SC (audio sin filtro; SC −6.8 dB, GR 1.93) | +24.07 | **+23.59** |
+| FLT to IN (filtro antes de todo) | +17.27 | **+16.74** |
+| Meter regimen DYN_TO=DYN | 7.88 | **8.20** |
+| Meter gate cerrado (RANGE 30) | 30.0 | **30.00** |
+
+- Desfase sistemático de niveles −0.2…−0.6 dB: ripple del detector RMS (τ 10 ms)
+  a 80 Hz + convexidad de la rodilla (media del `f(x)` ondulada > `f` de la
+  media). Tolerancias de probe 0.4–1.0 dB documentadas; a 1 kHz es < 0.1 dB
+  (probes de dinámica).
+- El `probe_meter` previsto se cubre dentro de `probe_route` (meter regimen,
+  KEY solo-medidor y gate=RANGE).

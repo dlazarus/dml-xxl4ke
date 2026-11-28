@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 #include <cmath>
 #include <cstring>
+#include <algorithm>
 #include "params.h"
 
 #ifndef M_PI
@@ -181,6 +182,8 @@ struct XxlChannel {
   double trimDb = 0, outDb = 0;
   bool invert = false;
   Biquad hp1, hp2, lp;
+  Biquad hp1s, hp2s, lps;            // filtros dedicados al sidechain
+  EqBand slf, slmf, shmf, shf;       // EQ dedicado al sidechain (mismos coef.)
   double hpfKnob = 0, lpfKnob = 0;
   double hpWet = 0, lpWet = 0;          // crossfade OUT (2 ms)
   double hpWetT = 0, lpWetT = 0;
@@ -188,7 +191,9 @@ struct XxlChannel {
 
   void reset() {
     hp1.reset(); hp2.reset(); lp.reset();
+    hp1s.reset(); hp2s.reset(); lps.reset();
     lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
+    slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
     drive.reset();
   }
 
@@ -196,11 +201,42 @@ struct XxlChannel {
     double fh = hpfHzFromKnob(hpfKnob), fl = lpfHzFromKnob(lpfKnob);
     hpWetT = fh > 0 ? 1 : 0;
     lpWetT = fl > 0 ? 1 : 0;
-    if (fh > 0) { setHpf1(hp1, fh, sr); setHpf2(hp2, fh, sr); }
-    if (fl > 0) setLpf2(lp, fl > 20000 ? 20000 : fl, sr);
+    if (fh > 0) { setHpf1(hp1, fh, sr); setHpf2(hp2, fh, sr);
+                 setHpf1(hp1s, fh, sr); setHpf2(hp2s, fh, sr); }
+    if (fl > 0) { setLpf2(lp, fl > 20000 ? 20000 : fl, sr);
+                  setLpf2(lps, fl > 20000 ? 20000 : fl, sr); }
   }
   void setEq(double sr) {
     lf.update(sr); lmf.update(sr); hmf.update(sr); hf.update(sr);
+    slf = lf; slmf = lmf; shmf = hmf; shf = hf;
+    slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
+  }
+  // EQ/audio y EQ/SC (unidades por separado)
+  inline double eqA(double v) {
+    v = lf.bq.process(v); v = lmf.bq.process(v);
+    v = hmf.bq.process(v); v = hf.bq.process(v); return v;
+  }
+  inline double eqS(double v) {
+    v = slf.bq.process(v); v = slmf.bq.process(v);
+    v = shmf.bq.process(v); v = shf.bq.process(v); return v;
+  }
+  // filtros con crossfade ~2 ms (audio) y sin crossfade (SC, inaudible)
+  inline double fltA(double v, double sr) {
+    const double ramp = 1.0 / (0.002 * sr);
+    double hw = hpWet;
+    if (hw < hpWetT) hpWet = std::min(hw + ramp, hpWetT);
+    else if (hw > hpWetT) { hpWet = std::max(hw - ramp, hpWetT); hw = hpWet; }
+    double fw = hp1.process(v); fw = hp2.process(fw);
+    v = v * (1 - hw) + fw * hw;
+    double lw = lpWet;
+    if (lw < lpWetT) lpWet = std::min(lw + ramp, lpWetT);
+    else if (lw > lpWetT) { lpWet = std::max(lw - ramp, lpWetT); lw = lpWet; }
+    double gw = lp.process(v);
+    return v * (1 - lw) + gw * lw;
+  }
+  inline double fltS(double v) {
+    double fw = hp1s.process(v); fw = hp2s.process(fw); v = fw;
+    return lps.process(v);
   }
 };
 
@@ -295,7 +331,9 @@ struct Dyn {
 
 struct XxlDSP {
   double sr = 44100.0;
-  bool eqIn = true, fltIn = true, driveOn = false;       // secciones "in" (ruteo completo: F3)
+  bool eqIn = true, driveOn = false;
+  int  dynTo = 0;                 // 0 DYN(pre-EQ) | 1 E(post-EQ) | 2 KEY
+  bool eqSc = false, eqPre = false, fltToIn = false, fltSc = false;       // secciones "in" (ruteo completo: F3)
   XxlChannel ch[2];
   Dyn dyn[2];
   bool link = true;
@@ -313,8 +351,12 @@ struct XxlDSP {
   // El plugin llama esto cuando cambian parámetros; v[] = valores físicos.
   void refresh(const double v[P_NPARAMS]) {
     eqIn = v[P_EQ_IN] > 0.5;
-    fltIn = true;
-    driveOn = v[P_DRIVE_ON] > 0.5 && v[P_DRIVE] > 1e-3;                        // filtros en el camino (ruteo: F3)
+    driveOn = v[P_DRIVE_ON] > 0.5 && v[P_DRIVE] > 1e-3;
+    double dt = v[P_DYN_TO]; dynTo = dt < 0.5 ? 0 : (dt < 1.5 ? 1 : 2);
+    eqSc = v[P_EQ_SC] > 0.5;
+    eqPre = v[P_EQ_PRE] > 0.5 && !eqSc;   // EQ SC excluye PRE DYN (ESPEC §4)
+    fltSc = v[P_FLT_SC] > 0.5;            // SC anula TO INPUT (ESPEC §4)
+    fltToIn = v[P_FLT_IN] > 0.5 && !fltSc;                        // filtros en el camino (ruteo: F3)
     link = v[P_LINK] > 0.5;
     makeupDb = makeupFromThr(v[P_CMP_THR]);
     for (int c = 0; c < 2; ++c) {
@@ -344,19 +386,19 @@ struct XxlDSP {
     }
   }
 
-  // IN(trim) -> DYN -> EQ -> FLT -> OUT(fader). (DYN_TO/E/KEY, PRE DYN, FLT_SC:
-  // ruteo completo en F3; POWER off = bypass puro lo hace plugin.cpp.)
+  // Matriz ESPEC §4: IN(trim/drive) -> [FLT to IN] -> {DYN|E|KEY} ->
+  // [EQ segun PRE/pos] -> [FLT normal] -> OUT(fader). Sidechain dedicado:
+  // EQ/FLT propios si sus botones SC; tap segun DYN_TO. POWER off: plugin.
   void process(double *const *in, double *const *out, int n) {
     bool act = dyn[0].dynOn && (dyn[0].cmpIn || dyn[0].expIn ||
                                 dyn[1].cmpIn || dyn[1].expIn);
+    bool eqAud = eqIn && !eqSc;
+    bool fltAud = !fltSc;                       // FLT al SC los quita del audio
     double tg0 = pow(10.0, ch[0].trimDb / 20.0), tg1 = pow(10.0, ch[1].trimDb / 20.0);
     double og0 = ch[0].outDb <= -79.5 ? 0.0 : pow(10.0, ch[0].outDb / 20.0);
     double og1 = ch[1].outDb <= -79.5 ? 0.0 : pow(10.0, ch[1].outDb / 20.0);
     if (ch[0].invert) og0 = -og0;
     if (ch[1].invert) og1 = -og1;
-    const double ramp = 1.0 / (0.002 * sr);        // crossfade OUT ~2 ms
-    // el make-up es la ganancia ligada al umbral del COMPRESOR: solo actua si
-    // el comp esta en circuito (un gate solo no lo aplica)
     double mk = (dyn[0].cmpIn || dyn[1].cmpIn) ? makeupDb : 0.0;
     double grMax = 0;
     double *i0 = in[0], *i1 = in[1], *o0 = out[0], *o1 = out[1];
@@ -364,63 +406,71 @@ struct XxlDSP {
     for (int i = 0; i < n; ++i) {
       double v0 = i0[i] * tg0, v1 = i1[i] * tg1;
       if (driveOn) {
-        double y0, y1;
-        double xp = ch[0].drive.xPrev;
-        for (int jj = 0; jj < 4; ++jj) {
-          double xj = xp + (v0 - xp) * 0.25 * (jj + 1);
-          ch[0].drive.step(xj, y0);
-        }
+        double y0, y1, xp = ch[0].drive.xPrev;
+        for (int jj = 0; jj < 4; ++jj)
+          ch[0].drive.step(xp + (v0 - xp) * 0.25 * (jj + 1), y0);
         ch[0].drive.xPrev = v0;
         v0 = ch[0].drive.dcBlock(y0, sr);
         xp = ch[1].drive.xPrev;
-        for (int jj = 0; jj < 4; ++jj) {
-          double xj = xp + (v1 - xp) * 0.25 * (jj + 1);
-          ch[1].drive.step(xj, y1);
-        }
+        for (int jj = 0; jj < 4; ++jj)
+          ch[1].drive.step(xp + (v1 - xp) * 0.25 * (jj + 1), y1);
         ch[1].drive.xPrev = v1;
         v1 = ch[1].drive.dcBlock(y1, sr);
       }
+      double a0 = v0, a1 = v1;
+      if (fltToIn) { a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr); }
+
       double g0 = 0, g1 = 0;
-      if (act) {
-        dyn[0].update(v0, sr); dyn[1].update(v1, sr);
-        g0 = dyn[0].gr(); g1 = dyn[1].gr();
-        if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
-        v0 *= pow(10.0, (mk - g0) / 20.0);
-        v1 *= pow(10.0, (mk - g1) / 20.0);
-        grMax = g0 > g1 ? g0 : g1;
+      auto scOf = [&](double v, double a, XxlChannel &c) {
+        if (eqSc || fltSc) {
+          double t = v;
+          if (eqSc) t = c.eqS(t);
+          if (fltSc) t = c.fltS(t);
+          return t;
+        }
+        return a;   // tap en la posicion de la dinamica
+      };
+
+      if (dynTo == 0) {                         // DYN pre-EQ
+        if (eqAud && eqPre) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (act) {
+          double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
+          dyn[0].update(s0, sr); dyn[1].update(s1, sr);
+          g0 = dyn[0].gr(); g1 = dyn[1].gr();
+          if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
+          a0 *= pow(10.0, (mk - g0) / 20.0);
+          a1 *= pow(10.0, (mk - g1) / 20.0);
+          grMax = g0 > g1 ? g0 : g1;
+        }
+        if (eqAud && !eqPre) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+      } else if (dynTo == 1) {                  // E post-EQ
+        if (eqAud) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (act) {
+          double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
+          dyn[0].update(s0, sr); dyn[1].update(s1, sr);
+          g0 = dyn[0].gr(); g1 = dyn[1].gr();
+          if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
+          a0 *= pow(10.0, (mk - g0) / 20.0);
+          a1 *= pow(10.0, (mk - g1) / 20.0);
+          grMax = g0 > g1 ? g0 : g1;
+        }
+      } else {                                  // KEY: fuera del audio
+        if (eqAud) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (fltAud && !fltToIn) { a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr); }
+        if (act) {
+          double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
+          dyn[0].update(s0, sr); dyn[1].update(s1, sr);
+          g0 = dyn[0].gr(); g1 = dyn[1].gr();
+          grMax = (g0 > g1 ? g0 : g1);          // solo medidor (fuera del audio)
+        }
       }
-      if (eqIn) {
-        v0 = ch[0].lf.bq.process(v0); v0 = ch[0].lmf.bq.process(v0);
-        v0 = ch[0].hmf.bq.process(v0); v0 = ch[0].hf.bq.process(v0);
-        v1 = ch[1].lf.bq.process(v1); v1 = ch[1].lmf.bq.process(v1);
-        v1 = ch[1].hmf.bq.process(v1); v1 = ch[1].hf.bq.process(v1);
+
+      // filtros en posicion normal (no si van al SC ni si ya fueron "to IN")
+      if (fltAud && !fltToIn && dynTo != 2) {
+        a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr);
       }
-      if (fltIn) {
-        XxlChannel &x = ch[0];
-        double hw = x.hpWet;
-        if (hw < x.hpWetT) x.hpWet = std::min(hw + ramp, x.hpWetT);
-        else if (hw > x.hpWetT) { x.hpWet = std::max(hw - ramp, x.hpWetT); hw = x.hpWet; }
-        double fw = x.hp1.process(v0); fw = x.hp2.process(fw);
-        v0 = v0 * (1 - hw) + fw * hw;
-        double lw = x.lpWet;
-        if (lw < x.lpWetT) x.lpWet = std::min(lw + ramp, x.lpWetT);
-        else if (lw > x.lpWetT) { x.lpWet = std::max(lw - ramp, x.lpWetT); lw = x.lpWet; }
-        double gw = x.lp.process(v0);
-        v0 = v0 * (1 - lw) + gw * lw;
-        XxlChannel &y = ch[1];
-        hw = y.hpWet;
-        if (hw < y.hpWetT) y.hpWet = std::min(hw + ramp, y.hpWetT);
-        else if (hw > y.hpWetT) { y.hpWet = std::max(hw - ramp, y.hpWetT); hw = y.hpWet; }
-        fw = y.hp1.process(v1); fw = y.hp2.process(fw);
-        v1 = v1 * (1 - hw) + fw * hw;
-        lw = y.lpWet;
-        if (lw < y.lpWetT) y.lpWet = std::min(lw + ramp, y.lpWetT);
-        else if (lw > y.lpWetT) { y.lpWet = std::max(lw - ramp, y.lpWetT); lw = y.lpWet; }
-        gw = y.lp.process(v1);
-        v1 = v1 * (1 - lw) + gw * lw;
-      }
-      o0[i] = v0 * og0;
-      o1[i] = v1 * og1;
+      o0[i] = a0 * og0;
+      o1[i] = a1 * og1;
     }
     grDb = grMax;
   }
