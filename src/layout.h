@@ -166,9 +166,9 @@ static const KnobUI KNOBS[] = {
   { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
 
   // COMPRESS: RATIO (izq) - RELEASE (izq) - THRESHOLD (der, a media altura)
-  { P_RATIO,    PC_L(0), 164.0, 12, "RATIO",     KC_GRAY,  -1, 0, TAP_LOG, D_RATIO, 5 },
-  { P_CMP_THR,  PC_R(0), 194.0, 12, "THRESHOLD", KC_GRAY,  -1, 0, TAP_INV, D_THR, 5 },
-  { P_CMP_REL,  PC_L(0), 228.0, 12, "RELEASE",   KC_GRAY,  -1, 0, TAP_LOG, D_REL, 5 },
+  { P_RATIO,    PC_L(0), 164.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 5 },
+  { P_CMP_THR,  PC_R(0), 194.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
+  { P_CMP_REL,  PC_L(0), 228.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
   { P_CMP_FATK, PC_R(0), 240.0, 10, "FAST",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // EXPAND: THRESHOLD (der, subido 38 sobre la fila de RANGE, misma proporcion
@@ -186,25 +186,28 @@ static const KnobUI KNOBS[] = {
   { P_LINK,     PC_R(0), 496.0, 10, "LINK",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 2 · EQUALISER '242 =================
-  // Mismo triangulo que en el compresor: GANANCIA (izq) y Q (izq, 64 mas abajo)
-  // con la FRECUENCIA a la derecha, a media altura entre ambas. Las dos bandas
-  // de medios repiten forma; en HF la frecuencia baja entre HF y HMF (donde no
-  // hay Q) y en LF sube entre el Q de LMF y la ganancia de LF.
+  // Columna IZQUIERDA con pitch UNIFORME de 74 px (el usuario pide que las seis
+  // perillas de la izquierda queden equidistantes, y que se aproveche el panel al
+  // quitar los BELL de esa columna):
+  //   HF gain 52, HMF gain 126, HMF Q 200, LMF gain 274, LMF Q 348, LF gain 422.
+  // Columna DERECHA (como en UAD): BELL arriba, cada FREQ a media altura entre los
+  // dos mandos de su izquierda, y el BELL de LF abajo (a 436, para no pisar la
+  // falda numerada ni la etiqueta del selector de frecuencia de graves).
   { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_HF_FREQ,  PC_R(1), 106.0, 12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
-  { P_HF_BELL,  PC_L(1), 104.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_HF_BELL,  PC_R(1), 46.0,  10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_HF_FREQ,  PC_R(1), 92.0,  12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
 
-  { P_HMF_GAIN, PC_L(1), 160.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_HMF_FREQ, PC_R(1), 190.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
-  { P_HMF_Q,    PC_L(1), 220.0, 12, "Q",        KC_GREEN, -1, 0, TAP_INV, D_Q, 5 },
+  { P_HMF_GAIN, PC_L(1), 126.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_HMF_FREQ, PC_R(1), 163.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
+  { P_HMF_Q,    PC_L(1), 200.0, 12, "Q",        KC_GREEN, -1, 0, TAP_INV, D_Q, 5 },
 
-  { P_LMF_GAIN, PC_L(1), 276.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_LMF_FREQ, PC_R(1), 306.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
-  { P_LMF_Q,    PC_L(1), 336.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
+  { P_LMF_GAIN, PC_L(1), 274.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LMF_FREQ, PC_R(1), 311.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
+  { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
 
-  { P_LF_FREQ,  PC_R(1), 364.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
-  { P_LF_GAIN,  PC_L(1), 392.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_LF_BELL,  PC_L(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
+  { P_LF_GAIN,  PC_L(1), 422.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LF_BELL,  PC_R(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   // ruteo del EQ (fila inferior)
   { P_EQ_IN,    PC_L(1) - 14.0, 490.0, 10, "EQ IN",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_EQ_SC,    PC_L(1) + 30.0, 490.0, 10, "DYN SC",  KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },

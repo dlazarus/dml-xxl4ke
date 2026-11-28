@@ -142,10 +142,20 @@ entre los dos**. Aquí se aplica igual (pitch 60–64 px lógicos):
 | grupo | izquierda | derecha |
 |---|---|---|
 | COMPRESS | RATIO (164) · RELEASE (228) | **THRESHOLD (194)** = media altura |
-| HMF | GAIN (160) · Q (220) | **FREQ (190)** |
-| LMF | GAIN (276) · Q (336) | **FREQ (306)** |
-| HF | GAIN (52) · (Q no existe) | **FREQ (106)** = entre HF y HMF |
-| LF | (Q no existe) · GAIN (392) | **FREQ (364)** = entre el Q de LMF y la gain de LF (sube) |
+| HMF | GAIN (126) · Q (200) | **FREQ (163)** |
+| LMF | GAIN (274) · Q (348) | **FREQ (311)** |
+| HF | GAIN (52) · (Q no existe) | **BELL (46)** y **FREQ (92)** = entre HF y HMF |
+| LF | (Q no existe) · GAIN (422) | **FREQ (385)** = entre el Q de LMF y la gain de LF (sube), **BELL (436)** |
+
+En el **EQ la columna izquierda va con pitch UNIFORME de 74 px**: HF 52, HMF 126,
+HMF Q 200, LMF 274, LMF Q 348, LF 422 (las seis equidistantes). Los dos **BELL**
+viven en la **columna derecha** —el de agudos arriba del selector de HF y el de
+graves debajo del de LF, con su LED— como en el frontal UAD; así la columna
+izquierda queda limpia y el panel se aprovecha entero hasta la fila de ruteo.
+
+**Color de las perillas del compresor**: `KC_WHITE`, iguales que las de FILTERS
+(el frontal real lleva los mandos de dinámica en claro; el rojo queda para
+DRIVE/HF, verde HMF, azul LMF, gris LF y los de salida).
 
 En **EXPAND**, RANGE (348) y RELEASE (406) van apilados a la izquierda y el
 THRESHOLD (302) a la derecha, **subido 46 sobre la fila de RANGE** — la misma
@@ -169,7 +179,13 @@ frontal real.
 - Arrastre vertical en el espacio `n` del recorrido (0 = las 7 h, 1 = las 5 h) con
   `XGrabPointer`; si llega un `MotionNotify` sin `Button1Mask` el arrastre se
   corta (así no queda "enganchado" si el release se pierde fuera de la ventana).
-- Rueda = 1 % del recorrido; doble clic = reset al default del mando.
+- **Sensibilidad del ratón** (constantes en `gui.cpp`, reequilibradas a oído del
+  usuario): `DRAG_STEP = 180` px **lógicos** por recorrido completo (= 270 px en
+  pantalla; antes 34 lógicos = 51 px, un escupido) y `WHEEL_STEP = 0.02` → 2 % del
+  recorrido por golpe de rueda (antes 1 %). Medido en REAPER sobre HF gain
+  (recorrido 36 dB): un golpe de rueda = **0.72 dB**; un arrastre de 60 px de
+  pantalla = **8 dB**. Un golpe de rueda equivale a ~4 px de arrastre, así que las
+  dos vías van coordinadas. Doble clic = reset al default del mando.
 - Las leyes invertidas (THRESHOLD, Q, LPF) se manejan con `TAP_INV/TAP_INVLOG`
   en `knobPos()/knobVal()`: arrastrar hacia arriba siempre = girar a la derecha,
   aunque el valor interno baje.

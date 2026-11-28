@@ -466,7 +466,16 @@ struct Editor::Impl {
   std::thread th;
 
   int dragKnob = -1;
-  double dragStartY = 0, dragStartV = 0, dragStep = 34.0;   // px logicos por recorrido
+  double dragStartY = 0, dragStartV = 0;
+  // Sensibilidad del raton, reequilibrada a peticion del usuario:
+  //  - ANTES: arrastre de 34 px LOGICOS (= 51 px en pantalla) para recorrer TODO
+  //    el rango -> demasiado rapido (30 dB en dos dedos de raton), y rueda al 1 %
+  //    por golpe -> demasiado lento.
+  //  - AHORA: DRAG_STEP px logicos por recorrido completo (= 270 px en pantalla,
+  //    un arrastre largo y comodo) y WHEEL_STEP = 2 % del recorrido por golpe.
+  //    Un golpe de rueda equivale asi a ~4 px de arrastre: ambas vias coherentes.
+  static constexpr double DRAG_STEP = 180.0;     // px logicos por recorrido completo
+  static constexpr double WHEEL_STEP = 0.02;     // 2 % del recorrido por golpe de rueda
   int lastPressKnob = -1;
   unsigned long lastPressMs = 0;
   bool grabbed = false;
@@ -569,7 +578,7 @@ struct Editor::Impl {
       const ParamDef &d = PARAM_DEFS[pid];
       double dir = button == 4 ? 1.0 : -1.0;
       if (d.stepped) setVal(pid, val(pid) + dir);      // setVal cierra en min/max
-      else setVal(pid, knobVal(knobPos(val(pid), KNOBS[k]) + dir * 0.01, KNOBS[k]));
+      else setVal(pid, knobVal(knobPos(val(pid), KNOBS[k]) + dir * WHEEL_STEP, KNOBS[k]));
       paint();
       return;
     }
@@ -614,7 +623,6 @@ struct Editor::Impl {
         lastPressKnob = k;
         lastPressMs = t;
         dragKnob = k;
-        dragStep = 34.0;
         dragStartY = y;
         dragStartV = val(KNOBS[k].param);
         // captura el puntero: el release (dentro o fuera) nos llega siempre y
@@ -639,7 +647,7 @@ struct Editor::Impl {
     if (!(state & Button1Mask)) { dragKnob = -1; releaseGrab(); return; }
     const KnobUI &k = KNOBS[dragKnob];
     double dy = dragStartY - y;
-    double n = knobPos(dragStartV, k) + dy / dragStep;
+    double n = knobPos(dragStartV, k) + dy / DRAG_STEP;
     setVal(k.param, knobVal(n, k));
     needPaint = true;
   }
