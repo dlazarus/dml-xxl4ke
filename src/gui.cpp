@@ -1,8 +1,10 @@
 // ---------------------------------------------------------------------------
-// GUI del "Apolo XXL 4k E" — F0: frontal provisional (rejilla de mandos sobre
-// 3 paneles grafito) con el mecanismo X11 probado del Bus-Comp/Neve: ventana
-// propia reparent, drag/rueda/doble clic, render offscreen a PNG.
-// F4 sustituirá paint_ui() por el frontal definitivo estilo PA.png.
+// GUI del "Apolo XXL 4k E" — frontal definitivo estilo PA.png (F4):
+// paneles gris SSL sobre fondo casi negro, knobs "cabeza de gallina" con
+// capuchon de color y puntero, escala serigrafiada 7h-12h-5h, botones
+// balancin crema con LED, medidor GR de LEDs verde/naranja/rojo.
+// Mecanismo X11 (ventana reparent, drag/rueda/doble clic, PNG offscreen)
+// heredado del Bus-Comp/Neve, probado en REAPER 7.84.
 // ---------------------------------------------------------------------------
 #include "gui.h"
 #include "layout.h"
@@ -72,66 +74,170 @@ void drawScrew(cairo_t *cr, double x, double y, double r) {
   cairo_stroke(cr);
 }
 
-void knobRGB(int color, double *r, double *g, double *b, double *hi) {
+// Paleta muestreada de docs/ref/PA.png (bx_console SSL 4000 E):
+// rojo (185,35,38), verde (60,120,70), azul (64,140,185), crema (196,197,191),
+// gris LF (92,95,98), panel (49,51,52). *ptr = color del puntero.
+void knobRGB(int color, double *r, double *g, double *b, double *hi,
+             double *pr, double *pg, double *pb) {
   switch (color) {
-    case KC_RED:    *r = 0.62; *g = 0.13; *b = 0.11; *hi = 0.85; break;
-    case KC_GREEN:  *r = 0.13; *g = 0.45; *b = 0.24; *hi = 0.80; break;
-    case KC_BLUE:   *r = 0.15; *g = 0.30; *b = 0.62; *hi = 0.80; break;
-    case KC_BLACK:  *r = 0.09; *g = 0.09; *b = 0.10; *hi = 0.45; break;
-    case KC_WHITE:  *r = 0.80; *g = 0.80; *b = 0.82; *hi = 1.00; break;
-    default:        *r = 0.42; *g = 0.45; *b = 0.49; *hi = 0.85; break;  // gris
+    case KC_RED:    *r=0.726; *g=0.137; *b=0.149; *hi=0.95;
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;
+    case KC_GREEN:  *r=0.235; *g=0.471; *b=0.275; *hi=0.95;
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;
+    case KC_BLUE:   *r=0.251; *g=0.549; *b=0.725; *hi=0.95;
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;
+    case KC_GRAY:   *r=0.361; *g=0.373; *b=0.384; *hi=0.95;
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;
+    default:        *r=0.769; *g=0.773; *b=0.749; *hi=1.02;   // crema SSL
+                    *pr=0.08; *pg=0.08; *pb=0.09; break;      // puntero negro
   }
 }
 
-// knob generico: falda con puntos, cuerpo con color, puntero blanco
+// knob SSL "cabeza de gallina": falda de flange metal + capuchon de color +
+// puntero; escala numerada en los puntos min/arriba/max; nombre debajo (bx).
 void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy, r = k.r;
   const ParamDef &d = PARAM_DEFS[k.param];
   double ang = knobAngleCont(v, d.min, d.max);
 
-  // anillo de puntos (16) por la parte inferior
-  for (int i = 0; i <= 16; ++i) {
-    double a = 60.0 + 240.0 * i / 16.0;
+  // anillo de puntos SSL (13) de las 7h a las 5h pasando por arriba
+  for (int i = 0; i <= 12; ++i) {
+    double a = -150.0 + 300.0 * i / 12.0;
     double dx, dy;
-    polar(cx, cy, r + 6, a, &dx, &dy);
-    cairo_set_source_rgb(cr, 0.80, 0.80, 0.80);
+    polar(cx, cy, r + 7, a, &dx, &dy);
+    cairo_set_source_rgb(cr, 0.78, 0.78, 0.78);
     cairo_arc(cr, dx, dy, 1.0, 0, 2 * M_PI);
     cairo_fill(cr);
   }
-  // etiqueta encima
-  txt(cr, cx, cy - r - 14, k.label, 7.5, true, 0.88, 0.88, 0.88);
+  // etiquetas de escala: min/max junto a las 7h y 5h; centro arriba (0 dB)
+  struct { const char *t; double a; } tick[3] = {
+    { k.tLo, -150.0 }, { k.tTop, 0.0 }, { k.tHi, 150.0 }
+  };
+  for (auto &tk : tick) {
+    if (!tk.t) continue;
+    double dx, dy;
+    polar(cx, cy, r + 13.0, tk.a, &dx, &dy);
+    txt(cr, dx, dy, tk.t, 5.5, true, 0.72, 0.72, 0.72);
+  }
+  // nombre del mando, debajo (encaja en el hueco de las 7h-5h, estilo bx);
+  // los knobs de frecuencia no llevan nombre: la banda se nombra en el GAIN
+  if (k.label) txt(cr, cx, cy + r + 17.0, k.label, 6.2, true, 0.85, 0.85, 0.85);
 
-  // sombra + cuerpo
-  cairo_set_source_rgba(cr, 0, 0, 0, 0.5);
-  cairo_arc(cr, cx, cy + 2, r + 3, 0, 2 * M_PI);
+  double cr_, cg, cb, chi, pR, pG, pB;
+  knobRGB(k.color, &cr_, &cg, &cb, &chi, &pR, &pG, &pB);
+
+  // sombra
+  cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+  cairo_arc(cr, cx, cy + 2.5, r + 2.5, 0, 2 * M_PI);
   cairo_fill(cr);
-  double cr_, cg, cb, chi;
-  knobRGB(k.color, &cr_, &cg, &cb, &chi);
-  cairo_pattern_t *body = cairo_pattern_create_radial(cx - r * 0.35, cy - r * 0.45, r * 0.1,
-                                                      cx, cy, r * 1.15);
-  cairo_pattern_add_color_stop_rgb(body, 0, cr_ * chi + (1 - chi) * 0.25,
-                                   cg * chi + (1 - chi) * 0.25, cb * chi + (1 - chi) * 0.27);
-  cairo_pattern_add_color_stop_rgb(body, 0.65, cr_, cg, cb);
-  cairo_pattern_add_color_stop_rgb(body, 1, cr_ * 0.45, cg * 0.45, cb * 0.45);
+  // falda/flange metal gris (la "gallina") con surco del puntero
+  cairo_pattern_t *sk = cairo_pattern_create_radial(cx - r * 0.3, cy - r * 0.4, r * 0.1,
+                                                    cx, cy, r * 1.1);
+  cairo_pattern_add_color_stop_rgb(sk, 0, 0.72, 0.72, 0.72);
+  cairo_pattern_add_color_stop_rgb(sk, 0.7, 0.52, 0.52, 0.53);
+  cairo_pattern_add_color_stop_rgb(sk, 1, 0.30, 0.30, 0.31);
   cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
-  cairo_set_source(cr, body);
+  cairo_set_source(cr, sk);
   cairo_fill(cr);
-  cairo_pattern_destroy(body);
-  cairo_set_line_width(cr, 1.2);
-  cairo_set_source_rgba(cr, 1, 1, 1, 0.25);
-  cairo_arc(cr, cx, cy, r, 0, 2 * M_PI);
-  cairo_stroke(cr);
-  // puntero blanco
+  cairo_pattern_destroy(sk);
+  // capuchon interior de color (0.78 r)
+  double ir = r * 0.78;
+  cairo_pattern_t *cap = cairo_pattern_create_radial(cx - ir * 0.35, cy - ir * 0.45, ir * 0.1,
+                                                     cx, cy, ir * 1.2);
+  cairo_pattern_add_color_stop_rgb(cap, 0, cr_ * chi + (1 - chi) * 0.30,
+                                   cg * chi + (1 - chi) * 0.30, cb * chi + (1 - chi) * 0.32);
+  cairo_pattern_add_color_stop_rgb(cap, 0.75, cr_, cg, cb);
+  cairo_pattern_add_color_stop_rgb(cap, 1, cr_ * 0.55, cg * 0.55, cb * 0.55);
+  cairo_arc(cr, cx, cy, ir, 0, 2 * M_PI);
+  cairo_set_source(cr, cap);
+  cairo_fill(cr);
+  cairo_pattern_destroy(cap);
+  // puntero del centro del capuchon al borde (largo, estilo SSL)
   double px, py;
   polar(cx, cy, r - 1, ang, &px, &py);
-  cairo_set_line_width(cr, 2.6);
-  cairo_set_source_rgb(cr, 0.97, 0.97, 0.97);
-  cairo_move_to(cr, cx, cy);
+  double qx, qy;
+  polar(cx, cy, ir * 0.15, ang + 180.0, &qx, &qy);
+  cairo_set_line_width(cr, 2.2);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+  cairo_set_source_rgb(cr, pR, pG, pB);
+  cairo_move_to(cr, qx, qy);
   cairo_line_to(cr, px, py);
   cairo_stroke(cr);
+  cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
 }
 
-// medidor LED horizontal provisional (panel 3): -24..+24 dBu
+// boton tipo balancin SSL (bx): rectangulo crema cuando ON / gris cuando OFF,
+// texto dentro, LED de estado debajo (color opcional por parametro)
+void drawButton(cairo_t *cr, const KnobUI &k, double v) {
+  double cx = k.cx, cy = k.cy;
+  const ParamDef &d = PARAM_DEFS[k.param];
+  bool on = v > 0.5;
+  int sel = (int)(v + 0.5);
+  double w = 40.0, h = 20.0;
+  // marco negro (zocalo)
+  roundRect(cr, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 3);
+  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
+  cairo_fill(cr);
+  // tecla
+  roundRect(cr, cx - w / 2, cy - h / 2 + (on ? 1.2 : 0), w, h, 2.5);
+  if (on || k.steps == 3) {
+    if (k.steps == 3) {
+      // selector de 3 (DYN TO): tecla crema solo si hay seleccion > 0 visible;
+      // siempre crema con el valor dentro
+      cairo_set_source_rgb(cr, 0.769, 0.773, 0.749);
+    } else {
+      cairo_set_source_rgb(cr, 0.769, 0.773, 0.749);   // crema PA.png
+    }
+  } else {
+    cairo_set_source_rgb(cr, 0.40, 0.41, 0.42);        // OFF: gris apagado
+  }
+  cairo_fill(cr);
+  // texto dentro de la tecla
+  char buf[24];
+  if (k.steps == 3) {
+    // DYN_TO / triestado: usar el texto de param si cabe, si no letra
+    const char *names3[3] = { "DYN", "E", "KEY" };
+    const char *nm = names3[sel < 0 ? 0 : (sel > 2 ? 2 : sel)];
+    if (k.param == P_DYN_TO) snprintf(buf, sizeof buf, "%s", nm);
+    else snprintf(buf, sizeof buf, "%d", sel);
+  } else if (k.param == P_EXP_MODE) {
+    snprintf(buf, sizeof buf, "%s", on ? "EXP" : "GATE");
+  } else {
+    snprintf(buf, sizeof buf, "%s", k.label);
+  }
+  double fs = strlen(buf) > 5 ? 6.0 : (strlen(buf) > 3 ? 7.0 : 7.8);
+  txt(cr, cx, cy + (on ? 0.6 : 0), buf, fs, true,
+      on || k.steps == 3 ? 0.06 : 0.85, on || k.steps == 3 ? 0.06 : 0.85,
+      on || k.steps == 3 ? 0.07 : 0.85);
+  // LED de estado debajo
+  double lx = cx, ly = cy + h / 2 + 7.5;
+  bool led = (k.steps == 3) ? true : on;
+  double lr = 0.30, lg2 = 0.75, lb = 0.30;           // verde SSL
+  if (k.param == P_DYN_TO) {
+    if (sel == 0) { lr = 0.20; lg2 = 0.80; lb = 0.25; }        // DYN: verde
+    else if (sel == 1) { lr = 0.85; lg2 = 0.60; lb = 0.10; }   // E: ambar
+    else { lr = 0.85; lg2 = 0.16; lb = 0.12; }                 // KEY: rojo
+    led = true;
+  }
+  if (k.param == P_EXP_MODE && on) { lr = 0.85; lg2 = 0.60; lb = 0.10; }
+  if (led) {
+    cairo_pattern_t *gl = cairo_pattern_create_radial(lx, ly, 0.5, lx, ly, 6);
+    cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg2, lb, 0.85);
+    cairo_pattern_add_color_stop_rgba(gl, 1, lr, lg2, lb, 0.0);
+    cairo_arc(cr, lx, ly, 6, 0, 2 * M_PI);
+    cairo_set_source(cr, gl);
+    cairo_fill(cr);
+    cairo_pattern_destroy(gl);
+    cairo_set_source_rgb(cr, lr, lg2, lb);
+  } else {
+    cairo_set_source_rgb(cr, 0.16, 0.17, 0.16);
+  }
+  cairo_arc(cr, lx, ly, 2.2, 0, 2 * M_PI);
+  cairo_fill(cr);
+}
+
+// medidor GR ("EXP dB" estilo bx): barra de 0..40 dB de reduccion, LED verde
+// abajo, naranja y rojo al crecer. needle = grDb (0 = nada iluminado)
 void drawMeter(cairo_t *cr, double x, double y, double w, double h, double db) {
   roundRect(cr, x, y, w, h, 3);
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
@@ -139,15 +245,19 @@ void drawMeter(cairo_t *cr, double x, double y, double w, double h, double db) {
   int nled = 24;
   double lw = (w - 6) / nled;
   for (int i = 0; i < nled; ++i) {
-    double lo = -24.0 + 48.0 * i / nled;
+    double lo = 40.0 * i / nled;          // GR dB que ilumina este segmento
     bool on = db >= lo;
     double t = (double)i / (nled - 1);
     if (on) {
-      if (t > 0.83) cairo_set_source_rgb(cr, 0.95, 0.20, 0.12);
-      else if (t > 0.66) cairo_set_source_rgb(cr, 0.95, 0.80, 0.15);
-      else cairo_set_source_rgb(cr, 0.20, 0.85, 0.30);
+      if (t > 0.87) cairo_set_source_rgb(cr, 0.86, 0.10, 0.08);   // rojo
+      else if (t > 0.70) cairo_set_source_rgb(cr, 0.94, 0.33, 0.0); // naranja fuerte
+      else if (t > 0.25) cairo_set_source_rgb(cr, 0.92, 0.45, 0.05);// naranja bx
+      else cairo_set_source_rgb(cr, 0.18, 0.70, 0.25);             // verde baja
     } else {
-      cairo_set_source_rgb(cr, 0.12, 0.13, 0.12);
+      // segmentos "apagados" con hueco tenue (LED fisico sin alimentar)
+      if (t > 0.70) cairo_set_source_rgb(cr, 0.26, 0.11, 0.05);
+      else if (t > 0.25) cairo_set_source_rgb(cr, 0.22, 0.12, 0.05);
+      else cairo_set_source_rgb(cr, 0.06, 0.16, 0.09);
     }
     cairo_rectangle(cr, x + 3 + i * lw + 0.6, y + 3, lw - 1.2, h - 6);
     cairo_fill(cr);
@@ -160,31 +270,22 @@ void drawMeter(cairo_t *cr, double x, double y, double w, double h, double db) {
 // Panel completo
 // ---------------------------------------------------------------------------
 void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
-  // grafito cepillado oscuro
-  cairo_pattern_t *bg = cairo_pattern_create_linear(0, 0, 0, UI_H);
-  cairo_pattern_add_color_stop_rgb(bg, 0, 0.20, 0.205, 0.215);
-  cairo_pattern_add_color_stop_rgb(bg, 0.5, 0.175, 0.18, 0.19);
-  cairo_pattern_add_color_stop_rgb(bg, 1, 0.14, 0.145, 0.155);
-  roundRect(cr, 0, 0, UI_W, UI_H, PANEL_RAD);
-  cairo_set_source(cr, bg);
+  // fondo casi negro (PA.png: (4,4,4)) y paneles gris SSL (49,51,52)
+  cairo_set_source_rgb(cr, 0.016, 0.016, 0.016);
+  cairo_rectangle(cr, 0, 0, UI_W, UI_H);
   cairo_fill(cr);
-  cairo_pattern_destroy(bg);
-
-  roundRect(cr, 1.2, 1.2, UI_W - 2.4, UI_H - 2.4, PANEL_RAD - 1);
-  cairo_set_line_width(cr, 1.0);
-  cairo_set_source_rgba(cr, 1, 1, 1, 0.10);
-  cairo_stroke(cr);
-
-  // divisiones de los 3 paneles
-  for (int p = 1; p < 3; ++p) {
+  for (int p = 0; p < 3; ++p) {
+    cairo_pattern_t *bg = cairo_pattern_create_linear(0, 0, 0, UI_H);
+    cairo_pattern_add_color_stop_rgb(bg, 0, 0.208, 0.216, 0.222);
+    cairo_pattern_add_color_stop_rgb(bg, 0.5, 0.188, 0.196, 0.202);
+    cairo_pattern_add_color_stop_rgb(bg, 1, 0.165, 0.172, 0.180);
+    roundRect(cr, p * PANEL_W + 1.5, 1.5, PANEL_W - 3, UI_H - 3, PANEL_RAD);
+    cairo_set_source(cr, bg);
+    cairo_fill(cr);
+    cairo_pattern_destroy(bg);
+    roundRect(cr, p * PANEL_W + 2.1, 2.1, PANEL_W - 4.2, UI_H - 4.2, PANEL_RAD - 1);
     cairo_set_line_width(cr, 1.0);
-    cairo_set_source_rgba(cr, 0, 0, 0, 0.6);
-    cairo_move_to(cr, p * PANEL_W, 10);
-    cairo_line_to(cr, p * PANEL_W, UI_H - 10);
-    cairo_stroke(cr);
     cairo_set_source_rgba(cr, 1, 1, 1, 0.07);
-    cairo_move_to(cr, p * PANEL_W + 1, 10);
-    cairo_line_to(cr, p * PANEL_W + 1, UI_H - 10);
     cairo_stroke(cr);
   }
 
@@ -195,8 +296,15 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
   drawScrew(cr, UI_W - 14, UI_H - 14, 6);
 
   // cabeceras de sección
-  txt(cr, PANEL_W / 2, 22, "INPUT · FILTERS · DYNAMICS", 9.5, true, 0.85, 0.85, 0.85);
-  txt(cr, PANEL_W + PANEL_W / 2, 22, "EQUALISER 242", 10.5, true, 0.85, 0.85, 0.85);
+  txt(cr, PANEL_W / 2, 22, "FILTERS \u00b7 DYNAMICS", 9.5, true, 0.88, 0.88, 0.88);
+  txt(cr, PANEL_W + PANEL_W / 2, 22, "EQUALISER 242", 10.0, true, 0.88, 0.88, 0.88);
+  for (int p = 0; p < 2; ++p) {                 // filete fino bajo la cabecera
+    cairo_set_line_width(cr, 1.0);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.28);
+    cairo_move_to(cr, p * PANEL_W + 10, 33.5);
+    cairo_line_to(cr, (p + 1) * PANEL_W - 10, 33.5);
+    cairo_stroke(cr);
+  }
 
   // logo panel 3: "APOLO" (clic = OS x4, halo rojo si activo) + "XXL 4k E"
   if (v[P_OS] > 0.5) {
@@ -217,11 +325,18 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
 
   // medidor provisional (panel 3) + OVL
   drawMeter(cr, 2 * PANEL_W + 14, 92, PANEL_W - 28, 16, needle);
-  txt(cr, 2 * PANEL_W + 20, 118, "OVL", 7.5, true, v[P_POWER] > 0.5 ? 0.8 : 0.35,
+  txt(cr, 2 * PANEL_W + 22, 120, "OVL", 7.0, true, v[P_POWER] > 0.5 ? 0.8 : 0.35,
       v[P_POWER] > 0.5 ? 0.25 : 0.35, v[P_POWER] > 0.5 ? 0.20 : 0.35);
+  txt(cr, 2 * PANEL_W + PANEL_W / 2, 120, "GAIN REDUCTION  dB", 6.4, true, 0.7, 0.7, 0.7);
 
-  // mandos
-  for (int i = 0; i < N_KNOBS; ++i) drawKnob(cr, KNOBS[i], v[KNOBS[i].param]);
+  txt(cr, PANEL_W / 2, UI_H - 18, "A P O L O   X X L   4 k   E", 7.2, true,
+      0.55, 0.55, 0.55);
+
+  // mandos: perillas continuas y balances/botones steppers (estilo bx)
+  for (int i = 0; i < N_KNOBS; ++i) {
+    if (KNOBS[i].steps >= 2) drawButton(cr, KNOBS[i], v[KNOBS[i].param]);
+    else drawKnob(cr, KNOBS[i], v[KNOBS[i].param]);
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -7,7 +7,10 @@ Nombre visible **"Apolo XXL 4k E"** · id `com.apolo.xxl4ke` · fichero `xxl4ke.
 ## 1. Controles (frontal)
 
 Panel 1 (izquierda), panel 2 (centro), panel 3 (derecha). Cada perilla: barrido 240° por la
-parte **inferior**, hueco arriba (ley `knobAngleCont` del Neve). Sin lecturas numéricas.
+parte **superior**, hueco abajo (ley `knobAngleCont`; F4: barrido SSL tipo
+PA.png — min a las 7h, 0 dB arriba, max a las 5h — sustituye a la ley Neve de
+F0 para casar con la serigrafía de la mesa). Sin lecturas numéricas del valor
+vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mesa.
 
 ### Panel 1 — ENTRADA + FILTROS + DINÁMICA
 
