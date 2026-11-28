@@ -232,7 +232,44 @@ static double btnWidthEst(const KnobUI &k, const char *buf) {
 
 // boton tipo balancin SSL (bx): rectangulo crema cuando ON / gris cuando OFF,
 // texto dentro, LED de estado debajo (color opcional por parametro)
+// Plaqueta vertical "F.A/T/K" (steps == 4): el indicador/tecla de ataque rapido
+// que en la mesa y en UAD va impreso en el canto izquierdo, pegado a la perilla de
+// RELEASE.  Se pulsa para conmutar (0/1) y la plaquita se aclara cuando esta ON.
+void drawFastPlate(cairo_t *cr, const KnobUI &k, double v) {
+  double cx = k.cx, cy = k.cy, w = k.bw > 0 ? k.bw : 11.0, h = 26.0;
+  bool on = v > 0.5;
+  roundRect(cr, cx - w / 2 - 1.6, cy - h / 2 - 1.6, w + 3.2, h + 3.2, 2.5);
+  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
+  cairo_fill(cr);
+  roundRect(cr, cx - w / 2, cy - h / 2 + (on ? 1.0 : 0), w, h, 2);
+  cairo_set_source_rgb(cr, on ? 0.769 : 0.40, on ? 0.773 : 0.41, on ? 0.749 : 0.42);
+  cairo_fill(cr);
+  const double dk = on ? 0.06 : 0.85;
+  txt(cr, cx, cy - 9.0, "F", 4.8, true, dk, dk, dk);
+  txt(cr, cx, cy - 3.0, "A", 4.8, true, dk, dk, dk);
+  txt(cr, cx, cy + 3.0, "T", 4.8, true, dk, dk, dk);
+  txt(cr, cx, cy + 9.0, "K", 4.8, true, dk, dk, dk);
+  double ly = cy + h / 2 + 6.5;                     // LED de estado debajo
+  double lr = 0.30, lg = 0.75, lb = 0.30;
+  if (k.color == KC_GREEN) { lr = 0.20; lg = 0.80; lb = 0.28; }
+  if (on) {
+    cairo_pattern_t *gl = cairo_pattern_create_radial(cx, ly, 0.5, cx, ly, 5.5);
+    cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg, lb, 0.85);
+    cairo_pattern_add_color_stop_rgba(gl, 1, lr, lg, lb, 0.0);
+    cairo_arc(cr, cx, ly, 5.5, 0, 2 * M_PI);
+    cairo_set_source(cr, gl);
+    cairo_fill(cr);
+    cairo_pattern_destroy(gl);
+    cairo_set_source_rgb(cr, lr, lg, lb);
+  } else {
+    cairo_set_source_rgb(cr, 0.16, 0.17, 0.16);
+  }
+  cairo_arc(cr, cx, ly, 2.0, 0, 2 * M_PI);
+  cairo_fill(cr);
+}
+
 void drawButton(cairo_t *cr, const KnobUI &k, double v) {
+  if (k.steps == 4) { drawFastPlate(cr, k, v); return; }
   double cx = k.cx, cy = k.cy;
   bool on = v > 0.5;
   int sel = (int)(v + 0.5);
@@ -283,13 +320,13 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
   cairo_fill(cr);
 }
 
-// Medidor DOBLE (decision F5 del usuario, como UAD/Waves/PA): dos columnas de
-// 6 LEDs con la escala serigrafiada 20/14/10/6/3 en el centro.
-//   columna IZQUIERDA = GATE/EXPANDER (LEDs verdes)   m[1]
+// Medidor DOBLE de reduccion (tiras GATE | COMP). Vive en el panel 1 debajo de la
+// tecla GATE/EXP, como las tiras EX/G1/G2 del frontal UAD bajo su SELECT.
+//   columna IZQUIERDA = GATE/EXPANDER (verdes)  m[1]
 //   columna DERECHA   = COMPRESOR (GR, rojo/ambar/amarillo)  m[0]
-// Umbrales: 20/14/10/6/3 dB (los del 82E10) + un LED de 1 dB de "hay reduccion".
+// Escala serigrafiada 20/14/10/6/3 en el centro (la del 82E10).
 void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
-                     const double m[3]) {
+                     const double m[4], int rows = N_LEDS, double lr = 4.2) {
   roundRect(cr, x, y, w, h, 3);
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
   cairo_fill(cr);
@@ -301,24 +338,23 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
   double xl = x + w * 0.24;         // columna GATE
   double xr = x + w * 0.76;         // columna COMP
   double xc = x + w * 0.5;          // numeros
-  double yTop = y + 26.0, yBot = y + h - 8.0;
-  double step = (yBot - yTop) / 5.0;
+  double yTop = y + 22.0, yBot = y + h - 8.0;
+  double step = (rows > 1) ? (yBot - yTop) / (double)(rows - 1) : 0.0;
 
-  txt(cr, xl, y + 11, "GATE", 6.2, true, 0.80, 0.80, 0.80);
-  txt(cr, xr, y + 11, "COMP", 6.2, true, 0.80, 0.80, 0.80);
-  txt(cr, xc, y + 11, "dB", 5.6, true, 0.62, 0.62, 0.62);
+  txt(cr, xl, y + 11, "GATE", 4.6, true, 0.80, 0.80, 0.80);
+  txt(cr, xr, y + 11, "COMP", 4.6, true, 0.80, 0.80, 0.80);
+  txt(cr, xc, y + 11, "dB", 4.2, true, 0.62, 0.62, 0.62);
 
   // color de cada fila (arriba = mas reduccion)
-  const double grC[6][3] = { {0.86,0.11,0.09}, {0.90,0.24,0.07}, {0.93,0.45,0.05},
-                             {0.94,0.63,0.07}, {0.95,0.82,0.13}, {0.94,0.88,0.36} };
-  const double gtC[6][3] = { {0.10,0.62,0.18}, {0.14,0.68,0.20}, {0.18,0.72,0.22},
-                             {0.22,0.76,0.24}, {0.30,0.80,0.28}, {0.36,0.84,0.32} };
+  const double grC[5][3] = { {0.86,0.11,0.09}, {0.90,0.24,0.07}, {0.93,0.45,0.05},
+                             {0.94,0.63,0.07}, {0.95,0.82,0.13} };
+  const double gtC[5][3] = { {0.10,0.62,0.18}, {0.14,0.68,0.20}, {0.18,0.72,0.22},
+                             {0.22,0.76,0.24}, {0.30,0.80,0.28} };
 
-  for (int i = 0; i < 6; ++i) {
+  for (int i = 0; i < rows; ++i) {
     double yy = yTop + i * step;
     double thr = LED_THR[i];
-    // numeros de escala, centrados
-    if (LED_NUM[i][0]) txt(cr, xc, yy, LED_NUM[i], 6.4, true, 0.86, 0.86, 0.86);
+    txt(cr, xc, yy, LED_NUM[i], 5.4, true, 0.86, 0.86, 0.86);
     for (int c = 0; c < 2; ++c) {
       double cx = c ? xr : xl;
       double val = m[c ? 0 : 1];            // 0 = comp, 1 = gate
@@ -329,26 +365,79 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
       double g = on ? col[1] : col[1] * 0.22 + 0.03;
       double b = on ? col[2] : col[2] * 0.22 + 0.03;
       if (on) {                              // halo
-        cairo_pattern_t *gl = cairo_pattern_create_radial(cx, yy, 1, cx, yy, 9);
+        cairo_pattern_t *gl = cairo_pattern_create_radial(cx, yy, 1, cx, yy, lr + 5);
         cairo_pattern_add_color_stop_rgba(gl, 0, col[0], col[1], col[2], 0.45);
         cairo_pattern_add_color_stop_rgba(gl, 1, col[0], col[1], col[2], 0.0);
-        cairo_arc(cr, cx, yy, 9, 0, 2 * M_PI);
+        cairo_arc(cr, cx, yy, lr + 5, 0, 2 * M_PI);
         cairo_set_source(cr, gl);
         cairo_fill(cr);
         cairo_pattern_destroy(gl);
       }
-      cairo_arc(cr, cx, yy, 5.0, 0, 2 * M_PI);
+      cairo_arc(cr, cx, yy, lr, 0, 2 * M_PI);
       cairo_set_source_rgb(cr, r, g, b);
       cairo_fill(cr);
       cairo_set_line_width(cr, 0.8);
       cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
-      cairo_arc(cr, cx, yy, 5.0, 0, 2 * M_PI);
+      cairo_arc(cr, cx, yy, lr, 0, 2 * M_PI);
       cairo_stroke(cr);
-      // brillo superior
-      cairo_arc(cr, cx - 1.3, yy - 1.6, 1.6, 0, 2 * M_PI);
+      cairo_arc(cr, cx - lr * 0.26, yy - lr * 0.32, lr * 0.32, 0, 2 * M_PI);
       cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.30 : 0.05);
       cairo_fill(cr);
     }
+  }
+}
+
+// Medidor de NIVEL DE SALIDA (panel 3): una columna de LEDs a la derecha y la
+// escala en dB a la izquierda (+6 .. -30 dBFS).  m[3] = peak con decaimiento.
+void drawMeterLevel(cairo_t *cr, double x, double y, double w, double h,
+                    const double m[4]) {
+  roundRect(cr, x, y, w, h, 3);
+  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
+  cairo_fill(cr);
+  cairo_set_line_width(cr, 1.0);
+  cairo_set_source_rgba(cr, 1, 1, 1, 0.18);
+  roundRect(cr, x + 0.5, y + 0.5, w - 1, h - 1, 3);
+  cairo_stroke(cr);
+
+  double xn = x + w * 0.34;         // numeros dB
+  double xl = x + w * 0.74;         // columna de LEDs
+  double yTop = y + 24.0, yBot = y + h - 10.0;
+  double step = (N_OLEDS > 1) ? (yBot - yTop) / (double)(N_OLEDS - 1) : 0.0;
+
+  txt(cr, x + w * 0.34, y + 11, "LEVEL", 5.2, true, 0.80, 0.80, 0.80);
+  txt(cr, xl, y + 11, "dBFS", 4.2, true, 0.62, 0.62, 0.62);
+
+  const double col[N_OLEDS][3] = { {0.86,0.11,0.09}, {0.92,0.40,0.06}, {0.94,0.66,0.08},
+                                   {0.95,0.84,0.16}, {0.42,0.80,0.30}, {0.26,0.74,0.24},
+                                   {0.18,0.66,0.20} };
+  double pk = m[3];
+  for (int i = 0; i < N_OLEDS; ++i) {
+    double yy = yTop + i * step;
+    bool on = pk >= OLED_THR[i];
+    txt(cr, xn, yy, OLED_NUM[i], 5.6, true, 0.86, 0.86, 0.86);
+    const double *c = col[i];
+    double r = on ? c[0] : c[0] * 0.22 + 0.03;
+    double g = on ? c[1] : c[1] * 0.22 + 0.03;
+    double b = on ? c[2] : c[2] * 0.22 + 0.03;
+    if (on) {
+      cairo_pattern_t *gl = cairo_pattern_create_radial(xl, yy, 1, xl, yy, 10);
+      cairo_pattern_add_color_stop_rgba(gl, 0, c[0], c[1], c[2], 0.45);
+      cairo_pattern_add_color_stop_rgba(gl, 1, c[0], c[1], c[2], 0.0);
+      cairo_arc(cr, xl, yy, 10, 0, 2 * M_PI);
+      cairo_set_source(cr, gl);
+      cairo_fill(cr);
+      cairo_pattern_destroy(gl);
+    }
+    cairo_arc(cr, xl, yy, 4.6, 0, 2 * M_PI);
+    cairo_set_source_rgb(cr, r, g, b);
+    cairo_fill(cr);
+    cairo_set_line_width(cr, 0.8);
+    cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+    cairo_arc(cr, xl, yy, 4.6, 0, 2 * M_PI);
+    cairo_stroke(cr);
+    cairo_arc(cr, xl - 1.2, yy - 1.5, 1.5, 0, 2 * M_PI);
+    cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.30 : 0.05);
+    cairo_fill(cr);
   }
 }
 
@@ -357,9 +446,9 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
 // ---------------------------------------------------------------------------
 // Panel completo
 // ---------------------------------------------------------------------------
-void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
-  double m[3] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
-                  meters ? meters[2] : 0.0 };
+void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
+  double m[4] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
+                  meters ? meters[2] : 0.0, meters ? meters[3] : -140.0 };
   // fondo casi negro (PA.png: (4,4,4)) y paneles gris SSL (49,51,52)
   cairo_set_source_rgb(cr, 0.016, 0.016, 0.016);
   cairo_rectangle(cr, 0, 0, UI_W, UI_H);
@@ -387,15 +476,18 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
 
   // ---- cabeceras de seccion con linea blanca (como la mesa) ----
   sectionHeader(cr, 0 * PANEL_W, "FILTERS", Y_FILTERS);
-  sectionHeader(cr, 0 * PANEL_W, "COMPRESS", Y_COMPRESS, 8.0);
-  sectionHeader(cr, 0 * PANEL_W, "EXPAND", Y_EXPAND, 8.0);
+  sectionHeader(cr, 0 * PANEL_W, "DYNAMICS", Y_DYN, 8.0);
+  // Serigrafia de grupo dentro de la seccion de dinamica, impresa ENTRE mandos
+  // (la mesa pone "RATIO / COMPRESS" y "RANGE / EXPAND" en la columna izquierda).
+  txt(cr, PC_L(0), Y_SILK_COMPRESS, "COMPRESS", 5.8, true, 0.66, 0.66, 0.66);
+  txt(cr, PC_L(0), Y_SILK_EXPAND, "EXPAND", 5.8, true, 0.66, 0.66, 0.66);
 
   sectionHeader(cr, 1 * PANEL_W, "EQUALISER '242", Y_EQ);
   hline(cr, PANEL_W + 9, 2 * PANEL_W - 9, Y_EQ_ROUTING - 10.0);
   txt(cr, PANEL_W + PANEL_W / 2, Y_EQ_ROUTING, "EQUALIZER", 6.8, true, 0.72, 0.72, 0.72);
-  // fila de ruteo de dinamicas en el panel 1, mismo estilo que "EQUALIZER"
+  // fila de ruteo de dinamicas al pie del panel 1 (regla sin rotulo: "DYNAMICS"
+  // ya encabeza la seccion arriba, y los botones se autodescriben)
   hline(cr, 9, PANEL_W - 9, Y_DYN_ROUTING - 10.0);
-  txt(cr, PANEL_W / 2, Y_DYN_ROUTING, "DYNAMICS", 6.8, true, 0.72, 0.72, 0.72);
 
   // ---- panel 3: logo + salida ----
   if (v[P_OS] > 0.5) {
@@ -417,6 +509,8 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
   hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
   sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
   sectionHeader(cr, 2 * PANEL_W, "OUTPUT", Y_OUTPUT, 8.0);
+  // tira de nivel de salida (ocupa el hueco que dejo el medidor de reduccion)
+  drawMeterLevel(cr, OMET_X, OMET_Y, OMET_W, OMET_H, m);
 
   // OVL (LED de recorte) bajo el medidor
   txt(cr, 2 * PANEL_W + 52.0, OVL_Y, "OVL", 6.4, false, 0.72, 0.72, 0.72);
@@ -437,7 +531,7 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
     cairo_fill(cr);
   }
 
-  // medidor doble COMP | GATE
+  // tiras de reduccion COMP | GATE: panel 1, bajo la tecla GATE/EXP
   drawMeterDouble(cr, MET_X, MET_Y, MET_W, MET_H, m);
 
   txt(cr, PANEL_W / 2, UI_H - 16, "A P O L O   X X L   4 k   E", 7.2, true,
@@ -521,6 +615,7 @@ struct Editor::Impl {
       char b2[24];
       btnLabel(KNOBS[i], val(KNOBS[i].param), b2, sizeof b2);
       double w = btnWidthEst(KNOBS[i], b2) + 10.0, h = BTN_H + 10.0;
+      if (KNOBS[i].steps == 4) { w = KNOBS[i].bw + 8.0; h = 26.0 + 12.0; }
       double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + 2.0);
       if (std::fabs(ddx) <= w / 2 && std::fabs(ddy) <= h / 2) {
         double d = ddx * ddx + ddy * ddy;
@@ -549,7 +644,7 @@ struct Editor::Impl {
     if (!surf || !buf) return;
     double v[P_NPARAMS];
     for (int i = 0; i < P_NPARAMS; ++i) v[i] = val(i);
-    double mm[3] = { 0.0, 0.0, 0.0 };     // OJO: meters() escribe 3 valores
+    double mm[4] = { 0.0, 0.0, 0.0, -140.0 };  // OJO: meters() escribe 4 valores
     sink->meters(mm);
     XLockDisplay(dpy);
     cairo_t *cb = cairo_create(buf);
@@ -656,7 +751,7 @@ struct Editor::Impl {
     pollfd pf;
     pf.fd = ConnectionNumber(dpy);
     pf.events = POLLIN;
-    double lastM[3] = { -1e9, -1e9, -1e9 };
+    double lastM[4] = { -1e9, -1e9, -1e9, -1e9 };
     unsigned long lastPaint = 0;
     while (running.load()) {
       int pr = poll(&pf, 1, 40);
@@ -705,14 +800,17 @@ struct Editor::Impl {
       }
       XUnlockDisplay(dpy);
       if (needPaint) { needPaint = false; paint(); continue; }
-      double mm[3];
+      double mm[4];
       sink->meters(mm);
       unsigned long t = nowMs();
+      // Redibuja si cambia alguna tira de reduccion, el OVL o el nivel de salida
+      // (este ultimo con umbral de 0.5 dB, para que la tira se vea caer fluida).
       if ((std::fabs(mm[0] - lastM[0]) > 0.02 || std::fabs(mm[1] - lastM[1]) > 0.02 ||
-           (mm[2] > 0.5) != (lastM[2] > 0.5)) && t - lastPaint > 38) {
+           (mm[2] > 0.5) != (lastM[2] > 0.5) || std::fabs(mm[3] - lastM[3]) > 0.5)
+          && t - lastPaint > 38) {
         paint();
         lastPaint = t;
-        lastM[0] = mm[0]; lastM[1] = mm[1]; lastM[2] = mm[2];
+        lastM[0] = mm[0]; lastM[1] = mm[1]; lastM[2] = mm[2]; lastM[3] = mm[3];
       }
     }
   }
@@ -830,14 +928,15 @@ void Editor::wake() {
   XUnlockDisplay(impl->dpy);
 }
 
-// render offscreen para el mini-host / tests (meters: [comp, gate, ovl])
+// render offscreen para el mini-host / tests (meters: [comp, gate, ovl, pkdB])
 extern "C" EXPORT int apolo_xxl4ke_render_png(const char *path, const double *v,
                                               const double *meters) {
   double dv[P_NPARAMS];
   if (v) memcpy(dv, v, sizeof dv);
   else for (int i = 0; i < P_NPARAMS; ++i) dv[i] = PARAM_DEFS[i].def;
-  double mm[3] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
-                   (meters && meters[2] > 0.5) ? 1.0 : 0.0 };
+  double mm[4] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
+                   (meters && meters[2] > 0.5) ? 1.0 : 0.0,
+                   meters ? meters[3] : -140.0 };
   cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, WIN_W, WIN_H);
   cairo_t *cr = cairo_create(s);
   cairo_scale(cr, UI_SCALE, UI_SCALE);

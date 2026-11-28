@@ -78,11 +78,19 @@ struct MyPlugin : UiSink {
   double value(int id) override { return values[id].load(); }
   // Medidor DOBLE (F5): columna COMP = GR del compresor, columna GATE = reducción
   // del gate/expander, OVL con retención ~250 ms.
-  void meters(double m[3]) override {
+  void meters(double m[4]) override {
     double c = dsp.grCompDb, e = dsp.grExpDb;
+    if (getenv("XXL_DEBUG")) {          // volcado de lo que ve la GUI (throttle 25)
+      static unsigned long nmg = 0;
+      if ((nmg++ % 25) == 0)
+        fprintf(stderr, "[xxl] meters inst=%p comp=%.3g gate=%.3g ovl=%.3g pk=%.3g | dsp.grDb=%.3g\n",
+                (void *)this, c < 0 ? 0.0 : c, e < 0 ? 0.0 : e, dsp.ovl ? 1.0 : 0.0,
+                dsp.outPkDb(), dsp.grDb);
+    }
     m[0] = c < 0 ? 0 : c;
     m[1] = e < 0 ? 0 : e;
     m[2] = dsp.ovl ? 1.0 : 0.0;
+    m[3] = dsp.outPkDb();
   }
   void setValueFromGui(int id, double v) override {
     if (getenv("XXL_DEBUG"))

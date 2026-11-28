@@ -141,7 +141,7 @@ entre los dos**. Aquí se aplica igual (pitch 60–64 px lógicos):
 
 | grupo | izquierda | derecha |
 |---|---|---|
-| COMPRESS | RATIO (164) · RELEASE (228) | **THRESHOLD (194)** = media altura |
+| COMPRESS | RATIO (200) · RELEASE (274) | **THRESHOLD (237)** = media altura |
 | HMF | GAIN (126) · Q (200) | **FREQ (163)** |
 | LMF | GAIN (274) · Q (348) | **FREQ (311)** |
 | HF | GAIN (52) · (Q no existe) | **BELL (46)** y **FREQ (92)** = entre HF y HMF |
@@ -157,11 +157,24 @@ izquierda queda limpia y el panel se aprovecha entero hasta la fila de ruteo.
 (el frontal real lleva los mandos de dinámica en claro; el rojo queda para
 DRIVE/HF, verde HMF, azul LMF, gris LF y los de salida).
 
-En **EXPAND**, RANGE (348) y RELEASE (406) van apilados a la izquierda y el
-THRESHOLD (302) a la derecha, **subido 46 sobre la fila de RANGE** — la misma
-proporción con la que sube el selector de frecuencia de graves; la tecla
-GATE/EXP ocupa la fila de RANGE en la columna derecha, como el `SELECT` del
-frontal real.
+**Toda la columna izquierda del panel 1 lleva el mismo pitch 74 que la EQ y cae
+alineada con ella**: RATIO 200 (= Q de HMF), RELEASE 274 (= gain de LMF),
+RANGE 348 (= Q de LMF), RELEASE 422 (= gain de LF). En **EXPAND**, RANGE (348) y
+RELEASE (422) van apilados a la izquierda y el THRESHOLD (297) a la derecha,
+subido sobre la fila de RANGE; la tecla **GATE/EXP** ocupa la fila de RANGE en la
+columna derecha, como el `SELECT` del frontal real, y **debajo de esa tecla van
+las dos tiras de LED de reducción** (§3.4).
+
+Dos detalles copiados de la mesa/UAD:
+
+- **FAST / F.ATK** no son teclas horizontales: son **plaquitas verticales
+  "F.A/T/K"** pegadas al canto izquierdo, cada una junto a su perilla de RELEASE
+  (el frontal real las imprime ahí). Se pulsan para conmutar y la plaquita se
+  aclara cuando está ON (`steps == 4` en la tabla, `drawFastPlate`).
+- **COMPRESS / EXPAND** van impresos como serigrafía de grupo **entre mandos**
+  (bajo RATIO y bajo RANGE, a la izquierda), como en la mesa; el panel lleva una
+  sola cabecera con filete, **DYNAMICS** (y=150). La fila del pie (regla a 460,
+  sin rótulo) es **DYN TO · DYN IN · LINK**.
 
 ### 3.2 Teclas
 
@@ -191,6 +204,22 @@ frontal real.
   aunque el valor interno baje.
 - Cabeceras de sección con **línea blanca** y **números en la falda** de cada dial.
 - Render offscreen: `gui_default.png`, `gui_preview.png` (como en los proyectos previos).
+
+### 3.4 Medidores (dos tiras)
+
+- **Tira doble GATE | dB | COMP** — vive en el **panel 1, debajo de la tecla
+  GATE/EXP** (como las `EX G1 G2` del UAD bajo su SELECT). Solo ocupa la columna
+  derecha (x 74..128) para no tapar la perilla de RELEASE de 422. Cinco LEDs por
+  columna con la escala serigrafiada **20/14/10/6/3 dB** (la del 82E10); la
+  columna verde es la reducción del **gate/expander** (`m[1]`) y la ámbar/roja la
+  del **compresor** (`m[0]`).
+- **Tira LEVEL | dBFS** — en el **panel 3**, en el hueco que dejó la anterior.
+  Siete LEDs **+6 / 0 / −6 / −12 / −18 / −24 / −30 dBFS** con el peak de SALIDA
+  (`m[3]`): seguidor de pico con decaimiento 0.9995/muestra (~190 dB/s, cae al
+  suelo −140 dB en ~0,6 s) y LED **OVL** aparte (retención 250 ms).
+- `UiSink::meters(double m[4])`: `m[0]` comp, `m[1]` gate, `m[2]` OVL, `m[3]`
+  peak de salida en dB. El lazo X11 redibuja cuando cambia alguna tira (>0,02 dB)
+  o el nivel (>0,5 dB), como mucho cada 38 ms.
 
 ## 4. Orden de bloques y ruteo (matriz)
 

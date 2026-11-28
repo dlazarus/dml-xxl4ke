@@ -399,13 +399,14 @@ struct XxlDSP {
   double grCompDb = 0.0;                // columna COMP del medidor doble
   double grExpDb = 0.0;                 // columna GATE del medidor doble
   bool clipping = false;
+  double outPk = 0.0;                   // medidor: peak de SALIDA (lineal, con decaimiento)
   double ovlHold = 0.0;                 // retención del LED OVL (muestras)
   bool ovl = false;
 
   void setSampleRate(double s) { sr = s <= 0 ? 44100.0 : s; }
   void reset() {
     grDb = 0.0; grCompDb = 0.0; grExpDb = 0.0; clipping = false;
-    ovlHold = 0.0; ovl = false;
+    ovlHold = 0.0; ovl = false; outPk = 0.0;
     ch[0].reset(); ch[1].reset(); dyn[0].reset(); dyn[1].reset();
   }
 
@@ -553,6 +554,10 @@ struct XxlDSP {
       if (pb > peak) peak = pb;
     }
     grDb = grMax;
+    // Medidor de salida: peak del bloque con decaimiento exponencial. 0.9995 por
+    // muestra ~= -200 dB/s (300 ms desde 0 dBFS al suelo de la tira), que es lo que
+    // se ve "caer" en los medidores de consola.
+    outPk = fmax(peak, outPk * pow(0.9995, (double)n));
     grCompDb = gcMax;
     grExpDb = geMax;
     // LED OVL: retención ~250 ms tras cualquier muestra que llegue a 0 dBFS
@@ -561,5 +566,9 @@ struct XxlDSP {
     else ovlHold = 0;
     ovl = ovlHold > 0;
     clipping = peak >= 1.0;
+  }
+  // peak de salida en dB para la tira del panel 3 (suelo -140 dB)
+  double outPkDb() const {
+    return outPk > 1e-7 ? 20.0 * log10(outPk) : -140.0;
   }
 };

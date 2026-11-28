@@ -146,10 +146,13 @@ static const DialTick D_OUT[]   = { {"-inf", 0.0}, {"-20", 0.667}, {"0", 0.889},
 
 // cabeceras de sección (y del texto; el filete blanco va 8.5 px más abajo)
 static const double Y_FILTERS  = 17.0,                    // regla a 25.5
-                    Y_COMPRESS = 130.0, Y_EXPAND  = 268.0;// reglas a 140.5 / 276.5
+                    Y_DYN      = 150.0;                   // cabecera DINAMICA, regla 158.5
 static const double Y_EQ       = 17.0, Y_EQ_ROUTING = 470.0;   // regla a 460
-static const double Y_DYN_ROUTING = 478.0;                    // regla a 468 (DYN IN / LINK)
-static const double Y_INPUT    = 68.0, Y_OUTPUT = 150.0;
+static const double Y_DYN_ROUTING = 470.0;                    // regla a 460 (fila DYN TO / DYN IN / LINK)
+static const double Y_INPUT    = 68.0, Y_OUTPUT = 170.0;
+// Serigrafia de grupo, impresa en la columna izquierda ENTRE los mandos (como en
+// la mesa y en UAD: "RATIO / COMPRESS" y "RANGE / EXPAND").
+static const double Y_SILK_COMPRESS = 238.0, Y_SILK_EXPAND = 392.0;
 // Altura de tecla balancin: ANTES era 20 y sobrava boton por todos lados.
 // El ancho ahora se autoajusta al texto (ver drawButton), asi que la tecla
 // queda apretada como en los frontales originales sin tocar el tamano de letra.
@@ -157,33 +160,38 @@ static const double BTN_H = 15.0;
 
 static const KnobUI KNOBS[] = {
   // ================= PANEL 1 · FILTROS + DINAMICA =================
-  // Geometria copiada de los frontales (UAD/PA): cada grupo de tres mandos forma
-  // SIEMPRE el mismo triangulo: dos mandos en la columna izquierda (pitch 64) y
-  // el tercero en la derecha, a MEDIA ALTURA entre los dos.
+  // Columna IZQUIERDA con el MISMO pitch uniforme de 74 px que la EQ y, ademas,
+  // alineada con ella: RATIO 200 (= Q de HMF), RELEASE 274 (= gain de LMF),
+  // RANGE 348 (= Q de LMF), RELEASE 422 (= gain de LF). Cada grupo de tres sigue
+  // el triangulo de siempre: THRESHOLD a media altura entre sus dos mandos.
+  // FAST / F.ATK pasan al canto izquierdo como plaquitas verticales "F.A/T/K",
+  // igual que en la mesa y en UAD, y asi la columna derecha queda libre para
+  // THRESHOLD, GATE/EXP y las dos tiras de LED de reduccion.
   { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_LPF,      PC_L(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 5 },
   { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
 
-  // COMPRESS: RATIO (izq) - RELEASE (izq) - THRESHOLD (der, a media altura)
-  { P_RATIO,    PC_L(0), 164.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 5 },
-  { P_CMP_THR,  PC_R(0), 194.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
-  { P_CMP_REL,  PC_L(0), 228.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
-  { P_CMP_FATK, PC_R(0), 240.0, 10, "FAST",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
+  { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 5 },
+  { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
+  { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
+  { P_CMP_FATK, 12.0,    274.0, 10, "F.ATK",     KC_WHITE,  4, 11, TAP_LIN, nullptr, 0 },
 
-  // EXPAND: THRESHOLD (der, subido 38 sobre la fila de RANGE, misma proporcion
-  // que el raise del selector de frecuencia de graves), GATE/EXP a la derecha en
-  // la fila de RANGE (como el SELECT original) y RANGE + RELEASE apilados a la izq.
-  { P_EXP_THR,  PC_R(0), 302.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
+  // EXPAND: THRESHOLD (297) subido sobre la fila de RANGE (348) -- como el raise
+  // del selector de graves; GATE/EXP en la fila de RANGE (el SELECT original) y
+  // debajo de esa tecla, las dos tiras de LED (MET_X/Y/W/H).
+  { P_EXP_THR,  PC_R(0), 297.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
   { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
   { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_EXP_REL,  PC_L(0), 406.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
-  { P_EXP_FATK, PC_L(0), 448.0, 10, "F.ATK",     KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_DYN_TO,   PC_R(0), 448.0, 10, "DYN TO",    KC_WHITE, 3, 0, TAP_LIN, nullptr, 0 },
+  { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
+  { P_EXP_FATK, 12.0,    422.0, 10, "F.ATK",     KC_GREEN, 4, 11, TAP_LIN, nullptr, 0 },
 
-  // Fila de ruteo de dinamicas, al estilo de la fila "EQUALIZER" del panel 2
-  { P_DYN_IN,   PC_L(0), 496.0, 10, "DYN IN",    KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_LINK,     PC_R(0), 496.0, 10, "LINK",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  // Fila de ruteo al pie del panel (regla a 460, sin rotulo: los botones se
+  // autodescriben y "DINAMICA" ya encabeza la seccion arriba)
+  { P_DYN_TO,   26.0,    488.0, 10, "DYN TO",    KC_WHITE, 3, 0, TAP_LIN, nullptr, 0 },
+  { P_DYN_IN,   68.0,    488.0, 10, "DYN IN",    KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_LINK,     110.0,   488.0, 10, "LINK",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 2 · EQUALISER '242 =================
   // Columna IZQUIERDA con pitch UNIFORME de 74 px (el usuario pide que las seis
@@ -228,15 +236,29 @@ static const double LOGO_X = 2 * PANEL_W + 68.0;
 static const double LOGO_Y = 26.0;
 static const double LOGO_HW = 30.0, LOGO_HH = 11.0;
 
-// Medidor doble del panel 3 (GATE | COMP): 6 LEDs por columna + columna de números
-static const double MET_X = 2 * PANEL_W + 12.0;
-static const double MET_Y = 166.0;
-static const double MET_W = PANEL_W - 24.0;
-static const double MET_H = 176.0;
-static const double OVL_Y = 356.0;          // fila de LED OVL bajo el medidor
+// Medidor DOBLE de reduccion: vive en el panel 1, debajo de la tecla GATE/EXP
+// (como en UAD, donde las tiras EX/G1/G2 van justo bajo el SELECT).  Solo ocupa
+// la columna derecha (x 74..128) para no tapar la perilla de RELEASE de 422.
+static const double MET_X = 74.0;
+static const double MET_Y = 372.0;
+static const double MET_W = 54.0;
+static const double MET_H = 76.0;
 
-// Umbrales de LED (dB), de arriba (más reducción) abajo: 20/14/10/6/3 del 82E10
-// (+ un LED de 1 dB de "cualquier reducción"). Escala serigrafiada igual en las
-// dos columnas, como en los frontales de referencia.
-static const double LED_THR[6] = { 20.0, 14.0, 10.0, 6.0, 3.0, 1.0 };
-static const char  *LED_NUM[6] = { "20", "14", "10", "6", "3", "" };
+// Medidor de NIVEL DE SALIDA en el panel 3 (ocupa el hueco que dejo el medidor
+// de reduccion al mudarse al panel 1): una columna de LEDs + escala en dB.
+static const double OMET_X = 2 * PANEL_W + 14.0;
+static const double OMET_Y = 188.0;
+static const double OMET_W = PANEL_W - 28.0;
+static const double OMET_H = 152.0;
+static const double OVL_Y  = 356.0;         // fila de LED OVL bajo el medidor
+
+// Umbrales de LED (dB), de arriba (mas reduccion) abajo: 20/14/10/6/3 del 82E10,
+// exactamente la escala serigrafiada de los frontales de referencia.
+static const double LED_THR[5] = { 20.0, 14.0, 10.0, 6.0, 3.0 };
+static const char  *LED_NUM[5] = { "20", "14", "10", "6", "3" };
+static const int    N_LEDS = 5;
+
+// Escala del medidor de salida: +6 .. -30 dBFS (7 LEDs, paso de 6 dB)
+static const double OLED_THR[7] = { 6.0, 0.0, -6.0, -12.0, -18.0, -24.0, -30.0 };
+static const char  *OLED_NUM[7] = { "+6", "0", "-6", "-12", "-18", "-24", "-30" };
+static const int    N_OLEDS = 7;

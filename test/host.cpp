@@ -421,7 +421,7 @@ int main(int argc, char **argv) {
     shown[P_HMF_Q] = 2.2; shown[P_LMF_Q] = 0.8;
     shown[P_DRIVE] = 0.55;
     // medidor doble: COMP 12 dB, GATE 6 dB, OVL encendido
-    double mm[3] = { 12.0, 6.0, 1.0 };
+    double mm[4] = { 12.0, 6.0, 1.0, -8.0 };   // comp GR, gate GR, OVL, peak dBFS
     CHECK(render("gui_preview.png", shown, mm) == 0, "render gui_preview.png");
     CHECK(render("gui_default.png", nullptr, nullptr) == 0, "render gui_default.png");
   }

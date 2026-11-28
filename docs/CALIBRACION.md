@@ -246,3 +246,29 @@ TO INPUT→`19=1`, CMP FAST→`9=1`, Ø→`34=1`, logo APOLO→`36=1`, EQ IN→`
 rueda sobre HF Gain `21: 6→7.08`; doble clic `21→0`; arrastre de THRESH
 `7: 0.9→−20` y **tras soltar, mover 70 px no produce ningún cambio** (bug 3
 cerrado). Lista de parámetros de REAPER: **37 entradas, sin duplicados**.
+
+## Medidores y tira de salida (probe_meter)
+
+Nueva tira de nivel de salida en el panel 3 y tiras de GR bajadas al panel 1.
+Medido con `./build/probe_meter` (15 checks, TODO OK):
+
+| comprobación | resultado |
+|---|---|
+| seno −12 dBFS → peak de la tira | **−12.00 dBFS** (±0.6) |
+| mapeo LEDs (on = peak ≥ umbral) | −140→0, −25→1, −12→4, −5→5, +8→7 ✓ |
+| decaimiento | −12 → **−30.9 dB** en 100 ms (esperado −31.2; ~190 dB/s) |
+| tras 1 s de silencio | ≤ −60 dB, 0 LEDs ✓ |
+| gate cerrado (tono −40, umbral −20) | **−77.8 dB** → tira apagada ✓ (mide SALIDA, no entrada) |
+| gate abierto (tono −6 > umbral −20) | **−6.00 dBFS** ✓ |
+| trim +18 sin DRIVE | **+18 dBFS** y **OVL encendido** ✓ (el plugin no recorta duro; OVL avisa) |
+| **DRIVE al máximo con trim +18** | el tanh limita la salida a **−10.7 dBFS** |
+
+Nota de diseño que sale de ahí: **el tope del DRIVE saturado no es 0 dBFS sino
+≈ −11 dBFS**. Es una propiedad real del diseño (tanh + asimetría), no un bug del
+medidor; conviene tenerla en cuenta si algún día se añade make-up al DRIVE.
+
+Verificación en vivo (REAPER 7.84, pista 1 con ruido rosa, `XXL_DEBUG=1`): con
+TRIM +20 el log dice `pk=+0.03 dBFS, ovl=1` y la tira LEVEL se ve encendida hasta
+la fila 0; con RATIO al máximo y umbral −12, `comp=3.4 dB` y se enciende el LED de
+**3 dB de la columna COMP** bajo la tecla GATE/EXP. La columna GATE queda apagada
+(ese scene no dispara el expansor) ✓.
