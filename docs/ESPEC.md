@@ -161,6 +161,13 @@ esquinas del potenciómetro interno: LF 30–450, LMF 200–2500, HMF 600–7000
 HF 1500–16000 Hz. Techo de **Q = 3.0** (el dial del '242 no pasa de 3; por
 encima una bell se convierte en silbido).
 
+**Orden de los filtros en el panel 1**: **HPF a la izquierda, LPF a la derecha**,
+como en el frontal de consola (`PA.png`: `Hz ↑HPF` en la columna izquierda,
+`22 kHz ↓LPF` en la derecha).  En la sesión 4 se pidió primero al revés y luego se
+corrigió a este orden; es solo geometría (`PC_L/PC_R` en la tabla `KNOBS` de
+`layout.h`), el ruteo y el orden de escucha (HPF antes que LPF en la cadena DSP)
+no cambian.
+
 Leyes de dial (display ≠ valor interno; `layout.h`, `TAP_*`): THRESHOLD y Q van
 **invertidos** como en la mesa (+10 dB y Q 3 a la izquierda); LPF igual con la
 cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que

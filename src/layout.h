@@ -240,8 +240,10 @@ static const KnobUI KNOBS[] = {
   // THRESHOLD, GATE/EXP y las dos tiras de LED de reduccion.
   { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_LPF,      PC_L(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 6 },
-  { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 6 },
+  // HPF a la IZQUIERDA y LPF a la DERECHA (orden del usuario, sesion 4 - al reves
+  // que en la mesa: aqui manda la mano que arrastra, no el silk).
+  { P_HPF,      PC_L(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 6 },
+  { P_LPF,      PC_R(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 6 },
 
   // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
   { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 6 },
