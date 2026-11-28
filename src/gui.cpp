@@ -239,6 +239,38 @@ static double btnWidthEst(const KnobUI &k, const char *buf) {
 // Plaqueta vertical "F.A/T/K" (steps == 4): el indicador/tecla de ataque rapido
 // que en la mesa y en UAD va impreso en el canto izquierdo, pegado a la perilla de
 // RELEASE.  Se pulsa para conmutar (0/1) y la plaquita se aclara cuando esta ON.
+// LED de estado de una TECLA (el puntito debajo del balancin).
+// APAGADO, antes era un punto gris (0.16,0.17,0.16) sobre un frontal de 0.10:
+// practicamente invisible, no se veia ni donde estaba el LED (queja del usuario en
+// la sesion 4 - ojo, se referia a los LEDs de las TECLAS, no a los del medidor,
+// que ya llevan su arreglo aparte).
+// Ahora, como un LED fisico sin alimentar: CALOTA negra (el agujero del frontal),
+// cuerpo casi negro con un punto del color de ese LED, y BISEL claro que dibuja la
+// posicion. Encendido anade el halo de antes.
+void drawStatusLed(cairo_t *cr, double x, double y, bool on,
+                   double lr, double lg, double lb, double r = 2.3) {
+  cairo_arc(cr, x, y, r + 1.3, 0, 2 * M_PI);
+  cairo_set_source_rgb(cr, 0.030, 0.030, 0.036);
+  cairo_fill(cr);
+  if (on) {
+    cairo_pattern_t *gl = cairo_pattern_create_radial(x, y, 0.5, x, y, r * 2.5);
+    cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg, lb, 0.85);
+    cairo_pattern_add_color_stop_rgba(gl, 1, lr, lg, lb, 0.0);
+    cairo_arc(cr, x, y, r * 2.5, 0, 2 * M_PI);
+    cairo_set_source(cr, gl);
+    cairo_fill(cr);
+    cairo_pattern_destroy(gl);
+  }
+  if (on) cairo_set_source_rgb(cr, lr, lg, lb);
+  else    cairo_set_source_rgb(cr, lr * 0.12 + 0.015, lg * 0.12 + 0.015, lb * 0.12 + 0.015);
+  cairo_arc(cr, x, y, r, 0, 2 * M_PI);
+  cairo_fill(cr);
+  cairo_set_line_width(cr, 0.7);
+  cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.18 : 0.42);
+  cairo_arc(cr, x, y, r + 0.9, 0, 2 * M_PI);
+  cairo_stroke(cr);
+}
+
 void drawFastPlate(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy, w = k.bw > 0 ? k.bw : 11.0, h = 26.0;
   bool on = v > 0.5;
@@ -253,23 +285,10 @@ void drawFastPlate(cairo_t *cr, const KnobUI &k, double v) {
   txt(cr, cx, cy - 3.0, "A", 4.8, true, dk, dk, dk);
   txt(cr, cx, cy + 3.0, "T", 4.8, true, dk, dk, dk);
   txt(cr, cx, cy + 9.0, "K", 4.8, true, dk, dk, dk);
-  double ly = cy + h / 2 + 6.5;                     // LED de estado debajo
+  double ly = cy + h / 2 + 7.0;                     // LED de estado debajo
   double lr = 0.30, lg = 0.75, lb = 0.30;
   if (k.color == KC_GREEN) { lr = 0.20; lg = 0.80; lb = 0.28; }
-  if (on) {
-    cairo_pattern_t *gl = cairo_pattern_create_radial(cx, ly, 0.5, cx, ly, 5.5);
-    cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg, lb, 0.85);
-    cairo_pattern_add_color_stop_rgba(gl, 1, lr, lg, lb, 0.0);
-    cairo_arc(cr, cx, ly, 5.5, 0, 2 * M_PI);
-    cairo_set_source(cr, gl);
-    cairo_fill(cr);
-    cairo_pattern_destroy(gl);
-    cairo_set_source_rgb(cr, lr, lg, lb);
-  } else {
-    cairo_set_source_rgb(cr, 0.16, 0.17, 0.16);
-  }
-  cairo_arc(cr, cx, ly, 2.0, 0, 2 * M_PI);
-  cairo_fill(cr);
+  drawStatusLed(cr, cx, ly, on, lr, lg, lb, 2.1);
 }
 
 void drawButton(cairo_t *cr, const KnobUI &k, double v) {
@@ -308,20 +327,7 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
   }
   if (k.param == P_EXP_MODE && on) { lr = 0.85; lg2 = 0.60; lb = 0.10; }
   if (k.param == P_POLARITY && on) { lr = 0.85; lg2 = 0.16; lb = 0.12; }
-  if (led) {
-    cairo_pattern_t *gl = cairo_pattern_create_radial(lx, ly, 0.5, lx, ly, 6);
-    cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg2, lb, 0.85);
-    cairo_pattern_add_color_stop_rgba(gl, 1, lr, lg2, lb, 0.0);
-    cairo_arc(cr, lx, ly, 6, 0, 2 * M_PI);
-    cairo_set_source(cr, gl);
-    cairo_fill(cr);
-    cairo_pattern_destroy(gl);
-    cairo_set_source_rgb(cr, lr, lg2, lb);
-  } else {
-    cairo_set_source_rgb(cr, 0.16, 0.17, 0.16);
-  }
-  cairo_arc(cr, lx, ly, 2.2, 0, 2 * M_PI);
-  cairo_fill(cr);
+  drawStatusLed(cr, lx, ly, led, lr, lg2, lb, 2.3);
 }
 
 // Medidor DOBLE de reduccion (tiras GATE | COMP). Vive en el panel 1 debajo de la

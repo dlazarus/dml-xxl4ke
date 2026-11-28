@@ -346,3 +346,17 @@ se ven ahora como círculos vacíos).
   mide lo mismo.
 - `host.cpp`: `wantNet` derivado del rango (mk = full·(hi−thr)/(hi−lo)).
 - `probe_dyn_curve`: +6 checks de alineación VU.
+
+### LEDs de las TECLAS (aclaración del usuario, 2ª pasada)
+
+El primer arreglo de contraste se aplicó a los LEDs de los **medidores**; al
+usuario seguían sin verse los de los **botones**. Mismo diagnóstico y receta:
+el punto apagado era `0.16,0.17,0.16` contra un frontal `0.10,0.10,0.11`, sin
+bisel, radio 2.2 → ilegible.
+
+Nuevo helper `drawStatusLed()` en `gui.cpp`, usado por `drawButton()` (balancines)
+y `drawFastPlate()` (placas F.A/T/K): calota negra + cuerpo apagado
+`color*0.12+0.015` + filete `rgba(1,1,1,0.42)`. Comprobado en `gui_default.png`
+(DYN y LINK encendidos, DYN IN apagado → el LED apagado se ve como un círculo
+verde muy oscuro dentro de su agujero) y en REAPER en vivo sobre la fila
+EQ IN / DYN SC / PRE DYN.

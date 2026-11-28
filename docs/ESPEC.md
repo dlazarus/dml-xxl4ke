@@ -228,6 +228,19 @@ Dos detalles copiados de la mesa/UAD:
 - Fila de ruteo al final de cada panel, con regla y rótulo: **DYNAMICS**
   (DYN IN, LINK) en el panel 1 y **EQUALIZER** (EQ IN, DYN SC, PRE DYN) en el 2.
 
+
+- **LED de la tecla (sesión 4)**. El puntito de estado estaba pintado gris
+  `0.16,0.17,0.16` sobre un frontal de `0.10,0.10,0.11`: prácticamente invisible,
+  no se veía ni dónde estaba el LED. Ojo: la queja del usuario iba por **los LEDs
+  de las teclas**, no por los de los medidores (esos ya tenían su arreglo).
+  Ahora hay un helper común `drawStatusLed()` (lo usan el balancín y las placas
+  verticales F.A/T/K) que dibuja el LED como uno físico sin alimentar: **calota
+  negra** (el agujero del frontal, r+1.3 en `0.030`), **cuerpo casi negro con un
+  punto del color de ese LED** (`color*0.12 + 0.015`) y **bisel claro**
+  (`rgba(1,1,1,0.42)` a r+0.9). Encendido: mismo cuerpo en el color pleno + halo
+  radial de antes y bisel bajando a 0.18 para no robar brillo.
+  Los LEDS multicolor (DYN TO: verde/ámbar/rojo, GATE/EXP, POLARITY) conservan su
+  color también apagados, así que el punto sigue indicando qué tecla es.
 ### 3.3 Zonas de hit y ley de giro
 
 - Una zona = un parámetro: gana la **zona más cercana** (no el primer match de la
