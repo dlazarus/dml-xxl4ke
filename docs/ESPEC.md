@@ -108,6 +108,15 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 35 | Power (bypass) | 0/1 | 1 |
 | 36 | Oversample ×4 (decorativo) | 0/1 | 0 |
 
+### 2.0 Histéresis de la puerta
+
+Ventana de **5 dB** (constante `gateHystDb()` en `dsp.h`, A/B con `XXL_GATE_HYST`):
+la puerta se cierra cuando el detector baja del umbral y **no abre hasta
+umbral + 5 dB**.  Medida con `probe_gate_hyst` (cierra en −24.00, abre en −19.25 para
+umbral −24.00 dBFS) y sin parpadeo con nivel fijo dentro de la ventana.  Solo afecta
+al **GATE**; el expansor 2:1 va continuo, sin histéresis.  Tiempos: abre en ~1 bloque
+de audio y cierra con exponencial `tau = EXP RELEASE` (233 ms al 90 % con REL 0.1 s).
+
 ### 2.1 Alineación de niveles: 0 dB VU = −18 dBFS (sesión 4)
 
 El usuario pidió que **0 dB VU caiga en −18 dBFS** (referencia SMPTE/EBU de la

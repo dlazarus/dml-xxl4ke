@@ -360,3 +360,59 @@ y `drawFastPlate()` (placas F.A/T/K): calota negra + cuerpo apagado
 (DYN y LINK encendidos, DYN IN apagado → el LED apagado se ve como un círculo
 verde muy oscuro dentro de su agujero) y en REAPER en vivo sobre la fila
 EQ IN / DYN SC / PRE DYN.
+
+## Histéresis de la puerta: MEDIDA, no leída (sondeo `probe_gate_hyst`)
+
+El gate sonaba "raro" y la pregunta era si la histéresis seguía en 5 dB. En vez de
+confiar en el literal `+ 5.0` del fuente, se mide la ventana con **mesetas de 300 ms**
+a nivel fijo (para que el release dé tiempo a asentarse) barriendo el nivel en pasos
+de 0.25 dB, subiendo y bajando.  `levelE` del detector es el **pico** de la senoidal
+(`10log10(A²/2)+3.0103`), así que los niveles del sondeo son pico dBFS y comparan
+directo con `EXP_THR`.
+
+```
+  umbral = -24.00 dBFS (pico)
+  ABRE subiendo en   -19.25 dBFS  (= +4.75 sobre el umbral)
+  CIERRA bajando en  -23.75 dBFS  (= +0.25 sobre el umbral)
+  VENTANA medida      +4.50 dB          <- 5 dB a la resolucion del barrido (0.25 dB)
+```
+
+**SÍ, sigue siendo 5 dB**: cierra en el propio umbral y abre en umbral + 5.  Y no hay
+parpadeo: con nivel fijo **dentro** de la ventana la puerta no cambia de estado en 2 s
+(0 transiciones), ni a 7 dB por encima del umbral en 1 s, en AUTO ni en FAST.
+El expansor (2:1) no lleva histéresis y es continuo: a 20 dB bajo el umbral atenúa
+9.84 dB (media del RANGE 20) y el salto entre pasos de 1 dB es 0.5 dB.
+
+### Tiempos de la puerta (mismo sondeo)
+
+Trampa de medida: **por audio no se puede medir el cierre** — si la señal se corta,
+la salida cae al instante aunque la puerta siga abierta (0 × cualquier ganancia = 0).
+Se traza la GR del gate por bloque (`XxlDSP::grExpDb`):
+
+| modo | REL | abre | cierra (90 % del RANGE) |
+|---|---|---|---|
+| AUTO | 0.10 s (default nuevo) | ~1 bloque (1.45–2.9 ms) | **233 ms** |
+| AUTO | 0.20 s (default viejo) | igual | **463 ms** |
+| FAST | 0.10 s | ~1 bloque | 231 ms |
+
+El cierre es exponencial con `tau = EXP RELEASE`, o sea **tau·ln(10) ≈ 2.3 tau** para
+llegar al 90 % del RANGE.  Como en la sesión 4 se puso el pote al mínimo (0.1 s), la
+puerta ahora **cierra 2× más rápido** que con el default anterior (0.2 s).  Eso, y que
+el '242 real usa HOLD para que la puerta se abra de forma musical (nosotros no tenemos
+HOLD: son 37 parámetros y la mesa lo trae aparte), es lo más probable de "suena raro" —
+la histéresis está bien.
+
+### A/B sin recompilar: `XXL_GATE_HYST`
+
+La histéresis era un `+ 5.0` perdido en la condición; ahora es
+`gateHystDb()` en `dsp.h`, con `XXL_GATE_HYST=<0..20>` igual que `XXL_MK_FULL`:
+
+```
+XXL_GATE_HYST=0  -> ventana medida +0.25 dB (sin histéresis: chirria)
+XXL_GATE_HYST=3  -> +2.50 dB
+XXL_GATE_HYST=5  -> +4.50 dB  (default)
+XXL_GATE_HYST=8  -> +7.50 dB  (puerta más perezosa, menos "mordida")
+```
+
+(La lectura del sondeo va ~0.5 dB por debajo del valor ajustado: son los pasos de
+0.25 dB del barrido, no un error de la ley.)

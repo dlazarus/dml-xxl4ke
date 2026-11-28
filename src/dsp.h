@@ -280,6 +280,24 @@ static inline double mkFullDb() {
   return v;
 }
 
+// Histéresis de la PUERTA (dB).  La puerta se cierra cuando el nivel del detector
+// baja del umbral y no vuelve a abrir hasta umbral + HYST: con 0 dB (sin
+// histéresis) una señal que roza el umbral chirria; con ventana grande la puerta
+// se vuelve perezosa y se "come" finales.  Calibrada en 5 dB (medida con
+// probe_gate_hyst: cierra en el umbral, abre en umbral + 5.00 dB).
+// XXL_GATE_HYST=<0..20> permite A/B de oido sin recompilar, como XXL_MK_FULL.
+static inline double gateHystDb() {
+  static const double v = [] {
+    double d = 5.0;
+    if (const char *e = getenv("XXL_GATE_HYST")) {
+      double x = atof(e);
+      if (x >= 0.0 && x <= 20.0) d = x;
+    }
+    return d;
+  }();
+  return v;
+}
+
 static inline double makeupFromThr(double thr) {
   // El rango del pote cambia con la alinhacion VU (0 VU = -18 dBFS): en dBFS el
   // recorrido va de -8 (= +10 VU, arriba) a -38 (= -20 VU, abajo).  Se deriva del
@@ -368,8 +386,8 @@ struct Dyn {
         dE = expGate ? expRange : below * 0.5;    // ∞:1 todo el RANGE; 2:1 half
         if (dE > expRange) dE = expRange;
         gateClosed = true;
-      } else if (gateClosed && expGate && levelE < expThr + 5.0) {
-        dE = expRange;                            // histéresis solo en el gate
+      } else if (gateClosed && expGate && levelE < expThr + gateHystDb()) {
+        dE = expRange;       // histéresis solo en el gate (5 dB, ver gateHystDb)
       } else {
         gateClosed = false;
       }
