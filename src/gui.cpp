@@ -374,14 +374,29 @@ struct Editor::Impl {
     sink->setValueFromGui(id, v);
   }
 
+  unsigned long lastDbgPaint = 0, lastDbgNeedle = 0;
+
   unsigned long nowMs() {
     return (unsigned long)(std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now().time_since_epoch())
                              .count());
   }
 
+  // Teclas balancín/triestado (steps >= 2): se dibujan como rectángulo 40x20 +
+  // zócalo + LED debajo -> el área de clic es rectangular, no circular.
+  int hitButton(double x, double y) {
+    for (int i = 0; i < N_KNOBS; ++i) {
+      if (KNOBS[i].steps < 2) continue;
+      double w = 46.0, h = 28.0;      // tecla + zócalo + LED bajo la tecla
+      if (std::fabs(x - KNOBS[i].cx) <= w / 2 &&
+          std::fabs(y - (KNOBS[i].cy + 3.5)) <= h / 2) return i;
+    }
+    return -1;
+  }
+
   int hitKnob(double x, double y) {
     for (int i = 0; i < N_KNOBS; ++i) {
+      if (KNOBS[i].steps >= 2) continue;      // las teclas van por hitButton
       double dx = x - KNOBS[i].cx, dy = y - KNOBS[i].cy;
       double rr = KNOBS[i].r + 14;
       if (dx * dx + dy * dy <= rr * rr) return i;
@@ -391,6 +406,14 @@ struct Editor::Impl {
 
   void paint() {
     if (!surf || !buf) return;
+    if (getenv("XXL_DEBUG")) {
+      unsigned long t = nowMs();
+      if (t - lastDbgPaint > 400) {
+        lastDbgPaint = t;
+        fprintf(stderr, "[xxl] paint this=%p sink=%p dynIn=%.3g cmpIn=%.3g thr=%.3g\n",
+                (void *)this, (void *)sink, val(P_DYN_IN), val(P_CMP_IN), val(P_CMP_THR));
+      }
+    }
     double v[P_NPARAMS];
     for (int i = 0; i < P_NPARAMS; ++i) v[i] = val(i);
     double nd = sink->needle();
@@ -415,16 +438,38 @@ struct Editor::Impl {
     if (button == 4 || button == 5) {
       if (!press) return;
       int k = hitKnob(x, y);
+      if (k < 0) k = hitButton(x, y);
       if (k < 0) return;
       int pid = KNOBS[k].param;
       const ParamDef &d = PARAM_DEFS[pid];
       double dir = button == 4 ? 1.0 : -1.0;
-      if (d.stepped) setVal(pid, val(pid) + dir);
+      if (d.stepped) setVal(pid, val(pid) + dir);      // setVal cierra en min/max
       else setVal(pid, val(pid) + dir * (d.max - d.min) * 0.01);
       paint();
       return;
     }
     if (button != 1) return;
+    // CLIC EN TECLA: balancín de 2 = conmutar; triestado (DYN TO) = rotar
+    // DYN -> E -> KEY. Sin esto, un clic en una tecla no hacía nada (solo
+    // arrastrar la cambiaba) -- defecto encontrado en REAPER (F5).
+    if (press) {
+      int b = hitButton(x, y);
+      if (b >= 0) {
+        int pid = KNOBS[b].param;
+        const ParamDef &d = PARAM_DEFS[pid];
+        double nv;
+        if (d.max - d.min > 1.5) {                     // triestado
+          int sel = (int)(val(pid) + 0.5) + 1;
+          int span = (int)(d.max - d.min) + 1;
+          nv = d.min + (double)(sel % span);
+        } else {
+          nv = val(pid) > (d.min + d.max) / 2 ? d.min : d.max;
+        }
+        setVal(pid, nv);
+        paint();
+        return;
+      }
+    }
     if (press) {
       // toggle OS: la palabra "APOLO" del logo (panel 3)
       if (std::fabs(x - LOGO_X) < LOGO_HW && std::fabs(y - LOGO_Y) < LOGO_HH) {
@@ -473,6 +518,13 @@ struct Editor::Impl {
     double lastNeedle = -1e9;
     unsigned long lastPaint = 0;
     while (running.load()) {
+      if (getenv("XXL_DEBUG")) {
+        unsigned long t0 = nowMs();
+        if (t0 - lastDbgNeedle > 700) {
+          lastDbgNeedle = t0;
+          fprintf(stderr, "[xxl] needle=%.3g running=%d\n", sink->needle(), 1);
+        }
+      }
       int pr = poll(&pf, 1, 40);
       (void)pr;
       XLockDisplay(dpy);

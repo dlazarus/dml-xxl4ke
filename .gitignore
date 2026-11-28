@@ -13,3 +13,10 @@ compile_commands.json
 third_party/
 # rasterizados de trabajo de los esquemáticos (los PDF son la fuente)
 docs/sch/*.png
+
+# F5: material de prueba regenerable (test/make_media.py) y backups de REAPER
+Media/
+Backups/
+# renders del mini-host
+gui_default.png
+gui_preview.png

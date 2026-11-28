@@ -81,6 +81,9 @@ struct MyPlugin : UiSink {
     return n < 0 ? 0 : n;
   }
   void setValueFromGui(int id, double v) override {
+    if (getenv("XXL_DEBUG"))
+      fprintf(stderr, "[xxl] GUI->plugin inst=%p param %d (%s) = %.4g\n", (void *)this,
+              id, PARAM_DEFS[id].name, v);
     values[id].store(v);
     {
       std::lock_guard<std::mutex> g(qm);
@@ -101,6 +104,8 @@ struct MyPlugin : UiSink {
 // ---------------------------------------------------------------------------
 static bool AP_activate(const clap_plugin_t *p, double sr, uint32_t, uint32_t) {
   MyPlugin *m = (MyPlugin *)p->plugin_data;
+  if (getenv("XXL_DEBUG"))
+    fprintf(stderr, "[xxl] activate sr=%.1f inst=%p\n", sr, (void *)m);
   m->dsp.setSampleRate(sr);
   m->dsp.reset();
   m->refreshCoeffs();
@@ -139,6 +144,14 @@ static void emitQueue(const clap_output_events_t *out,
 static clap_process_status AP_process(const clap_plugin_t *p, const clap_process_t *pr) {
   MyPlugin *m = (MyPlugin *)p->plugin_data;
 
+  if (getenv("XXL_DEBUG")) {
+    static unsigned long nblk = 0;
+    if ((nblk++ % 250) == 0)
+      fprintf(stderr, "[xxl] process frames=%d inst=%p running=%d grDb=%.3g power=%.3g dyn=%.3g cmp=%.3g thr=%.3g\n",
+              (int)pr->frames_count, (void *)m, (int)m->running, m->dsp.grDb,
+              m->values[P_POWER].load(), m->values[P_DYN_IN].load(),
+              m->values[P_CMP_IN].load(), m->values[P_CMP_THR].load());
+  }
   const clap_input_events_t *in = pr->in_events;
   if (in) {
     uint32_t n = in->size(in);
@@ -147,7 +160,12 @@ static clap_process_status AP_process(const clap_plugin_t *p, const clap_process
       if (!h) continue;
       if (h->space_id == CLAP_CORE_EVENT_SPACE_ID && h->type == CLAP_EVENT_PARAM_VALUE) {
         const clap_event_param_value_t *ev = (const clap_event_param_value_t *)h;
-        if (ev->param_id < P_NPARAMS) m->values[ev->param_id].store(ev->value);
+        if (ev->param_id < P_NPARAMS) {
+          m->values[ev->param_id].store(ev->value);
+          if (getenv("XXL_DEBUG"))
+            fprintf(stderr, "[xxl] HOST->plugin param %d (%s) = %.4g\n",
+                    (int)ev->param_id, PARAM_DEFS[ev->param_id].name, ev->value);
+        }
       }
     }
   }
@@ -277,6 +295,7 @@ static bool ST_save(const clap_plugin_t *p, const clap_ostream_t *st) {
   return st->write(st, buf, n) == n;
 }
 static bool ST_load(const clap_plugin_t *p, const clap_istream_t *st) {
+  if (getenv("XXL_DEBUG")) fprintf(stderr, "[xxl] state LOAD\n");
   MyPlugin *m = (MyPlugin *)p->plugin_data;
   char buf[1024];
   size_t off = 0;
@@ -330,6 +349,8 @@ static bool G_create(const clap_plugin_t *p, const char *api, bool floating) {
   MyPlugin *m = (MyPlugin *)p->plugin_data;
   if (!api || strcmp(api, CLAP_WINDOW_API_X11) != 0) return false;
   if (m->editor) return false;
+  if (getenv("XXL_DEBUG"))
+    fprintf(stderr, "[xxl] editor create inst=%p api=%s\n", (void *)m, api);
   m->editor = Editor::create(m, floating);
   if (!m->editor) {
     m->log("Apolo XXL 4k E: no se pudo abrir la conexion X11");
@@ -338,6 +359,7 @@ static bool G_create(const clap_plugin_t *p, const char *api, bool floating) {
   return true;
 }
 static void G_destroy(const clap_plugin_t *p) {
+  if (getenv("XXL_DEBUG")) fprintf(stderr, "[xxl] editor destroy inst=%p\n", (void *)p->plugin_data);
   MyPlugin *m = (MyPlugin *)p->plugin_data;
   if (m->editor) { m->editor->destroy(); m->editor = nullptr; }
 }
@@ -385,6 +407,7 @@ static bool PL_init(const clap_plugin_t *p) {
   return true;
 }
 static void PL_destroy(const clap_plugin_t *p) {
+  if (getenv("XXL_DEBUG")) fprintf(stderr, "[xxl] destroy inst=%p\n", (void *)p->plugin_data);
   MyPlugin *m = (MyPlugin *)p->plugin_data;
   if (m->editor) { m->editor->destroy(); m->editor = nullptr; }
   delete m;
