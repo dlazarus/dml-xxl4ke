@@ -129,15 +129,51 @@ El **make-up no es parámetro** (constante interna, ver §6).
 ## 3. Geometría y GUI
 
 - Lógico **408×546** (3 paneles de 136×546), `UI_SCALE 1.5` → ventana **612×819 px**.
-  Mismo alto que el Neve (408×819 con 2 paneles); ancho = 150 %.
-- Zonas de hit: **una zona = un parámetro** (regla del Neve). En HF y LF: anillo =
-  frecuencia, núcleo = gain; en HMF/LMF: anillo exterior = frecuencia, núcleo = gain,
-  tercer anillo/arrastre = Q. Doble clic: el anillo de frecuencia vuelve a su default y el
-  núcleo de gain a 0 dB (cada zona resetea solo lo suyo).
-- Estética: grafito cepillado oscuro, tornillos en esquinas, botones rectangulares blancos
-  con LED, tipografía serigrafiada tipo consola (FILTERS / DYNAMICS / COMPRESS / EXPAND /
-  EQUALISER / OUTPUT), perillas con falda y puntero blanco, escala de puntos. **Sin números
-  flotantes.**
+  Columnas fijas por panel: `PC_L(p)=p·136+38` y `PC_R(p)=p·136+98`; radio de mando 12
+  (13 el fader de salida). Todo el frontal está en `src/layout.h` (tabla `KNOBS[]`).
+
+### 3.1 El triángulo de tres mandos (regla copiada de los frontales)
+
+En los paneles originales (UAD SSL E / foto de consola PA) **todo grupo de tres
+controles forma siempre el mismo triángulo**: dos mandos en la columna izquierda
+con paso vertical fijo y el tercero en la columna derecha, **a media altura
+entre los dos**. Aquí se aplica igual (pitch 60–64 px lógicos):
+
+| grupo | izquierda | derecha |
+|---|---|---|
+| COMPRESS | RATIO (164) · RELEASE (228) | **THRESHOLD (194)** = media altura |
+| HMF | GAIN (160) · Q (220) | **FREQ (190)** |
+| LMF | GAIN (276) · Q (336) | **FREQ (306)** |
+| HF | GAIN (52) · (Q no existe) | **FREQ (106)** = entre HF y HMF |
+| LF | (Q no existe) · GAIN (392) | **FREQ (364)** = entre el Q de LMF y la gain de LF (sube) |
+
+En **EXPAND**, RANGE (348) y RELEASE (406) van apilados a la izquierda y el
+THRESHOLD (302) a la derecha, **subido 46 sobre la fila de RANGE** — la misma
+proporción con la que sube el selector de frecuencia de graves; la tecla
+GATE/EXP ocupa la fila de RANGE en la columna derecha, como el `SELECT` del
+frontal real.
+
+### 3.2 Teclas
+
+- **Tamaño auto-ajustado al texto** (`btnWidth()` mide con `cairo_text_extents`;
+  altura fija `BTN_H = 15`, suelo de ancho 22). Antes eran 40×20 fijos y sobraba
+  tecla por todos lados; el tamaño de letra no ha cambiado.
+- Balancín de 2 = conmutar al clic; triestado `DYN TO` = rotar DYN → E → KEY.
+- Fila de ruteo al final de cada panel, con regla y rótulo: **DYNAMICS**
+  (DYN IN, LINK) en el panel 1 y **EQUALIZER** (EQ IN, DYN SC, PRE DYN) en el 2.
+
+### 3.3 Zonas de hit y ley de giro
+
+- Una zona = un parámetro: gana la **zona más cercana** (no el primer match de la
+  tabla); las teclas se comprueban **antes** que las perillas también con la rueda.
+- Arrastre vertical en el espacio `n` del recorrido (0 = las 7 h, 1 = las 5 h) con
+  `XGrabPointer`; si llega un `MotionNotify` sin `Button1Mask` el arrastre se
+  corta (así no queda "enganchado" si el release se pierde fuera de la ventana).
+- Rueda = 1 % del recorrido; doble clic = reset al default del mando.
+- Las leyes invertidas (THRESHOLD, Q, LPF) se manejan con `TAP_INV/TAP_INVLOG`
+  en `knobPos()/knobVal()`: arrastrar hacia arriba siempre = girar a la derecha,
+  aunque el valor interno baje.
+- Cabeceras de sección con **línea blanca** y **números en la falda** de cada dial.
 - Render offscreen: `gui_default.png`, `gui_preview.png` (como en los proyectos previos).
 
 ## 4. Orden de bloques y ruteo (matriz)

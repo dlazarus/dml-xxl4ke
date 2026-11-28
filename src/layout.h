@@ -145,64 +145,79 @@ static const DialTick D_OUT[]   = { {"-inf", 0.0}, {"-20", 0.667}, {"0", 0.889},
 #define PC_R(p) ((p) * PANEL_W + 98.0)
 
 // cabeceras de sección (y del texto; el filete blanco va 8.5 px más abajo)
-static const double Y_FILTERS  = 17.0, Y_DYNAMICS = 136.0,
-                    Y_COMPRESS = 196.0, Y_EXPAND  = 330.0;
-static const double Y_EQ       = 17.0, Y_EQ_ROUTING = 474.0;   // regla a 464
+static const double Y_FILTERS  = 17.0,                    // regla a 25.5
+                    Y_COMPRESS = 130.0, Y_EXPAND  = 268.0;// reglas a 140.5 / 276.5
+static const double Y_EQ       = 17.0, Y_EQ_ROUTING = 470.0;   // regla a 460
+static const double Y_DYN_ROUTING = 478.0;                    // regla a 468 (DYN IN / LINK)
 static const double Y_INPUT    = 68.0, Y_OUTPUT = 150.0;
+// Altura de tecla balancin: ANTES era 20 y sobrava boton por todos lados.
+// El ancho ahora se autoajusta al texto (ver drawButton), asi que la tecla
+// queda apretada como en los frontales originales sin tocar el tamano de letra.
+static const double BTN_H = 15.0;
 
 static const KnobUI KNOBS[] = {
-  // ================= PANEL 1 · FILTROS + DINÁMICA =================
-  { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_LPF,      PC_L(0), 94.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 5 },
-  { P_HPF,      PC_R(0), 94.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
+  // ================= PANEL 1 · FILTROS + DINAMICA =================
+  // Geometria copiada de los frontales (UAD/PA): cada grupo de tres mandos forma
+  // SIEMPRE el mismo triangulo: dos mandos en la columna izquierda (pitch 64) y
+  // el tercero en la derecha, a MEDIA ALTURA entre los dos.
+  { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_LPF,      PC_L(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 5 },
+  { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
 
-  { P_DYN_IN,   PC_L(0), 166.0, 10, "DYN IN",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_LINK,     PC_R(0), 166.0, 10, "LINK",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  // COMPRESS
-  { P_RATIO,    PC_L(0), 228.0, 12, "RATIO",    KC_GRAY,  -1, 0, TAP_LOG, D_RATIO, 5 },
-  { P_CMP_THR,  PC_R(0), 228.0, 12, "THRESH",   KC_GRAY,  -1, 0, TAP_INV, D_THR, 5 },
-  { P_CMP_REL,  PC_L(0), 288.0, 12, "RELEASE",  KC_GRAY,  -1, 0, TAP_LOG, D_REL, 5 },
-  { P_CMP_FATK, PC_R(0), 288.0, 10, "FAST",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  // EXPAND
-  { P_EXP_MODE, PC_L(0), 360.0, 10, "GATE/EXP", KC_GREEN, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_EXP_THR,  PC_R(0), 362.0, 12, "EXP THR",  KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
-  { P_EXP_RANGE,PC_L(0), 418.0, 12, "RANGE",    KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
-  { P_EXP_REL,  PC_R(0), 418.0, 12, "EXP REL",  KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
-  { P_EXP_FATK, PC_L(0), 464.0, 10, "F.ATK",    KC_GREEN, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_DYN_TO,   PC_R(0), 464.0, 10, "DYN TO",   KC_WHITE, 3, 40, TAP_LIN, nullptr, 0 },
+  // COMPRESS: RATIO (izq) - RELEASE (izq) - THRESHOLD (der, a media altura)
+  { P_RATIO,    PC_L(0), 164.0, 12, "RATIO",     KC_GRAY,  -1, 0, TAP_LOG, D_RATIO, 5 },
+  { P_CMP_THR,  PC_R(0), 194.0, 12, "THRESHOLD", KC_GRAY,  -1, 0, TAP_INV, D_THR, 5 },
+  { P_CMP_REL,  PC_L(0), 228.0, 12, "RELEASE",   KC_GRAY,  -1, 0, TAP_LOG, D_REL, 5 },
+  { P_CMP_FATK, PC_R(0), 240.0, 10, "FAST",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+
+  // EXPAND: THRESHOLD (der, subido 38 sobre la fila de RANGE, misma proporcion
+  // que el raise del selector de frecuencia de graves), GATE/EXP a la derecha en
+  // la fila de RANGE (como el SELECT original) y RANGE + RELEASE apilados a la izq.
+  { P_EXP_THR,  PC_R(0), 302.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
+  { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
+  { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_EXP_REL,  PC_L(0), 406.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
+  { P_EXP_FATK, PC_L(0), 448.0, 10, "F.ATK",     KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_DYN_TO,   PC_R(0), 448.0, 10, "DYN TO",    KC_WHITE, 3, 0, TAP_LIN, nullptr, 0 },
+
+  // Fila de ruteo de dinamicas, al estilo de la fila "EQUALIZER" del panel 2
+  { P_DYN_IN,   PC_L(0), 496.0, 10, "DYN IN",    KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_LINK,     PC_R(0), 496.0, 10, "LINK",      KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 2 · EQUALISER '242 =================
-  // Cada banda: GANANCIA a la izquierda; FRECUENCIA a la derecha; y ABAJO de la
-  // frecuencia el Q (HMF/LMF) — la ley de disposición de la mesa. En LF/HF, que
-  // no tienen Q, el BELL va debajo de la ganancia.
+  // Mismo triangulo que en el compresor: GANANCIA (izq) y Q (izq, 64 mas abajo)
+  // con la FRECUENCIA a la derecha, a media altura entre ambas. Las dos bandas
+  // de medios repiten forma; en HF la frecuencia baja entre HF y HMF (donde no
+  // hay Q) y en LF sube entre el Q de LMF y la ganancia de LF.
   { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_HF_FREQ,  PC_R(1), 52.0,  12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
-  { P_HF_BELL,  PC_L(1), 104.0, 10, "BELL",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_HF_FREQ,  PC_R(1), 106.0, 12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
+  { P_HF_BELL,  PC_L(1), 104.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   { P_HMF_GAIN, PC_L(1), 160.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_HMF_FREQ, PC_R(1), 160.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
+  { P_HMF_FREQ, PC_R(1), 190.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
   { P_HMF_Q,    PC_L(1), 220.0, 12, "Q",        KC_GREEN, -1, 0, TAP_INV, D_Q, 5 },
 
   { P_LMF_GAIN, PC_L(1), 276.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_LMF_FREQ, PC_R(1), 276.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
+  { P_LMF_FREQ, PC_R(1), 306.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
   { P_LMF_Q,    PC_L(1), 336.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
 
+  { P_LF_FREQ,  PC_R(1), 364.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
   { P_LF_GAIN,  PC_L(1), 392.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
-  { P_LF_FREQ,  PC_R(1), 392.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
-  { P_LF_BELL,  PC_L(1), 438.0, 10, "BELL",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  // ruteo del EQ (fila inferior; teclas algo más estrechas: caben 3)
-  { P_EQ_IN,    PC_L(1) - 14.0, 496.0, 10, "EQ IN",   KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
-  { P_EQ_SC,    PC_L(1) + 30.0, 496.0, 10, "DYN SC",  KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
-  { P_EQ_PRE,   PC_R(1) + 14.0, 496.0, 10, "PRE DYN", KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
+  { P_LF_BELL,  PC_L(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  // ruteo del EQ (fila inferior)
+  { P_EQ_IN,    PC_L(1) - 14.0, 490.0, 10, "EQ IN",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_EQ_SC,    PC_L(1) + 30.0, 490.0, 10, "DYN SC",  KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_EQ_PRE,   PC_R(1) + 14.0, 490.0, 10, "PRE DYN", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 3 · ENTRADA / SALIDA =================
   { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_GRAY,  -1, 0, TAP_LIN, D_TRIM, 5 },
   { P_DRIVE,    PC_R(2), 106.0, 12, "DRIVE",    KC_RED,   -1, 0, TAP_LIN, D_DRIVE, 2 },
   { P_OUT_FADER,PC_L(2), 400.0, 13, "OUTPUT",   KC_WHITE, -1, 0, TAP_LIN, D_OUT, 4 },
-  { P_POLARITY, PC_R(2), 396.0, 10, "\u00d8",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
-  { P_POWER,    PC_R(2), 456.0, 10, "IN",       KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_POLARITY, PC_R(2), 396.0, 10, "\u00d8",  KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_POWER,    PC_R(2), 452.0, 10, "IN",       KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 };
+
 static const int N_KNOBS = (int)(sizeof KNOBS / sizeof KNOBS[0]);
 
 // Logo del panel 3: "APOLO" (clic = OS x4) + "XXL 4k E"

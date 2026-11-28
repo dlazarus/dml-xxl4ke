@@ -191,13 +191,55 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_BUTT);
 }
 
+// Texto que muestra una tecla: en triestado (DYN TO) y GATE/EXP el rótulo
+// depende del valor; en el resto es la serigrafia del frontal.
+static void btnLabel(const KnobUI &k, double v, char *buf, size_t n) {
+  int sel = (int)(v + 0.5);
+  if (k.param == P_DYN_TO) {
+    const char *nm[3] = { "DYN", "E", "KEY" };
+    snprintf(buf, n, "%s", nm[sel < 0 ? 0 : (sel > 2 ? 2 : sel)]);
+  } else if (k.param == P_EXP_MODE) {
+    snprintf(buf, n, "%s", v > 0.5 ? "EXP" : "GATE");
+  } else {
+    snprintf(buf, n, "%s", k.label);
+  }
+}
+
+static double btnFont(const char *buf) {
+  size_t L = strlen(buf);
+  return L > 7 ? 5.6 : (L > 5 ? 6.2 : (L > 3 ? 7.0 : 7.8));
+}
+
+// ANCHO AUTO de la tecla: antes bw=40 fijo y sobraba boton por los lados. Se
+// mide el texto y se le da un margen corto; bw (>0) sigue siendo un minimo.
+static double btnWidth(cairo_t *cr, const KnobUI &k, const char *buf) {
+  cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL,
+                         CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, btnFont(buf));
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, buf, &ext);
+  double w = ext.width + 11.0;
+  if (w < 22.0) w = 22.0;            // suelo: teclas de 1-2 letras no quedan ridiculas
+  return (k.bw > w) ? k.bw : w;
+}
+
+// misma medida sin contexto cairo (para el hit-test); algo mas generosa
+static double btnWidthEst(const KnobUI &k, const char *buf) {
+  double w = 11.0 + 0.62 * btnFont(buf) * (double)strlen(buf);
+  if (w < 22.0) w = 22.0;            // mismo suelo que en btnWidth
+  return (k.bw > w) ? k.bw : w;
+}
+
 // boton tipo balancin SSL (bx): rectangulo crema cuando ON / gris cuando OFF,
 // texto dentro, LED de estado debajo (color opcional por parametro)
 void drawButton(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy;
   bool on = v > 0.5;
   int sel = (int)(v + 0.5);
-  double w = k.bw > 0 ? k.bw : 40.0, h = 20.0;
+  double h = BTN_H;
+  char buf[24];
+  btnLabel(k, v, buf, sizeof buf);
+  double w = btnWidth(cr, k, buf);      // ancho auto: la tecla se ajusta al texto
   // marco negro (zocalo)
   roundRect(cr, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 3);
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
@@ -209,16 +251,7 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
                        (on || k.steps == 3) ? 0.749 : 0.42);
   cairo_fill(cr);
   // texto dentro de la tecla
-  char buf[24];
-  if (k.param == P_DYN_TO) {
-    const char *names3[3] = { "DYN", "E", "KEY" };
-    snprintf(buf, sizeof buf, "%s", names3[sel < 0 ? 0 : (sel > 2 ? 2 : sel)]);
-  } else if (k.param == P_EXP_MODE) {
-    snprintf(buf, sizeof buf, "%s", on ? "EXP" : "GATE");
-  } else {
-    snprintf(buf, sizeof buf, "%s", k.label);
-  }
-  double fs = strlen(buf) > 7 ? 5.6 : (strlen(buf) > 5 ? 6.2 : (strlen(buf) > 3 ? 7.0 : 7.8));
+  double fs = btnFont(buf);
   bool dark = on || k.steps == 3;
   txt(cr, cx, cy + (on ? 0.6 : 0), buf, fs, true,
       dark ? 0.06 : 0.85, dark ? 0.06 : 0.85, dark ? 0.07 : 0.85);
@@ -354,13 +387,15 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
 
   // ---- cabeceras de seccion con linea blanca (como la mesa) ----
   sectionHeader(cr, 0 * PANEL_W, "FILTERS", Y_FILTERS);
-  sectionHeader(cr, 0 * PANEL_W, "DYNAMICS", Y_DYNAMICS);
   sectionHeader(cr, 0 * PANEL_W, "COMPRESS", Y_COMPRESS, 8.0);
   sectionHeader(cr, 0 * PANEL_W, "EXPAND", Y_EXPAND, 8.0);
 
   sectionHeader(cr, 1 * PANEL_W, "EQUALISER '242", Y_EQ);
   hline(cr, PANEL_W + 9, 2 * PANEL_W - 9, Y_EQ_ROUTING - 10.0);
   txt(cr, PANEL_W + PANEL_W / 2, Y_EQ_ROUTING, "EQUALIZER", 6.8, true, 0.72, 0.72, 0.72);
+  // fila de ruteo de dinamicas en el panel 1, mismo estilo que "EQUALIZER"
+  hline(cr, 9, PANEL_W - 9, Y_DYN_ROUTING - 10.0);
+  txt(cr, PANEL_W / 2, Y_DYN_ROUTING, "DYNAMICS", 6.8, true, 0.72, 0.72, 0.72);
 
   // ---- panel 3: logo + salida ----
   if (v[P_OS] > 0.5) {
@@ -474,8 +509,10 @@ struct Editor::Impl {
     double bd = 1e9;
     for (int i = 0; i < N_KNOBS; ++i) {
       if (KNOBS[i].steps < 2) continue;
-      double w = (KNOBS[i].bw > 0 ? KNOBS[i].bw : 40.0) + 6.0, h = 30.0;
-      double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + 3.5);
+      char b2[24];
+      btnLabel(KNOBS[i], val(KNOBS[i].param), b2, sizeof b2);
+      double w = btnWidthEst(KNOBS[i], b2) + 10.0, h = BTN_H + 10.0;
+      double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + 2.0);
       if (std::fabs(ddx) <= w / 2 && std::fabs(ddy) <= h / 2) {
         double d = ddx * ddx + ddy * ddy;
         if (d < bd) { bd = d; best = i; }
