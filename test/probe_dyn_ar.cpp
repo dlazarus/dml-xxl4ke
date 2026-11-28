@@ -16,7 +16,7 @@ static void CHECK(bool ok, const char *msg, double got, double want, double tol)
 static double pv[P_NPARAMS];
 static void base() {
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-  pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_CMP_THR] = -10; pv[P_RATIO] = 10;
+  pv[P_DYN_IN] = 1; pv[P_CMP_THR] = -10; pv[P_RATIO] = 10;  // DYN_IN = comp+gate a la vez
 }
 
 int main() {
@@ -104,7 +104,7 @@ int main() {
   {
     XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
     for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_DYN_IN] = 1; pv[P_CMP_THR] = 10;          // comp fuera de accion: solo gate
     pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;   // GATE
     dsp.refresh(pv);
     static double in[N], oL[N], oR[N];
@@ -116,7 +116,9 @@ int main() {
     }
     CHECK(std::fabs(dsp.dyn[0].grE - 30.0) < 1.5, "gate: silencio -> GR = RANGE",
           dsp.dyn[0].grE, 30, 1.5);
-    // burst -14 dBFS (> thr+5): abre en ~1.5 ms
+    // burst -14 dBFS (> thr+5): apertura = detector propio (~1 ms) + rampa
+    // LINEAL de 40 dB en 1.5 ms (26.7 dB/ms) -> RANGE 30 dB en ~1.1 ms.
+    // Con el detector de 10 ms del compresor esto salia ~20 ms (lento).
     double phase = 0; double amp = pow(10.0, -14.0 / 20.0);
     double tOpen = -1;
     for (int k = 0; k < 2000 && tOpen < 0; ++k) {
@@ -124,16 +126,29 @@ int main() {
       dsp.process(ins, outs, N);
       if (dsp.dyn[0].grE <= 1.0) tOpen = k * N / sr * 1000.0;
     }
-    // apertura = balistica RMS (~10 ms para que el detector vea el burst) +
-    // ataque de apertura 1.5 ms -> target < 40 ms
-    CHECK(tOpen >= 0 && tOpen < 40.0, "gate: burst -14 abre (<40 ms c/RMS)", tOpen, 21, 19);
+    CHECK(tOpen >= 0.5 && tOpen < 12.0, "gate: burst -14 abre en ~2-10 ms", tOpen, 4, 8);
+
+    // FAST (100 us/40 dB + detector 0.1 ms): apertura por debajo de ~1 ms
+    dsp.reset();
+    pv[P_EXP_FATK] = 1; dsp.refresh(pv);
+    for (int k = 0; k < 2000; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = 1e-7 * sin(2 * M_PI * 1000.0 * i / sr);
+      dsp.process(ins, outs, N);
+    }
+    phase = 0; tOpen = -1;
+    for (int k = 0; k < 2000 && tOpen < 0; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+      dsp.process(ins, outs, N);
+      if (dsp.dyn[0].grE <= 1.0) tOpen = k * N / sr * 1000.0;
+    }
+    CHECK(tOpen >= 0 && tOpen < 1.5, "gate FAST: burst abre en <1.5 ms", tOpen, 0.4, 1.5);
   }
   {
     // histeresis: desde silencio, senal -17 (por encima del thr pero dentro de
     // los +5 dB) -> debe PERMANECER cerrado
     XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
     for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_DYN_IN] = 1; pv[P_CMP_THR] = 10;          // solo gate
     pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;
     dsp.refresh(pv);
     static double in[N], oL[N], oR[N];
@@ -155,7 +170,7 @@ int main() {
   {
     XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
     for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1;
+    pv[P_DYN_IN] = 1; pv[P_CMP_THR] = 10;          // solo expander
     pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 40; pv[P_EXP_MODE] = 1;   // EXPANDER
     dsp.refresh(pv);
     static double in[N], oL[N], oR[N];

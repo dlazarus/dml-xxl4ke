@@ -128,18 +128,32 @@ int main(int argc, char **argv) {
   CHECK(ports->count(p, true) == 1 && ports->get(p, 0, true, &pi) &&
             pi.channel_count == 2 && (pi.flags & CLAP_AUDIO_PORT_IS_MAIN),
         "puerto de entrada stereo principal");
-  CHECK(prm->count(p) == 40, "40 parametros");
+  CHECK(prm->count(p) == P_NPARAMS, "37 parametros (sesión 3: fuera CMP_IN/EXP_IN/DRIVE_ON)");
 
-  // rango/default coherentes en las 40 fichas
+  // rango/default coherentes en las fichas
   bool infosOk = true;
-  for (uint32_t i = 0; i < 40; ++i) {
+  for (uint32_t i = 0; i < P_NPARAMS; ++i) {
     clap_param_info_t info{};
     if (!prm->get_info(p, i, &info) || info.id != i ||
         info.min_value >= info.max_value ||
         info.default_value < info.min_value || info.default_value > info.max_value)
       infosOk = false;
   }
-  CHECK(infosOk, "fichas de los 40 params (id, rango, default) validas");
+  CHECK(infosOk, "fichas de los 37 params (id, rango, default) validas");
+
+  // ids y nombres UNICOS: un duplicado (o una tabla desalineada) se ve en el
+  // host como "el parametro aparece dos veces" y la automation apunta a dos
+  // sitios. En la sesion 3 paso justo eso, pero generado desde test/make_rpp.py.
+  bool uniqOk = true;
+  for (uint32_t i = 0; i < P_NPARAMS && uniqOk; ++i) {
+    clap_param_info_t a{}, b{};
+    prm->get_info(p, i, &a);
+    for (uint32_t j = i + 1; j < P_NPARAMS; ++j) {
+      prm->get_info(p, j, &b);
+      if (a.id == b.id || !strcmp(a.name, b.name)) { uniqOk = false; break; }
+    }
+  }
+  CHECK(uniqOk, "ids y nombres de los 37 params unicos (sin duplicados en el host)");
 
   CHECK(p->activate(p, 44100.0, 16, 512), "activate 44.1k");
   CHECK(p->start_processing(p), "start_processing");
@@ -188,11 +202,11 @@ int main(int argc, char **argv) {
   // DYN_IN=1 la dinámica E responde (make-up + GR de ley sobre la senoidal).
   {
     InQueue iq{};
-    iq.n = 12;
-    //              TRIM DRV DRV_ON HPF LPF DYNin CMPin EXPin RATIO THR REL FAST
-    // (DRV=0 con boton ON: el drive no debe alterar el pasamano)
-    double vals[12] = {0, 0, 1, 0, 0, 0, 1, 1, 8, -12, 0.8, 1};
-    for (int i = 0; i < 12; ++i) fillEv(iq.evs[i], i, vals[i]);
+    iq.n = 10;
+    //          TRIM DRIVE HPF LPF DYN_IN DYN_TO RATIO CMP_THR CMP_REL CMP_FATK
+    // (DRIVE=0: el pote en 0 = OFF, sin botón dedicado)
+    double vals[10] = {0, 0, 0, 0, 0, 0, 8, -12, 0.8, 1};
+    for (int i = 0; i < 10; ++i) fillEv(iq.evs[i], i, vals[i]);
     const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
     clap_process_t pr2 = mkProc(&INQ);
     memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
@@ -206,7 +220,7 @@ int main(int argc, char **argv) {
     }
     CHECK(e < 1e-6, "params de dinamica con DYN off: sigue pasamano");
     double v = 0;
-    prm->get_value(p, 9, &v);
+    prm->get_value(p, P_CMP_THR, &v);
     CHECK(v == -12, "get_value refleja el evento param del host");
 
     // DYN_IN on: senoidal -3 dBFS, thr -12, R=8, FAST -> mk = full*22/30
@@ -214,7 +228,7 @@ int main(int argc, char **argv) {
     //   (con full=15 sale +3.13 dB; con full=5 sale -4.21 dB)
     const double wantNet = mkFullDb() * 22.0 / 30.0 - 7.875;
     InQueue iq1{}; iq1.n = 1;
-    fillEv(iq1.evs[0], 5, 1.0);   // P_DYN_IN on
+    fillEv(iq1.evs[0], P_DYN_IN, 1.0);   // DYN_IN on = compresor + gate/expander
     const clap_input_events_t INQ1 = {&iq1, InQueue::size, InQueue::get};
     clap_process_t prD = mkProc(&INQ1);
     p->process(p, &prD);
@@ -230,10 +244,10 @@ int main(int argc, char **argv) {
     CHECK(std::fabs(gainDb - wantNet) < 0.6, mkmsg);
 
     // todo fuera de circuito: vuelve el pasamano
-    InQueue iq2{}; iq2.n = 6;
-    int ids[6] = {5, 6, 7, 8, 9, 10};
-    double rv[6] = {0, 0, 0, 2, 0, 0.5};
-    for (int i = 0; i < 6; ++i) fillEv(iq2.evs[i], ids[i], rv[i]);
+    InQueue iq2{}; iq2.n = 4;
+    int ids[4] = { P_DYN_IN, P_RATIO, P_CMP_THR, P_CMP_REL };
+    double rv[4] = { 0, 2, 0, 0.5 };
+    for (int i = 0; i < 4; ++i) fillEv(iq2.evs[i], ids[i], rv[i]);
     const clap_input_events_t INQ2 = {&iq2, InQueue::size, InQueue::get};
     clap_process_t prR = mkProc(&INQ2);
     p->process(p, &prR);
@@ -249,10 +263,10 @@ int main(int argc, char **argv) {
     }
     CHECK(e < 1e-6, "DYN off de nuevo: pasamano exacto");
 
-    // DRIVE on (0.8): salida finita y NO lineal (difiere del pasamano); al
-    // apagarlo vuelve la recta
-    InQueue iqD{}; iqD.n = 2;
-    fillEv(iqD.evs[0], 1, 0.8); fillEv(iqD.evs[1], 2, 1.0);   // DRIVE, DRIVE_ON
+    // DRIVE subido (0.8): salida finita y NO lineal (difiere del pasamano); al
+    // bajar el pote a 0 (= OFF en las 7h) vuelve la recta
+    InQueue iqD{}; iqD.n = 1;
+    fillEv(iqD.evs[0], P_DRIVE, 0.8);
     const clap_input_events_t INQD = {&iqD, InQueue::size, InQueue::get};
     clap_process_t prD2 = mkProc(&INQD);
     p->process(p, &prD2);
@@ -262,8 +276,8 @@ int main(int argc, char **argv) {
     double eD = 0;
     for (uint32_t i = 0; i < N; ++i) eD = std::max(eD, fabs((double)outL[i] - inL[i]));
     CHECK(eD > 0.01, "DRIVE on: senal modificada (no pasamano)");
-    InQueue iqD0{}; iqD0.n = 2;
-    fillEv(iqD0.evs[0], 1, 0.0); fillEv(iqD0.evs[1], 2, 0.0);
+    InQueue iqD0{}; iqD0.n = 1;
+    fillEv(iqD0.evs[0], P_DRIVE, 0.0);      // OFF
     const clap_input_events_t INQD0 = {&iqD0, InQueue::size, InQueue::get};
     clap_process_t prD3 = mkProc(&INQD0);
     p->process(p, &prD3);
@@ -298,8 +312,8 @@ int main(int argc, char **argv) {
   {
     InQueue iq{};
     iq.n = 2;
-    fillEv(iq.evs[0], 23, 18.0);   // HF gain +18
-    fillEv(iq.evs[1], 38, 0.0);    // POWER off
+    fillEv(iq.evs[0], P_HF_GAIN, 18.0);   // HF gain +18
+    fillEv(iq.evs[1], P_POWER, 0.0);      // POWER off
     const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
     clap_process_t pr2 = mkProc(&INQ);
     memset(outL, 0, sizeof outL); memset(outR, 0, sizeof outR);
@@ -311,7 +325,7 @@ int main(int argc, char **argv) {
     CHECK(e < 1e-3, "POWER off: bypass puro con EQ+18 (err<1e-3)");
     // POWER on otra vez + EQ a 0
     InQueue iq2{}; iq2.n = 2;
-    fillEv(iq2.evs[0], 23, 0.0); fillEv(iq2.evs[1], 38, 1.0);
+    fillEv(iq2.evs[0], P_HF_GAIN, 0.0); fillEv(iq2.evs[1], P_POWER, 1.0);
     const clap_input_events_t INQ2 = {&iq2, InQueue::size, InQueue::get};
     clap_process_t pr3 = mkProc(&INQ2);
     p->process(p, &pr3);
@@ -321,34 +335,48 @@ int main(int argc, char **argv) {
 
   // value_to_text representativo
   char buf[64];
-  prm->value_to_text(p, 0, 5.0, buf, sizeof buf);
+  prm->value_to_text(p, P_TRIM, 5.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "+5.0 dB"), "value_to_text trim +5.0 dB");
-  prm->value_to_text(p, 3, 0.0, buf, sizeof buf);
+  prm->value_to_text(p, P_HPF, 0.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "OUT"), "value_to_text hpf OUT");
-  prm->value_to_text(p, 8, 4.0, buf, sizeof buf);
+  prm->value_to_text(p, P_LPF, 0.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "OUT"), "value_to_text lpf OUT");
+  prm->value_to_text(p, P_LPF, 1.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "3000 Hz"), "value_to_text lpf fondo = 3000 Hz (ley invertida)");
+  prm->value_to_text(p, P_DRIVE, 0.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "OFF"), "value_to_text drive 0 = OFF");
+  prm->value_to_text(p, P_RATIO, 4.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "4.0 : 1"), "value_to_text ratio 4.0 : 1");
-  prm->value_to_text(p, 8, 20.0, buf, sizeof buf);
+  prm->value_to_text(p, P_RATIO, 20.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "LIMIT"), "value_to_text ratio LIMIT");
-  prm->value_to_text(p, 17, 1.0, buf, sizeof buf);
+  prm->value_to_text(p, P_DYN_TO, 1.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "E"), "value_to_text dyn to E");
-  prm->value_to_text(p, 24, 10000.0, buf, sizeof buf);
-  CHECK(!strcmp(buf, "10000 Hz"), "value_to_text hf freq 10000 Hz");
-  prm->value_to_text(p, 35, -80.0, buf, sizeof buf);
+  prm->value_to_text(p, P_HF_FREQ, 10000.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "10 kHz"), "value_to_text hf freq 10 kHz");
+  prm->value_to_text(p, P_OUT_FADER, -80.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "-inf"), "value_to_text fader -inf");
-  prm->value_to_text(p, 39, 1.0, buf, sizeof buf);
+  prm->value_to_text(p, P_OS, 1.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "OS x4 On"), "value_to_text OS On");
+  prm->value_to_text(p, P_HMF_Q, 3.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "Q 3.00"), "value_to_text hmf Q 3.00 (techo original)");
 
   // text_to_value
   double tv = 0;
-  CHECK(prm->text_to_value(p, 0, "+3.5", &tv) && tv == 3.5, "text_to_value trim +3.5");
-  CHECK(prm->text_to_value(p, 15, "EXPANDER", &tv) && tv == 1, "text_to_value EXPANDER");
-  CHECK(prm->text_to_value(p, 3, "OUT", &tv) && tv == 0, "text_to_value hpf OUT");
+  CHECK(prm->text_to_value(p, P_TRIM, "+3.5", &tv) && tv == 3.5, "text_to_value trim +3.5");
+  CHECK(prm->text_to_value(p, P_EXP_MODE, "EXPANDER", &tv) && tv == 1, "text_to_value EXPANDER");
+  CHECK(prm->text_to_value(p, P_HPF, "OUT", &tv) && tv == 0, "text_to_value hpf OUT");
+  CHECK(prm->text_to_value(p, P_HF_FREQ, "8 kHz", &tv) && tv == 8000, "text_to_value '8 kHz'");
+  CHECK(prm->text_to_value(p, P_LF_FREQ, "120", &tv) && tv == 120, "text_to_value lf 120 Hz");
+  // topes del frontal de consola: HF <= 16 k, HMF <= 7 k, LMF 200..2500, LF >= 30
+  CHECK(!prm->text_to_value(p, P_HF_FREQ, "18 kHz", &tv), "HF 18 kHz fuera de rango (max 16 k)");
+  CHECK(!prm->text_to_value(p, P_HMF_FREQ, "9 kHz", &tv), "HMF 9 kHz fuera de rango (max 7 k)");
+  CHECK(!prm->text_to_value(p, P_HMF_Q, "4.5", &tv), "Q 4.5 fuera de rango (max 3)");
 
   // state round-trip
   {
     InQueue iq{};
     iq.n = 5;
-    int ids[5] = {0, 1, 8, 30, 25};
+    int ids[5] = { P_TRIM, P_DRIVE, P_RATIO, P_LMF_FREQ, P_HF_BELL };
     double vals[5] = {-8.5, 0.75, 9, 1450, 1};   // trim, drive, ratio, lmf freq, hf bell
     for (int i = 0; i < 5; ++i) fillEv(iq.evs[i], ids[i], vals[i]);
     const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
@@ -357,11 +385,11 @@ int main(int argc, char **argv) {
   }
   MemOut mo;
   clap_ostream_t ost = {&mo, mo_write};
-  CHECK(stx->save(p, &ost) && mo.s.find("xxl4ke1") == 0, "state.save");
+  CHECK(stx->save(p, &ost) && mo.s.find("xxl4ke2") == 0, "state.save (xxl4ke2)");
   {
     InQueue iq{};
     iq.n = 5;
-    int ids2[5] = {0, 1, 8, 30, 25};
+    int ids2[5] = { P_TRIM, P_DRIVE, P_RATIO, P_LMF_FREQ, P_HF_BELL };
     double zeros[5] = {0, 0, 1, 200, 0};
     for (int i = 0; i < 5; ++i) fillEv(iq.evs[i], ids2[i], zeros[i]);
     const clap_input_events_t INQ = {&iq, InQueue::size, InQueue::get};
@@ -372,23 +400,30 @@ int main(int argc, char **argv) {
   clap_istream_t ist = {&mi, mi_read};
   CHECK(stx->load(p, &ist), "state.load");
   double v = 0;
-  prm->get_value(p, 0, &v);
+  prm->get_value(p, P_TRIM, &v);
   CHECK(v == -8.5, "trim restaurado desde state");
-  prm->get_value(p, 30, &v);
+  prm->get_value(p, P_LMF_FREQ, &v);
   CHECK(v == 1450, "lmf freq restaurado desde state");
 
   // GUI PNG offscreen
-  auto render = (int (*)(const char *, const double *, double))dlsym(lib, "apolo_xxl4ke_render_png");
+  auto render = (int (*)(const char *, const double *, const double *))
+      dlsym(lib, "apolo_xxl4ke_render_png");
   CHECK(render != nullptr, "simbolo apolo_xxl4ke_render_png");
   if (render) {
-    double shown[40];
-    for (int i = 0; i < 40; ++i) shown[i] = PARAM_DEFS[i].def;
-    shown[39] = 1;    // OS on: se ve el halo rojo del logo
-    shown[9] = -15;   // umbral abajo para que los knobs se muevan del default
-    shown[13] = -5;
-    shown[23] = 12; shown[26] = -6; shown[29] = 8; shown[32] = -4;
-    CHECK(render("gui_preview.png", shown, -9.0) == 0, "render gui_preview.png");
-    CHECK(render("gui_default.png", nullptr, 0.0) == 0, "render gui_default.png");
+    double shown[P_NPARAMS];
+    for (int i = 0; i < P_NPARAMS; ++i) shown[i] = PARAM_DEFS[i].def;
+    shown[P_OS] = 1;        // OS on: halo rojo en el logo
+    shown[P_DYN_IN] = 1;
+    shown[P_CMP_THR] = -15; // umbral abajo: los knobs se mueven del default
+    shown[P_EXP_THR] = -5; shown[P_EXP_RANGE] = 18;
+    shown[P_HF_GAIN] = 12; shown[P_HMF_GAIN] = -6; shown[P_LMF_GAIN] = 8;
+    shown[P_LF_GAIN] = -4; shown[P_LPF] = 0.6; shown[P_HPF] = 0.4;
+    shown[P_HMF_Q] = 2.2; shown[P_LMF_Q] = 0.8;
+    shown[P_DRIVE] = 0.55;
+    // medidor doble: COMP 12 dB, GATE 6 dB, OVL encendido
+    double mm[3] = { 12.0, 6.0, 1.0 };
+    CHECK(render("gui_preview.png", shown, mm) == 0, "render gui_preview.png");
+    CHECK(render("gui_default.png", nullptr, nullptr) == 0, "render gui_default.png");
   }
 
   p->stop_processing(p);

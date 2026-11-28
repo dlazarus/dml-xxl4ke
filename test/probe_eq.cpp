@@ -91,23 +91,37 @@ int main() {
     e.upd();
     CHECK(std::fabs(e.mag(3000) - 12.0) < 0.3, "HMF +12 @3k Q1.4 pico", e.mag(3000), 12, 0.3);
     Eq e2 = e;
-    e2.hmf.q = 4.5; e2.upd();
-    CHECK(std::fabs(e2.mag(3000) - 12.0) < 0.3, "HMF Q4.5 pico sigue en 12 dB", e2.mag(3000), 12, 0.3);
-    // el ancho de banda estrecha con Q: en f0(1+1/2Q)=3333 Hz, Q4.5 cae muy
+    e2.hmf.q = 3.0; e2.upd();     // techo de Q = 3.0 (frontral original; sesion 3)
+    CHECK(std::fabs(e2.mag(3000) - 12.0) < 0.3, "HMF Q3.0 pico sigue en 12 dB", e2.mag(3000), 12, 0.3);
+    // el ancho de banda estrecha con Q: en f0(1+1/2Q)=3500 Hz, Q3.0 cae muy
     // por debajo del pico y mas de lo que cae Q1.4 (la banda se estrecha)
-    double f3 = 3000 * (1.0 + 1.0 / (2 * 4.5));
+    double f3 = 3000 * (1.0 + 1.0 / (2 * 3.0));
     double m3 = e2.mag(f3);
-    CHECK(m3 < 6.5 && (12.0 - m3) > (12.0 - e.mag(f3)) + 2.0,
-          "HMF Q4.5: banda mas estrecha que Q1.4 en 3333 Hz", m3, 6.0, 1.5);
+    CHECK(m3 < 8.5 && (12.0 - m3) > (12.0 - e.mag(f3)) + 1.5,
+          "HMF Q3.0: banda mas estrecha que Q1.4 en 3500 Hz", m3, 7.0, 2.0);
     Eq e3 = e;
     e3.hmf.q = 0.5; e3.upd();
     CHECK(std::fabs(e3.mag(3000) - 12.0) < 0.4, "HMF Q0.5 pico 12 dB (ancho)", e3.mag(3000), 12, 0.4);
-    // LMF 160 Hz y 2.2 kHz extremos de rango
+    // Extremos del rango del FRONTAL de consola (CIRCUITO §3, S2/S5):
+    // LF 30-450 · LMF 200-2500 · HMF 600-7000 · HF 1500-16000 Hz
     Eq e4;
-    e4.lmf.gain = 15; e4.lmf.freq = 160; e4.lmf.q = 2.0; e4.lmf.bell = true; e4.upd();
-    CHECK(std::fabs(e4.mag(160) - 15.0) < 0.3, "LMF pico en extremo 160 Hz", e4.mag(160), 15, 0.3);
-    e4.lmf.freq = 2200; e4.upd();
-    CHECK(std::fabs(e4.mag(2200) - 15.0) < 0.3, "LMF pico en extremo 2.2 kHz", e4.mag(2200), 15, 0.3);
+    e4.lmf.gain = 15; e4.lmf.freq = 200; e4.lmf.q = 2.0; e4.lmf.bell = true; e4.upd();
+    CHECK(std::fabs(e4.mag(200) - 15.0) < 0.3, "LMF pico en extremo 200 Hz", e4.mag(200), 15, 0.3);
+    e4.lmf.freq = 2500; e4.upd();
+    CHECK(std::fabs(e4.mag(2500) - 15.0) < 0.3, "LMF pico en extremo 2.5 kHz", e4.mag(2500), 15, 0.3);
+    Eq e5;
+    e5.hmf.gain = 15; e5.hmf.freq = 600; e5.hmf.q = 2.0; e5.hmf.bell = true; e5.upd();
+    CHECK(std::fabs(e5.mag(600) - 15.0) < 0.3, "HMF pico en extremo 600 Hz", e5.mag(600), 15, 0.3);
+    e5.hmf.freq = 7000; e5.upd();
+    CHECK(std::fabs(e5.mag(7000) - 15.0) < 0.3, "HMF pico en extremo 7 kHz", e5.mag(7000), 15, 0.3);
+    Eq e6;
+    e6.lf.gain = 18; e6.lf.freq = 30; e6.lf.q = 1.7; e6.lf.bell = true; e6.upd();
+    CHECK(std::fabs(e6.mag(30) - 18.0) < 0.4, "LF bell pico en extremo 30 Hz", e6.mag(30), 18, 0.4);
+    e6.lf.freq = 450; e6.upd();
+    CHECK(std::fabs(e6.mag(450) - 18.0) < 0.4, "LF bell pico en extremo 450 Hz", e6.mag(450), 18, 0.4);
+    Eq e7;
+    e7.hf.gain = 18; e7.hf.freq = 16000; e7.hf.q = 1.0; e7.hf.bell = true; e7.upd();
+    CHECK(std::fabs(e7.mag(16000) - 18.0) < 0.5, "HF bell pico en extremo 16 kHz", e7.mag(16000), 18, 0.5);
   }
 
   // ---- suma de bandas sin explotar la suma lineal (interacción suave) -------------

@@ -18,7 +18,7 @@ static void run(double linkOn, double &grL, double &grR) {
   XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
   double pv[P_NPARAMS];
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-  pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_CMP_THR] = -10; pv[P_RATIO] = 4;
+  pv[P_DYN_IN] = 1; pv[P_CMP_THR] = -10; pv[P_RATIO] = 4;   // DYN_IN = comp+gate
   pv[P_CMP_FATK] = 1; pv[P_LINK] = linkOn;
   dsp.refresh(pv);
   double *ins[2] = {iL, iR}; double *outs[2] = {oL, oR};

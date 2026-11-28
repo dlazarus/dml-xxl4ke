@@ -41,7 +41,7 @@ int main() {
   double pv[P_NPARAMS];
   auto base = [&]() {
     for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-    pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_RATIO] = 2;
+    pv[P_DYN_IN] = 1; pv[P_RATIO] = 2;   // DYN_IN mete compresor y gate a la vez
   };
 
   // 1) mk directo: senal MUY baja (-40 dBFS => GR=0) -> salida = in + mk

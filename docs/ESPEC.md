@@ -17,13 +17,10 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | Control | Rango / detents | Default | Color | Nota |
 |---|---|---|---|---|
 | TRIM | −20 … +20 dB, detent en 0 | 0 | gris | limpio, sin drive |
-| DRIVE | 0 … 1 (0 = sin saturación) | 0 | **roja** | requiere DRIVE ON |
-| DRIVE ON/OFF | 0/1 | off | botón | activa el camino no lineal |
+| DRIVE | OFF … 1 (**OFF = tope izquierdo** del pote) | 0 (OFF) | **roja** | sin botón aparte: pote a 0 = limpio |
 | HPF | OUT … 20 → 500 Hz (continuo, OUT al tope antihorario) | OUT | gris | **18 dB/oct** (1.º+2.º orden) |
-| LPF | OUT … 3 → 22 kHz (continuo, OUT al tope antihorario) | OUT | gris | **12 dB/oct** (2.º orden) |
-| DYN IN | 0/1 | off | botón | habilita dinámica (comp y/o exp) |
-| CMP IN | 0/1 | off | botón | compresor en circuito |
-| EXP IN | 0/1 | off | botón | gate/expander en circuito |
+| LPF | **invertido**: OUT (22 kHz) al tope antihorario → 3 kHz al horario | OUT | gris | **12 dB/oct** (2.º orden). OFF→22 kHz = salto mínimo, no OFF→3 kHz |
+| DYN IN | 0/1 | off | botón | mete **compresor y puerta/expander a la vez** (como en la mesa; no hay botones sueltos) |
 | RATIO | 1 … ∞ (continuo; 1 = inactivo) | 2 | gris | a ∞ = limitador |
 | THRESHOLD | +10 … −20 dB (clockwise = más compresión) | 0 | gris | **aporta el make-up** |
 | RELEASE | 0.1 … 4 s (continuo, curva log) | 0.5 s | gris | |
@@ -40,12 +37,18 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 
 | Control | Rango | Default | Color |
 |---|---|---|---|
-| HF GAIN / FREQ | ±18 dB (shelf ±15) · 1.5–20 kHz | 0 · 10 kHz | **roja** |
+| HF GAIN / FREQ | ±15 dB shelf / ±18 bell · **1.5–16 kHz** | 0 · 10 kHz | **roja** |
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
-| HMF GAIN / FREQ / Q | ±18 dB · 600 Hz–10 kHz · Q 0.5–4.5 | 0 · 3 kHz · 1.4 | **verde** |
-| LMF GAIN / FREQ / Q | ±18 dB · 160 Hz–2.2 kHz · Q 0.5–4.5 | 0 · 1 kHz · 1.4 | **azul** |
-| LF GAIN / FREQ | ±18 dB (shelf ±15) · 40–450 Hz | 0 · 100 Hz | **negra** |
+| HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · Q **0.5–3** | 0 · 3 kHz · 1.4 | **verde** |
+| LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · Q **0.5–3** | 0 · 1 kHz · 1.4 | **azul** |
+| LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** | 0 · 100 Hz | **negra** |
 | LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
+
+**Disposición de cada banda = la de la consola**: GANANCIA a la izquierda,
+FRECUENCIA a la derecha y **Q debajo de la ganancia** (columnas fijas por banda).
+El dial de Q va **invertido** como en la mesa (3 a las 7 h → 0.5 a las 5 h) y su
+techo es **Q = 3**: el frontal del '242 no pasa de 3, y por ahí iba la queja de
+"EQ demasiado agresiva".
 
 *(rangos y Q = memorando SSL 82E242 **Rev.4** del 15-Nov-1985, fuente primaria en
 `docs/sch/ssl_82E242_eco.pdf`, transcrito en CIRCUITO §11.1; el techo en modo shelf es
@@ -55,55 +58,70 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 
 ### Panel 3 — SALIDA / GLOBAL
 
-Logo **"Apolo XXL 4k E"** (clic en la palabra **"Apolo"** = oversampling ×4, halo rojo),
-medidor LED estéreo (escala tipo −24/−12/0/+12/+24 dBu) con **OVL**, **fader de salida** con
-taper de consola (−∞ … +10 dB, 0 a ~1/3 desde arriba; nudos lineales del `layout.h` del Neve),
-**Ø (polaridad)**, **POWER/IN** (bypass global), LEDs de estado (OS, ruteo).
+Logo **"Apolo XXL 4k E"** (halo rojo sobre "Apolo"), TRIM y DRIVE en INPUT y, en
+OUTPUT, el **doble medidor de LEDs** estilo consola: dos columnas de 6 LEDs con la
+escala **20 · 14 · 10 · 6 · 3 dB** impresa entre ellas — **GATE** (verde, GR de
+puerta/expander) y **COMP** (rojo→ámbar→amarillo, GR del compresor) — más **OVL**
+rojo (peak detector + retención 250 ms), **fader de salida** −∞ … +10 dB,
+**Ø (polaridad)** y **POWER/IN** (bypass global). No hay botón OS pintado: el
+estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro).
 
 ## 2. Parámetros CLAP (`clap.params`)
 
 | id | nombre | rango | default |
 |---|---|---|---|
 | 0 | Input Trim | −20..+20 dB | 0 |
-| 1 | Drive | 0..1 | 0 |
-| 2 | Drive On | 0/1 | 0 |
-| 3 | HPF Freq | 0 (=OUT) … 1 (20→500 Hz) | 0 |
-| 4 | LPF Freq | 0 (=OUT) … 1 (3→22 kHz) | 0 |
-| 5 | Dyn In | 0/1 | 0 |
-| 6 | Cmp In | 0/1 | 0 |
-| 7 | Exp In | 0/1 | 0 |
-| 8 | Ratio | 1..20 (≥16 ≈ ∞/limitador) | 2 |
-| 9 | Cmp Threshold | +10..−20 dB | 0 |
-| 10 | Cmp Release | 0.1..4 s | 0.5 |
-| 11 | Cmp Fast Attack | 0/1 | 0 |
-| 12 | Exp Range | 0..40 dB | 0 |
-| 13 | Exp Threshold | −30..+10 dB | −20 |
-| 14 | Exp Release | 0.1..4 s | 0.2 |
-| 15 | Exp Gate/Exp | 0 = GATE, 1 = EXPAND | 0 |
-| 16 | Exp Fast Attack | 0/1 | 0 |
-| 17 | Dynamics To | 0 = DYN, 1 = E (post-EQ), 2 = KEY | 0 |
-| 18 | Eq In | 0/1 | 1 |
-| 19 | Eq Dyn SC | 0/1 | 0 |
-| 20 | Eq Pre Dyn | 0/1 | 0 |
-| 21 | Filters To Input | 0/1 | 0 |
-| 22 | Filters Dyn SC | 0/1 | 0 |
-| 23 | HF Gain | ±18 dB | 0 |
-| 24 | HF Freq | 1500..20000 Hz | 10000 |
-| 25 | HF Bell | 0/1 | 0 |
-| 26 | HMF Gain | ±18 dB | 0 |
-| 27 | HMF Freq | 600..10000 Hz | 3000 |
-| 28 | HMF Q | 0.5..4.5 | 1.4 |
-| 29 | LMF Gain | ±18 dB | 0 |
-| 30 | LMF Freq | 160..2200 Hz | 1000 |
-| 31 | LMF Q | 0.5..4.5 | 1.4 |
-| 32 | LF Gain | ±18 dB | 0 |
-| 33 | LF Freq | 40..450 Hz | 100 |
-| 34 | LF Bell | 0/1 | 0 |
-| 35 | Output Fader | −80 (=−∞) .. +10 dB | 0 |
-| 36 | Polarity | 0/1 | 0 |
-| 37 | Link | 0/1 | 1 |
-| 38 | Power (IN) | 0/1 | 1 |
-| 39 | Oversample ×4 | 0/1 (clic en "Apolo") | 0 |
+| 1 | Drive (0 = OFF, posición inicial del pote) | 0..1 | 0 |
+| 2 | HPF Freq | 0 (=OUT/20 Hz) … 1 (500 Hz) | 0 |
+| 3 | LPF Freq — **ley invertida** | 0 (=OUT/22 kHz) … 1 (3 kHz) | 0 |
+| 4 | Dyn In (mete compresor **y** puerta/expander) | 0/1 | 0 |
+| 5 | Ratio | 1..20 (≥16 ≈ ∞/limitador) | 2 |
+| 6 | Cmp Threshold | +10..−20 dB (ley invertida en el dial) | 0 |
+| 7 | Cmp Release | 0.1..4 s | 0.5 |
+| 8 | Cmp Fast Attack | 0 = AUTO, 1 = FAST | 0 |
+| 9 | Exp Range | 0..40 dB | 0 |
+| 10 | Exp Threshold | −30..+10 dB | −20 |
+| 11 | Exp Release | 0.1..4 s | 0.2 |
+| 12 | Exp Gate/Exp | 0 = GATE, 1 = EXPAND | 0 |
+| 13 | Exp Fast Attack | 0 = AUTO, 1 = FAST | 0 |
+| 14 | Dynamics To | 0 = DYN, 1 = E (post-EQ), 2 = KEY | 0 |
+| 15 | Eq In | 0/1 | 0 |
+| 16 | Eq Dyn SC | 0/1 | 0 |
+| 17 | Eq Pre Dyn | 0/1 | 0 |
+| 18 | Filters To Input | 0/1 | 0 |
+| 19 | Filters Dyn SC | 0/1 | 0 |
+| 20 | HF Gain | ±15 dB (shelf) | 0 |
+| 21 | HF Freq | **1500..16000 Hz** (frontal de consola) | 10000 |
+| 22 | HF Bell | 0 = shelf, 1 = bell | 0 |
+| 23 | HMF Gain | ±18 dB | 0 |
+| 24 | HMF Freq | **600..7000 Hz** | 3000 |
+| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda) | 1.4 |
+| 26 | LMF Gain | ±18 dB | 0 |
+| 27 | LMF Freq | **200..2500 Hz** | 1000 |
+| 28 | LMF Q | **0.5..3** (dial invertido) | 1.4 |
+| 29 | LF Gain | ±15 dB (shelf) | 0 |
+| 30 | LF Freq | **30..450 Hz** | 100 |
+| 31 | LF Bell | 0 = shelf, 1 = bell | 0 |
+| 32 | Output Fader | −80 (=−inf)..+10 dB | 0 |
+| 33 | Polarity | 0/1 | 0 |
+| 34 | Link | 0/1 | 1 |
+| 35 | Power (bypass) | 0/1 | 1 |
+| 36 | Oversample ×4 (decorativo) | 0/1 | 0 |
+
+**37 parámetros** (antes 40). Fuera `Cmp In`, `Exp In` y `Drive On`:
+en la mesa **DYN_IN mete las dos secciones de golpe** (para oír solo la puerta se
+sube `Cmp Threshold` a +10; para oír solo el comp se deja `Exp Range` en 0) y el
+DRIVE se apaga llevando el pote a 0 — la posición OFF es el tope izquierdo.
+
+Rangos de frecuencia EQ = **los que imprime el frontal de consola**, no las
+esquinas del potenciómetro interno: LF 30–450, LMF 200–2500, HMF 600–7000,
+HF 1500–16000 Hz. Techo de **Q = 3.0** (el dial del '242 no pasa de 3; por
+encima una bell se convierte en silbido).
+
+Leyes de dial (display ≠ valor interno; `layout.h`, `TAP_*`): THRESHOLD y Q van
+**invertidos** como en la mesa (+10 dB y Q 3 a la izquierda); LPF igual con la
+cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que
+OFF→máxima cutoff es un salto mínimo en vez del salto brutal OFF→3 kHz.
 
 `get_value_to_text()` devuelve dB / Hz / ms / s / OFF-ON según el parámetro.
 El **make-up no es parámetro** (constante interna, ver §6).
@@ -175,7 +193,8 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 - El ratio **no** interviene en v1 (simplificación documentada; la alterna
   `(1 − 1/R)·(L_ref − thr)` con `L_ref = +4 dBu` queda anotada en CIRCUITO §5 por si
   quisiéramos la ley "4K E").
-- El medidor de GR muestra la **GR real**, sin descontar el make-up (como en la mesa).
+- El medidor muestra la **GR real** de cada sección (sin descontar el make-up, como en la
+  mesa), en dos columnas de LEDs: GATE a la izquierda y COMP a la derecha.
 - Target de probe (`probe_mk`): mk exacto y lineal (0 / 1.67 / 5 dB en +10 / 0 / −20) y
   saturado bajo −20; con senoidal a nivel de referencia y RATIO 2, la salida al barrer THR
   debe ser **monótona no creciente** con caída total **(1 − 1/R − k)·30 dB**. El target
@@ -190,14 +209,19 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
   mapear a tau entre 3 y 30 ms; documentar la ley en CALIBRACION). FAST = **3 ms por 20 dB**.
 - **Release**: **logarítmico** (descarga exponencial de una constante de 0.1–4 s, S1 Rev.4).
 - **Gate/Expander**: gate ∞:1 (techo = RANGE) con **histéresis 5 dB** que **aumenta** al bajar
-  el umbral; expander **2:1** hacia abajo; attack de apertura 1.5 ms/40 dB (fast 100 µs/40 dB);
-  release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).
+  el umbral; expander **2:1** hacia abajo; release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).
+  **Detector propio de la puerta** (RMS de 1 ms; FAST 0.1 ms), NO la envolvente de 10 ms del
+  compresor: una puerta SSL abre con el frente de onda. Ataque de apertura = **rampa lineal en
+  dB** (26.7 dB/ms; FAST 400 dB/ms), que es la carga del condensador del circuito (mesura 1.1:
+  63 % en 250 µs con R=10 k). Con el detector de 10 ms antiguo la apertura real salía a ~14 ms
+  — el "gate poco agresivo" que se oía. Ahora 2–10 ms normal y 20–130 µs FAST (CALIBRACION §8).
 - **Orden interno**: gate/expander y compresor comparten el VCA (mismo elemento de ganancia);
   GR total = GR_comp + GR_exp (S6/S8/S11), aplicadas en serie sobre el mismo VCA.
 
 ## 8. Previo / DRIVE
 
-- `TRIM` ±20 dB limpio (sin drive) y **DRIVE** (roja, 0…1) con on/off, en el camino de entrada.
+- `TRIM` ±20 dB limpio (sin drive) y **DRIVE** (roja, OFF…1) en el camino de entrada; el
+  OFF es la posición 0 del pote (no hay botón aparte, como en la mesa).
 - Shaper **asimétrico** con **impares dominantes** (a diferencia del 1073, donde H2 manda) y
   **dependencia frecuencial tipo transformador**: más armónicos en graves, menos en medios y
   agudos. Implementación propuesta (F2): bifurcar en vía LF (LPF ~250 Hz) con shaper de orden

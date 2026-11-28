@@ -18,7 +18,7 @@ static double steadyGr(double levelDb, double thr, double ratio, double rel = 0.
   XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
   double pv[P_NPARAMS];
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-  pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_CMP_THR] = thr; pv[P_RATIO] = ratio;
+  pv[P_DYN_IN] = 1; pv[P_CMP_THR] = thr; pv[P_RATIO] = ratio;   // DYN_IN = comp+gate
   pv[P_CMP_REL] = rel; pv[P_CMP_FATK] = 1;
   dsp.refresh(pv);
   const int N = 512;

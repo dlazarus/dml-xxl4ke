@@ -7,11 +7,15 @@ struct UiSink {
   virtual ~UiSink() {}
   virtual double value(int id) = 0;
   virtual void setValueFromGui(int id, double v) = 0;
-  virtual double needle() = 0;      // GR máxima en dB (0 = nada)
+  // Medidores (dos columnas de LEDs + OVL, decisión F5 del usuario):
+  //   m[0] = GR del COMPRESOR (dB, 0 = nada)
+  //   m[1] = reducción del GATE/EXPANDER (dB, 0 = nada)
+  //   m[2] = OVL (1 = recorte presente, con retención ~250 ms)
+  virtual void meters(double m[3]) = 0;
 };
 
 // Pinta el frontal completo sobre cualquier cairo_t (unidades lógicas).
-void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle);
+void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]);
 
 // Editor X11 (ventana propia reparent, como el Neve 1073/Bus-Comp: probado).
 class Editor {

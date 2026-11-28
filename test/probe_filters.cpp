@@ -53,8 +53,17 @@ int main() {
   CHECK(std::fabs(hpfHzFromKnob(1.0) - 500.0) < 1.0, "knob HPF t=1 -> 500 Hz",
         hpfHzFromKnob(1.0), 500.0, 1.0);
   CHECK(hpfHzFromKnob(0.0) == 0.0, "knob HPF t=0 -> OUT", hpfHzFromKnob(0.0), 0.0, 0.0);
-  CHECK(std::fabs(lpfHzFromKnob(1.0) - 22000.0) < 1.0, "knob LPF t=1 -> 22 kHz",
-        lpfHzFromKnob(1.0), 22000.0, 1.0);
+  // LPF con LEY INVERTIDA (sesión 3): junto a OUT la cutoff más alta (mínima
+  // afectación) y al fondo del recorrido 3 kHz.
+  CHECK(std::fabs(lpfHzFromKnob(1.0) - 3000.0) < 1.0, "knob LPF t=1 -> 3 kHz (fondo)",
+        lpfHzFromKnob(1.0), 3000.0, 1.0);
+  // justo despues de OFF la cutoff sigue estando por encima del oido: ningun
+  // salto brutal OFF -> 3 kHz (que era el defecto de la ley ascendente)
+  CHECK(lpfHzFromKnob(0.02) > 19000.0,
+        "knob LPF recien salido de OUT -> >19 kHz (sin salto)", lpfHzFromKnob(0.02),
+        21141.0, 2000.0);
+  CHECK(lpfHzFromKnob(0.5) > 7000.0 && lpfHzFromKnob(0.5) < 9000.0,
+        "knob LPF t=0.5 -> 8.1 kHz (geo-media)", lpfHzFromKnob(0.5), 8122.0, 900.0);
 
   // ---- OUT = plano y conmutación sin clics (con XxlDSP completo) --------------
   XxlDSP dsp;

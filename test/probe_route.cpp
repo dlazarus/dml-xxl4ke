@@ -16,7 +16,7 @@ static double pv[P_NPARAMS];
 static void base() {
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
   pv[P_EQ_IN] = 1; pv[P_LF_BELL] = 1; pv[P_LF_GAIN] = 18; pv[P_LF_FREQ] = 80;
-  pv[P_DYN_IN] = 1; pv[P_CMP_IN] = 1; pv[P_CMP_THR] = -12; pv[P_RATIO] = 8;
+  pv[P_DYN_IN] = 1; pv[P_CMP_THR] = -12; pv[P_RATIO] = 8;   // DYN_IN = comp+gate
   pv[P_CMP_FATK] = 1; pv[P_LINK] = 1;
 }
 
@@ -128,7 +128,7 @@ int main() {
   }
   // Gate: medidor = RANGE en silencio
   {
-    base(); pv[P_CMP_IN] = 0; pv[P_EXP_IN] = 1; pv[P_EXP_MODE] = 0;
+    base(); pv[P_EXP_MODE] = 0;        // con DYN_IN el comp tambien va (GR_C=0 en silencio)
     pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30;
     const double sr = 44100; const int N = 512;
     XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset(); dsp.refresh(pv);

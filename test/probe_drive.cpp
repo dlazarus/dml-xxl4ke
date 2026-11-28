@@ -25,7 +25,8 @@ static double goertzel(const double *x, int N, int k) {
 static double pv[P_NPARAMS];
 static void base(double drive, bool on) {
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-  pv[P_DRIVE] = drive; pv[P_DRIVE_ON] = on ? 1 : 0;
+  // DRIVE sin boton: el pote en 0 = OFF (ley nueva, sesion 3)
+  pv[P_DRIVE] = on ? drive : 0.0;
 }
 
 // corre DRIVE con senal coherente f = k0*sr/N sobre un stream CONTINUO (fase

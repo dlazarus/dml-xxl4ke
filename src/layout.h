@@ -1,9 +1,19 @@
 #pragma once
 // Geometría del frontal — Apolo XXL 4k E (docs/ESPEC.md §3).
 // Lógico 408x546 (3 paneles de 136x546), escala 1.5 → ventana 612x819 px.
-// F0: rejilla provisional de mandos (2 columnas por panel) para tener el
-// mecanismo X11 + render PNG funcionando. F4 sustituirá esto por el frontal
-// definitivo estilo bx_console (docs/ref/PA.png).
+//
+// SESIÓN 3 (F5): frontal con la DISPOSICIÓN RELATIVA del original (decisión del
+// usuario): en cada banda de EQ la perilla de la IZQUIERDA es siempre la
+// GANANCIA, a la DERECHA el selector de FRECUENCIA y ABAJO el FACTOR Q (o el
+// conmutador BELL en LF/HF), como en la mesa y en los frontales UAD/Waves/PA.
+// Dinámica: DYN IN + LINK arriba; bloque COMPRESS (RATIO/THRESH/RELEASE/FAST);
+// bloque EXPAND (GATE-EXP, EXP THR, RANGE, EXP REL, F.ATK, DYN TO). Filtros
+// arriba con sus dos botones de ruteo. Panel 3: INPUT (TRIM/DRIVE con OFF) +
+// medidor DOBLE (GATE | COMP, escala 20/14/10/6/3) + OUTPUT/Ø/IN.
+// Diales con serigrafía numerada y líneas blancas de separación de secciones.
+#include "params.h"
+#include <cmath>
+
 static const double UI_SCALE = 1.5;
 static const int UI_W = 408;
 static const int UI_H = 546;
@@ -13,86 +23,202 @@ static const int WIN_H = 819;               // mismo alto que el Neve 1073
 static const double PANEL_RAD = 10.0;
 static const double PANEL_W = 136.0;        // 3 paneles
 
-// ---- knobs provisionales ----------------------------------------------------
-enum KnobColor { KC_GRAY = 0, KC_RED, KC_GREEN, KC_BLUE, KC_BLACK, KC_WHITE };
+// ---- knobs ------------------------------------------------------------------
+enum KnobColor { KC_GRAY = 0, KC_RED, KC_GREEN, KC_BLUE, KC_BLACK, KC_WHITE,
+                 KC_BROWN };
+
+// Serigrafía de la falda: texto en la posición normalizada n (0 = las 7h,
+// 0.5 = las 12h, 1 = las 5h) del recorrido del eje. Esas posiciones son las
+// REALES del eje (ver knobPos): lineales o log según el taper, e invertidas
+// cuando el eje va al revés (THRESHOLD, Q).
+struct DialTick { const char *text; double n; };
+
+// Ley del eje (param → posición n del puntero). Además del barrido SSL
+// (min a las 7h, 0/centro arriba, max a las 5h) soporta:
+//   TAP_LOG    posición logarítmica (potes log reales: frecuencia, release, ratio)
+//   TAP_INV    invertido: el máximo a las 7h y el mínimo a las 5h — THRESHOLD
+//              (+10 a la izquierda, −20 a la derecha = más compresión horarios)
+//              y Q (3 a la izquierda, 0.5 a la derecha, como los frontales
+//              UAD/Waves/PA). El LPF se invierte dentro de su propia ley de Hz
+//              (ver dsp.h lpfHzFromKnob), no aquí.
+enum { TAP_LIN = 0, TAP_LOG = 1, TAP_INV = 2, TAP_INVLOG = 3 };
 
 struct KnobUI {
   int param;
   double cx, cy, r;
-  const char *label;
-  int color;         // KnobColor
-  int steps;         // -1 = continuo (240 deg), >=2 = detentes
-  // serigrafia de escala estilo SSL: textos junto a los puntos min / arriba /
-  // max (nullptr = sin etiqueta). Solo knobs continuos.
-  const char *tLo, *tTop, *tHi;
+  const char *label;       // serigrafía bajo el eje (nullptr = sin nombre)
+  int color;               // KnobColor
+  int steps;               // -1 = continuo, >=2 = tecla/botón (2 o 3 posiciones)
+  double bw;               // ancho de tecla (0 = 40 por defecto)
+  int taper;               // TAP_*
+  const DialTick *ticks;   // serigrafía numerada (nullptr = solo puntos)
+  int nticks;
 };
 
-// Ley del puntero SSL (estilo PA.png / bx_console): barrido 300° PASANDO POR
-// ARRIBA con hueco abajo: min -> las 7h (-150°), 0/centro -> las 12h (0°),
-// max -> las 5h (+150°). Ángulos medidos desde "arriba", + = horario (como
-// polar() en gui.cpp). F4 sustituye a la ley tipo Neve de F0 (barrido
-// inferior, hueco arriba), que no casaba con la serigrafía de la mesa.
-static inline double knobAngleCont(double v, double mn, double mx) {
-  double n = (v - mn) / (mx - mn);
+// Barrido 300° PASANDO POR ARRIBA con hueco abajo: n=0 → las 7h (−150°),
+// n=0.5 → las 12h, n=1 → las 5h (+150°). Ángulos medidos desde "arriba",
+// + = horario (como polar() en gui.cpp).
+static inline double knobAngleN(double n) {
   if (n < 0) n = 0; if (n > 1) n = 1;
   return -150.0 + 300.0 * n;
 }
 
-// Rejilla provisional F0: panel 1 = 3 columnas x 8 filas; panel 2 = 2x7;
-// panel 3 = 2 columnas bajo el medidor. F4 pondrá el frontal definitivo.
-#define KCOL(p, c) ((p) * PANEL_W + 24.0 + (c) * 44.0)     // 3 col: 24/68/112
-#define KC2(p, c)  ((p) * PANEL_W + 34.0 + (c) * 68.0)    // 2 col: 34/102
-#define KROW(i) (68.0 + (i) * 58.0)
-#define KROW2(i) (74.0 + (i) * 64.0)
+static inline double knobPos(double v, const KnobUI &k) {
+  const ParamDef &d = PARAM_DEFS[k.param];
+  double n;
+  if (k.taper == TAP_LOG || k.taper == TAP_INVLOG) {
+    double lo = d.min > 1e-9 ? d.min : 1e-9;
+    n = log((v < lo ? lo : v) / lo) / log(d.max / lo);
+  } else {
+    n = (v - d.min) / (d.max - d.min);
+  }
+  if (k.taper == TAP_INV || k.taper == TAP_INVLOG) n = 1.0 - n;
+  return n;
+}
+static inline double knobVal(double n, const KnobUI &k) {   // inverse de knobPos
+  const ParamDef &d = PARAM_DEFS[k.param];
+  if (k.taper == TAP_INV || k.taper == TAP_INVLOG) n = 1.0 - n;
+  double v;
+  if (k.taper == TAP_LOG || k.taper == TAP_INVLOG) {
+    double lo = d.min > 1e-9 ? d.min : 1e-9;
+    v = lo * pow(d.max / lo, n);
+  } else {
+    v = d.min + n * (d.max - d.min);
+  }
+  if (v < d.min) v = d.min;
+  if (v > d.max) v = d.max;
+  return v;
+}
+static inline double knobAngle(double v, const KnobUI &k) { return knobAngleN(knobPos(v, k)); }
 
-static const KnobUI KNOBS[40] = {
-  // ---- panel 1: ENTRADA + FILTROS + DINÁMICA (params 0..21) ---------------
-  { P_TRIM,      KCOL(0, 0), KROW(0), 12, "TRIM",     KC_GRAY,  -1, "-20", "0", "+20" },
-  { P_DRIVE,     KCOL(0, 1), KROW(0), 12, "DRIVE",    KC_RED,   -1, nullptr, nullptr, nullptr },
-  { P_HPF,       KCOL(0, 2), KROW(0), 12, "HPF",      KC_WHITE, -1, "OUT", nullptr, "500" },
-  { P_LPF,       KCOL(0, 0), KROW(1), 12, "LPF",      KC_WHITE, -1, "OUT", nullptr, "22k" },
-  { P_RATIO,     KCOL(0, 1), KROW(1), 12, "RATIO",    KC_WHITE, -1, "1", nullptr, "20" },
-  { P_CMP_THR,   KCOL(0, 2), KROW(1), 12, "THR",      KC_WHITE, -1, "-20", nullptr, "+10" },
-  { P_CMP_REL,   KCOL(0, 0), KROW(2), 12, "RELEASE",  KC_WHITE, -1, ".1", nullptr, "4s" },
-  { P_EXP_RANGE, KCOL(0, 1), KROW(2), 12, "RANGE",    KC_GREEN, -1, "0", nullptr, "40" },
-  { P_EXP_THR,   KCOL(0, 2), KROW(2), 12, "EXP THR",  KC_GREEN, -1, "-30", nullptr, "+10" },
-  { P_EXP_REL,   KCOL(0, 0), KROW(3), 12, "EXP REL",  KC_GREEN, -1, ".1", nullptr, "4s" },
-  { P_DRIVE_ON,  KCOL(0, 1), KROW(3), 10, "DRIVE ON", KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_DYN_IN,    KCOL(0, 2), KROW(3), 10, "DYN IN",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_CMP_IN,    KCOL(0, 0), KROW(4), 10, "CMP IN",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_EXP_IN,    KCOL(0, 1), KROW(4), 10, "EXP IN",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_CMP_FATK,  KCOL(0, 2), KROW(4), 10, "F.ATK C",  KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_EXP_MODE,  KCOL(0, 0), KROW(5), 10, "GATE/EXP", KC_GREEN,  2, nullptr, nullptr, nullptr },
-  { P_EXP_FATK,  KCOL(0, 1), KROW(5), 10, "F.ATK E",  KC_GREEN,  2, nullptr, nullptr, nullptr },
-  { P_DYN_TO,    KCOL(0, 2), KROW(5), 11, "DYN TO",   KC_WHITE,  3, nullptr, nullptr, nullptr },
-  { P_FLT_IN,    KCOL(0, 0), KROW(6), 10, "FLT IN",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_FLT_SC,    KCOL(0, 1), KROW(6), 10, "FLT SC",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_EQ_PRE,    KCOL(0, 2), KROW(6), 10, "EQ PRE",   KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_EQ_SC,     KCOL(0, 0), KROW(7), 10, "EQ SC",    KC_WHITE,  2, nullptr, nullptr, nullptr },
-  // ---- panel 2: EQUALISER '242 (params 18, 23..34) -------------------------
-  { P_EQ_IN,     KC2(1, 0), KROW2(0), 10, "EQ IN",    KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_HF_GAIN,   KC2(1, 1), KROW2(0), 13, "HF",       KC_RED,   -1, "-15", "0", "+15" },
-  { P_HF_FREQ,   KC2(1, 0), KROW2(1), 13, nullptr,       KC_RED,   -1, "1.5", nullptr, "16k" },
-  { P_HF_BELL,   KC2(1, 1), KROW2(1), 10, "HF BELL",  KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_HMF_GAIN,  KC2(1, 0), KROW2(2), 13, "HMF",      KC_GREEN, -1, "-15", "0", "+15" },
-  { P_HMF_FREQ,  KC2(1, 1), KROW2(2), 13, nullptr,      KC_GREEN, -1, "0.6", nullptr, "10k" },
-  { P_HMF_Q,     KC2(1, 0), KROW2(3), 12, "HMF Q",    KC_GREEN, -1, "0.5", nullptr, "4.5" },
-  { P_LMF_GAIN,  KC2(1, 1), KROW2(3), 13, "LMF",      KC_BLUE,  -1, "-15", "0", "+15" },
-  { P_LMF_FREQ,  KC2(1, 0), KROW2(4), 13, nullptr,      KC_BLUE,  -1, "160", nullptr, "2.2k" },
-  { P_LMF_Q,     KC2(1, 1), KROW2(4), 12, "LMF Q",    KC_BLUE,  -1, "0.5", nullptr, "4.5" },
-  { P_LF_GAIN,   KC2(1, 0), KROW2(5), 13, "LF",       KC_GRAY,  -1, "-15", "0", "+15" },
-  { P_LF_FREQ,   KC2(1, 1), KROW2(5), 13, nullptr,       KC_GRAY,  -1, "40", nullptr, "450" },
-  { P_LF_BELL,   KC2(1, 0), KROW2(6), 10, "LF BELL",  KC_WHITE,  2, nullptr, nullptr, nullptr },
-  // ---- panel 3: SALIDA / GLOBAL (params 35..39) ----------------------------
-  { P_OUT_FADER, KC2(2, 0), KROW2(2), 14, "OUT",      KC_WHITE, -1, "-inf", "0", "+10" },
-  { P_POLARITY,  KC2(2, 1), KROW2(2), 10, "PHASE",    KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_LINK,      KC2(2, 0), KROW2(3), 10, "LINK",     KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_POWER,     KC2(2, 1), KROW2(3), 10, "IN",       KC_WHITE,  2, nullptr, nullptr, nullptr },
-  { P_OS,        KC2(2, 0), KROW2(4), 10, "OS x4",    KC_WHITE,  2, nullptr, nullptr, nullptr },
+// posición normalizada bajo una ley log / lineal (para escribir los diales)
+static inline double logPos(double mn, double mx, double v) {
+  return log(v / mn) / log(mx / mn);
+}
+static inline double linPos(double mn, double mx, double v) { return (v - mn) / (mx - mn); }
+
+// ---- diales (serigrafía numerada) ------------------------------------------
+// TRIM y ganancias: posiciones lineales; las marcas ±15 caen donde caen con
+// rango ±18 (la mesa marca ±15 en shelf y ±18 en bell).
+static const DialTick D_TRIM[]  = { {"-20", 0.0}, {"-10", 0.25}, {"0", 0.5},
+                                    {"+10", 0.75}, {"+20", 1.0} };
+static const DialTick D_DRIVE[] = { {"OFF", 0.0}, {"MAX", 1.0} };
+static const DialTick D_GAIN[]  = { {"-15", 0.0833}, {"-6", 0.3333}, {"0", 0.5},
+                                    {"+6", 0.6667}, {"+15", 0.9167} };
+// HPF 20->500 Hz (ley log): OUT junto al minimo (20 Hz), 500 arriba a la derecha
+static const DialTick D_HPF[]   = { {"OUT", 0.0}, {"50", 0.346}, {"100", 0.515},
+                                    {"200", 0.729}, {"500", 1.0} };
+// LPF INVERTIDO: OUT junto a la cutoff mas alta (minima afectacion) y 3 kHz al
+// fondo del recorrido.  n = 1 - logPos(3000, 22000, f)
+static const DialTick D_LPF[]   = { {"OUT", 0.0}, {"12k", 0.304}, {"6k", 0.687},
+                                    {"4k", 0.854}, {"3k", 1.0} };
+// RATIO 1..20 en ley log (LIMIT/inf al fondo)
+static const DialTick D_RATIO[] = { {"1", 0.0}, {"2", 0.231}, {"5", 0.539},
+                                    {"10", 0.771}, {"\u221e", 1.0} };
+// THRESHOLD invertido (ley de consola): +10 a las 7h, -20 a las 5h
+static const DialTick D_THR[]   = { {"+10", 0.0}, {"+5", 0.167}, {"0", 0.333},
+                                    {"-10", 0.667}, {"-20", 1.0} };
+// RELEASE 0.1..4 s en ley log
+static const DialTick D_REL[]   = { {".1", 0.0}, {".5", 0.436}, {"1", 0.624},
+                                    {"2", 0.812}, {"4", 1.0} };
+static const DialTick D_EXPTHR[]= { {"-30", 0.0}, {"-20", 0.25}, {"-10", 0.5},
+                                    {"0", 0.75}, {"+10", 1.0} };
+static const DialTick D_RANGE[] = { {"0", 0.0}, {"10", 0.25}, {"20", 0.5},
+                                    {"30", 0.75}, {"40", 1.0} };
+// Frecuencias de banda = frontal de consola (CIRCUITO §3 S2/S5), ley log
+static const DialTick D_LFF[]   = { {"30", 0.0}, {"50", 0.135}, {"100", 0.454},
+                                    {"200", 0.740}, {"450", 1.0} };
+static const DialTick D_LMF[]   = { {".2", 0.0}, {".5", 0.321}, {"1", 0.644},
+                                    {"2", 0.861}, {"2.5", 1.0} };
+static const DialTick D_HMF[]   = { {".6", 0.0}, {"1.5", 0.308}, {"3", 0.617},
+                                    {"5", 0.856}, {"7", 1.0} };
+static const DialTick D_HFF[]   = { {"1.5", 0.0}, {"4", 0.452}, {"8", 0.707},
+                                    {"16", 1.0} };
+// Q INVERTIDO (3 a la izquierda, 0.5 a la derecha) — techo 3.0, no 4.5
+static const DialTick D_Q[]     = { {"3", 0.0}, {"2", 0.4}, {"1.5", 0.6},
+                                    {"1", 0.8}, {".5", 1.0} };
+static const DialTick D_OUT[]   = { {"-inf", 0.0}, {"-20", 0.667}, {"0", 0.889},
+                                    {"+10", 1.0} };
+
+// columnas de panel
+#define PC_L(p) ((p) * PANEL_W + 38.0)
+#define PC_R(p) ((p) * PANEL_W + 98.0)
+
+// cabeceras de sección (y del texto; el filete blanco va 8.5 px más abajo)
+static const double Y_FILTERS  = 17.0, Y_DYNAMICS = 136.0,
+                    Y_COMPRESS = 196.0, Y_EXPAND  = 330.0;
+static const double Y_EQ       = 17.0, Y_EQ_ROUTING = 474.0;   // regla a 464
+static const double Y_INPUT    = 68.0, Y_OUTPUT = 150.0;
+
+static const KnobUI KNOBS[] = {
+  // ================= PANEL 1 · FILTROS + DINÁMICA =================
+  { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_LPF,      PC_L(0), 94.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 5 },
+  { P_HPF,      PC_R(0), 94.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
+
+  { P_DYN_IN,   PC_L(0), 166.0, 10, "DYN IN",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_LINK,     PC_R(0), 166.0, 10, "LINK",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  // COMPRESS
+  { P_RATIO,    PC_L(0), 228.0, 12, "RATIO",    KC_GRAY,  -1, 0, TAP_LOG, D_RATIO, 5 },
+  { P_CMP_THR,  PC_R(0), 228.0, 12, "THRESH",   KC_GRAY,  -1, 0, TAP_INV, D_THR, 5 },
+  { P_CMP_REL,  PC_L(0), 288.0, 12, "RELEASE",  KC_GRAY,  -1, 0, TAP_LOG, D_REL, 5 },
+  { P_CMP_FATK, PC_R(0), 288.0, 10, "FAST",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  // EXPAND
+  { P_EXP_MODE, PC_L(0), 360.0, 10, "GATE/EXP", KC_GREEN, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_EXP_THR,  PC_R(0), 362.0, 12, "EXP THR",  KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
+  { P_EXP_RANGE,PC_L(0), 418.0, 12, "RANGE",    KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
+  { P_EXP_REL,  PC_R(0), 418.0, 12, "EXP REL",  KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
+  { P_EXP_FATK, PC_L(0), 464.0, 10, "F.ATK",    KC_GREEN, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_DYN_TO,   PC_R(0), 464.0, 10, "DYN TO",   KC_WHITE, 3, 40, TAP_LIN, nullptr, 0 },
+
+  // ================= PANEL 2 · EQUALISER '242 =================
+  // Cada banda: GANANCIA a la izquierda; FRECUENCIA a la derecha; y ABAJO de la
+  // frecuencia el Q (HMF/LMF) — la ley de disposición de la mesa. En LF/HF, que
+  // no tienen Q, el BELL va debajo de la ganancia.
+  { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_HF_FREQ,  PC_R(1), 52.0,  12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
+  { P_HF_BELL,  PC_L(1), 104.0, 10, "BELL",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+
+  { P_HMF_GAIN, PC_L(1), 160.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_HMF_FREQ, PC_R(1), 160.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
+  { P_HMF_Q,    PC_L(1), 220.0, 12, "Q",        KC_GREEN, -1, 0, TAP_INV, D_Q, 5 },
+
+  { P_LMF_GAIN, PC_L(1), 276.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LMF_FREQ, PC_R(1), 276.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
+  { P_LMF_Q,    PC_L(1), 336.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
+
+  { P_LF_GAIN,  PC_L(1), 392.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LF_FREQ,  PC_R(1), 392.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
+  { P_LF_BELL,  PC_L(1), 438.0, 10, "BELL",     KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  // ruteo del EQ (fila inferior; teclas algo más estrechas: caben 3)
+  { P_EQ_IN,    PC_L(1) - 14.0, 496.0, 10, "EQ IN",   KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
+  { P_EQ_SC,    PC_L(1) + 30.0, 496.0, 10, "DYN SC",  KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
+  { P_EQ_PRE,   PC_R(1) + 14.0, 496.0, 10, "PRE DYN", KC_WHITE, 2, 34, TAP_LIN, nullptr, 0 },
+
+  // ================= PANEL 3 · ENTRADA / SALIDA =================
+  { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_GRAY,  -1, 0, TAP_LIN, D_TRIM, 5 },
+  { P_DRIVE,    PC_R(2), 106.0, 12, "DRIVE",    KC_RED,   -1, 0, TAP_LIN, D_DRIVE, 2 },
+  { P_OUT_FADER,PC_L(2), 400.0, 13, "OUTPUT",   KC_WHITE, -1, 0, TAP_LIN, D_OUT, 4 },
+  { P_POLARITY, PC_R(2), 396.0, 10, "\u00d8",   KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
+  { P_POWER,    PC_R(2), 456.0, 10, "IN",       KC_WHITE, 2, 40, TAP_LIN, nullptr, 0 },
 };
-static const int N_KNOBS = 40;
+static const int N_KNOBS = (int)(sizeof KNOBS / sizeof KNOBS[0]);
 
 // Logo del panel 3: "APOLO" (clic = OS x4) + "XXL 4k E"
 static const double LOGO_X = 2 * PANEL_W + 68.0;
-static const double LOGO_Y = 30.0;
+static const double LOGO_Y = 26.0;
 static const double LOGO_HW = 30.0, LOGO_HH = 11.0;
+
+// Medidor doble del panel 3 (GATE | COMP): 6 LEDs por columna + columna de números
+static const double MET_X = 2 * PANEL_W + 12.0;
+static const double MET_Y = 166.0;
+static const double MET_W = PANEL_W - 24.0;
+static const double MET_H = 176.0;
+static const double OVL_Y = 356.0;          // fila de LED OVL bajo el medidor
+
+// Umbrales de LED (dB), de arriba (más reducción) abajo: 20/14/10/6/3 del 82E10
+// (+ un LED de 1 dB de "cualquier reducción"). Escala serigrafiada igual en las
+// dos columnas, como en los frontales de referencia.
+static const double LED_THR[6] = { 20.0, 14.0, 10.0, 6.0, 3.0, 1.0 };
+static const char  *LED_NUM[6] = { "20", "14", "10", "6", "3", "" };

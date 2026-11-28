@@ -128,8 +128,12 @@ struct EqBand {
 static inline double hpfHzFromKnob(double t) {   // 0=OUT; 20 Hz → 500 Hz exp
   return t <= 1e-4 ? 0.0 : 20.0 * pow(25.0, t);
 }
-static inline double lpfHzFromKnob(double t) {   // 0=OUT; 3 kHz → 22 kHz exp
-  return t <= 1e-4 ? 0.0 : 3000.0 * pow(22000.0 / 3000.0, t);
+// LPF CON LEY INVERTIDA (sesión 3, decisión del usuario viendo UAD/Waves/PA):
+// en las 7h = OUT y justo después la cutoff MÁS ALTA (22 kHz = mínimísima
+// afectación); al girar hacia las 5h la cutoff BAJA hasta 3 kHz. Así no existe
+// el salto brutal OFF → 3 kHz que tenía la ley ascendente.
+static inline double lpfHzFromKnob(double t) {   // 0=OUT; 22 kHz → 3 kHz exp
+  return t <= 1e-4 ? 0.0 : 22000.0 * pow(3000.0 / 22000.0, t);
 }
 
 // ---- DSP completo (canal) ----------------------------------------------------
@@ -283,19 +287,35 @@ static inline double makeupFromThr(double thr) {
   return mk;
 }
 
+// GATE/EXPANDER (sesión 3, decisión de escucha del usuario: «el fast attack del
+// gate es todavía lento; recuerdo el original más agresivo»). Dos causas:
+//  1) el detector: con el RMS de 10 ms del compresor la APERTURA va detrás del
+//     frente de onda. El camino del expander usa su PROPIO detector, rápido
+//     (tau 1 ms; FAST 0.1 ms) — el ataque de la spec (1.5 ms/40 dB) sería
+//     inalcanzable con un detector de 10 ms. Decisión de proyecto anotada
+//     (el 82E10 lleva conversores RMS-DC por caminos; el del expander no está medido).
+//  2) la envolvente: la spec es «a controlled LINEAR attack time of 1.5 ms per
+//     40 dB» (S2/S3/S4/S5; fast 100 µs/40 dB) → la apertura se implementa como
+//     RAMPA LINEAL en dB (26.7 dB/ms; FAST 400 dB/ms), no como un polo.
+// Cierre = RELEASE exponencial (0.1–4 s), como antes.
+static const double EXP_RATE_SLOW = 40.0 / 0.0015;   // 26.67 dB/ms
+static const double EXP_RATE_FAST = 40.0 / 0.0001;   // 400 dB/ms
+
 struct Dyn {
   // config (valores físicos; la pone setParams)
   double cmpThr = 0, cmpRel = 0.5, ratio = 2;
   bool cmpIn = false, cmpFast = false, dynOn = false;
   double expThr = -20, expRel = 0.2, expRange = 0;
   bool expIn = false, expGate = true, expFast = false;
+  double expDetTau = 1.0e-3;        // tau del detector propio del expander (s)
 
   // estado
-  double rmsP = 0, levelPrev = -200;
+  double rmsP = 0, rmsPE = 0, levelPrev = -200;
   double grC = 0, grE = 0;
   bool gateClosed = false;
 
-  void reset() { rmsP = 0; levelPrev = -200; grC = 0; grE = 0; gateClosed = false; }
+  void reset() { rmsP = 0; rmsPE = 0; levelPrev = -200; grC = 0; grE = 0;
+                 gateClosed = false; }
 
   // una muestra del sidechain; actualiza envoltorios y devuelve GR total (dB)
   void update(double x, double sr) {
@@ -331,25 +351,38 @@ struct Dyn {
     else          grC += (dC - grC) * (1.0 - exp(-1.0 / (cmpRel * sr)));
 
     // ---- gate / expander ------------------------------------------------------
+    // Detector propio rápido (ver cabecera de esta sección)
+    const double tauE = expDetTau > 1e-6 ? expDetTau : 1e-6;
+    const double kRmsE = 1.0 - exp(-1.0 / (tauE * sr));
+    rmsPE += kRmsE * (x * x - rmsPE);
+    double levelE = 10.0 * log10(rmsPE + 1e-12) + 3.0103;
+
     double dE = 0;
     if (dynOn && expIn && expRange > 0) {
-      double below = expThr - level;
+      double below = expThr - levelE;
       if (below > 0) {
         dE = expGate ? expRange : below * 0.5;    // ∞:1 todo el RANGE; 2:1 half
         if (dE > expRange) dE = expRange;
         gateClosed = true;
-      } else if (gateClosed && expGate && level < expThr + 5.0) {
+      } else if (gateClosed && expGate && levelE < expThr + 5.0) {
         dE = expRange;                            // histéresis solo en el gate
       } else {
         gateClosed = false;
       }
     } else gateClosed = false;
-    // apertura (baja la GR) = FAST 100us / 1.5 ms; cierre (sube) = release
+    // Cierre (sube la GR) = release exponencial; APERTURA = rampa LINEAL en dB
     if (dE > grE) grE += (dE - grE) * (1.0 - exp(-1.0 / (expRel * sr)));
-    else          grE += (dE - grE) * (1.0 - exp(-1.0 / ((expFast ? 100e-6 : 1.5e-3) * sr)));
+    else {
+      double rate = (expFast ? EXP_RATE_FAST : EXP_RATE_SLOW) / sr;   // dB/muestra
+      grE = dE > grE - rate ? dE : grE - rate;
+      if (grE < 0) grE = 0;
+    }
   }
 
   double gr() const { double g = grC + grE; return g < 0 ? 0 : g; }
+  // medidores por separado (dos columnas de LEDs, decisión F5 del usuario)
+  double grComp() const { return grC < 0 ? 0 : grC; }
+  double grExp() const { return grE < 0 ? 0 : grE; }
 };
 
 struct XxlDSP {
@@ -363,25 +396,31 @@ struct XxlDSP {
   double makeupDb = 0;
 
   double grDb = 0.0;                    // medidor: GR total del bloque
+  double grCompDb = 0.0;                // columna COMP del medidor doble
+  double grExpDb = 0.0;                 // columna GATE del medidor doble
   bool clipping = false;
+  double ovlHold = 0.0;                 // retención del LED OVL (muestras)
+  bool ovl = false;
 
   void setSampleRate(double s) { sr = s <= 0 ? 44100.0 : s; }
   void reset() {
-    grDb = 0.0; clipping = false;
+    grDb = 0.0; grCompDb = 0.0; grExpDb = 0.0; clipping = false;
+    ovlHold = 0.0; ovl = false;
     ch[0].reset(); ch[1].reset(); dyn[0].reset(); dyn[1].reset();
   }
 
   // El plugin llama esto cuando cambian parámetros; v[] = valores físicos.
   void refresh(const double v[P_NPARAMS]) {
     eqIn = v[P_EQ_IN] > 0.5;
-    driveOn = v[P_DRIVE_ON] > 0.5 && v[P_DRIVE] > 1e-3;
+    // DRIVE sin botón: el propio pote tiene OFF en las 7h (decisión F5)
+    driveOn = v[P_DRIVE] > 1e-3;
     double dt = v[P_DYN_TO]; dynTo = dt < 0.5 ? 0 : (dt < 1.5 ? 1 : 2);
     eqSc = v[P_EQ_SC] > 0.5;
     eqPre = v[P_EQ_PRE] > 0.5 && !eqSc;   // EQ SC excluye PRE DYN (ESPEC §4)
     fltSc = v[P_FLT_SC] > 0.5;            // SC anula TO INPUT (ESPEC §4)
     fltToIn = v[P_FLT_IN] > 0.5 && !fltSc;                        // filtros en el camino (ruteo: F3)
     link = v[P_LINK] > 0.5;
-    makeupDb = makeupFromThr(v[P_CMP_THR]);
+    makeupDb = makeupFromThr(v[P_CMP_THR]);   // mk estático ligado al umbral (ESPEC §6)
     for (int c = 0; c < 2; ++c) {
       XxlChannel &x = ch[c];
       x.trimDb = v[P_TRIM]; x.outDb = v[P_OUT_FADER]; x.invert = v[P_POLARITY] > 0.5;
@@ -401,11 +440,16 @@ struct XxlDSP {
       x.drive.configure(v[P_DRIVE], sr);
       Dyn &d = dyn[c];
       d.cmpThr = v[P_CMP_THR]; d.cmpRel = v[P_CMP_REL]; d.ratio = v[P_RATIO];
-      d.cmpIn = v[P_CMP_IN] > 0.5; d.cmpFast = v[P_CMP_FATK] > 0.5;
+      d.cmpFast = v[P_CMP_FATK] > 0.5;
+      // DYN_IN mete SÉLAMENTE compresor Y gate/expander (fuera CMP_IN/EXP_IN,
+      // decisión F5 del usuario: menos botones redundantes)
       d.dynOn = v[P_DYN_IN] > 0.5;
+      d.cmpIn = d.dynOn;
+      d.expIn = d.dynOn;
       d.expThr = v[P_EXP_THR]; d.expRel = v[P_EXP_REL]; d.expRange = v[P_EXP_RANGE];
-      d.expIn = v[P_EXP_IN] > 0.5; d.expGate = v[P_EXP_MODE] < 0.5;
+      d.expGate = v[P_EXP_MODE] < 0.5;
       d.expFast = v[P_EXP_FATK] > 0.5;
+      d.expDetTau = d.expFast ? 0.1e-3 : 1.0e-3;   // detector del expander
     }
   }
 
@@ -413,8 +457,7 @@ struct XxlDSP {
   // [EQ segun PRE/pos] -> [FLT normal] -> OUT(fader). Sidechain dedicado:
   // EQ/FLT propios si sus botones SC; tap segun DYN_TO. POWER off: plugin.
   void process(double *const *in, double *const *out, int n) {
-    bool act = dyn[0].dynOn && (dyn[0].cmpIn || dyn[0].expIn ||
-                                dyn[1].cmpIn || dyn[1].expIn);
+    bool act = dyn[0].dynOn;          // DYN_IN = compresor + gate/expander
     bool eqAud = eqIn && !eqSc;
     bool fltAud = !fltSc;                       // FLT al SC los quita del audio
     double tg0 = pow(10.0, ch[0].trimDb / 20.0), tg1 = pow(10.0, ch[1].trimDb / 20.0);
@@ -422,8 +465,16 @@ struct XxlDSP {
     double og1 = ch[1].outDb <= -79.5 ? 0.0 : pow(10.0, ch[1].outDb / 20.0);
     if (ch[0].invert) og0 = -og0;
     if (ch[1].invert) og1 = -og1;
-    double mk = (dyn[0].cmpIn || dyn[1].cmpIn) ? makeupDb : 0.0;
-    double grMax = 0;
+    double mk = dyn[0].dynOn ? makeupDb : 0.0;   // el comp siempre va con DYN_IN
+    double grMax = 0, gcMax = 0, geMax = 0, peak = 0;
+    auto updMeter = [&]() {
+      double c0 = dyn[0].grComp(), c1 = dyn[1].grComp();
+      double e0 = dyn[0].grExp(),  e1 = dyn[1].grExp();
+      if (c0 > gcMax) gcMax = c0;
+      if (c1 > gcMax) gcMax = c1;
+      if (e0 > geMax) geMax = e0;
+      if (e1 > geMax) geMax = e1;
+    };
     double *i0 = in[0], *i1 = in[1], *o0 = out[0], *o1 = out[1];
 
     for (int i = 0; i < n; ++i) {
@@ -464,6 +515,7 @@ struct XxlDSP {
           a0 *= pow(10.0, (mk - g0) / 20.0);
           a1 *= pow(10.0, (mk - g1) / 20.0);
           grMax = g0 > g1 ? g0 : g1;
+          updMeter();
         }
         if (eqAud && !eqPre) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
       } else if (dynTo == 1) {                  // E post-EQ
@@ -476,6 +528,7 @@ struct XxlDSP {
           a0 *= pow(10.0, (mk - g0) / 20.0);
           a1 *= pow(10.0, (mk - g1) / 20.0);
           grMax = g0 > g1 ? g0 : g1;
+          updMeter();
         }
       } else {                                  // KEY: fuera del audio
         if (eqAud) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
@@ -485,6 +538,7 @@ struct XxlDSP {
           dyn[0].update(s0, sr); dyn[1].update(s1, sr);
           g0 = dyn[0].gr(); g1 = dyn[1].gr();
           grMax = (g0 > g1 ? g0 : g1);          // solo medidor (fuera del audio)
+          updMeter();
         }
       }
 
@@ -494,7 +548,18 @@ struct XxlDSP {
       }
       o0[i] = a0 * og0;
       o1[i] = a1 * og1;
+      double pa = fabs(o0[i]), pb = fabs(o1[i]);
+      if (pa > peak) peak = pa;
+      if (pb > peak) peak = pb;
     }
     grDb = grMax;
+    grCompDb = gcMax;
+    grExpDb = geMax;
+    // LED OVL: retención ~250 ms tras cualquier muestra que llegue a 0 dBFS
+    if (peak >= 1.0) ovlHold = 0.25 * sr;
+    else if (ovlHold > (double)n) ovlHold -= (double)n;
+    else ovlHold = 0;
+    ovl = ovlHold > 0;
+    clipping = peak >= 1.0;
   }
 };

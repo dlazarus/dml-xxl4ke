@@ -172,3 +172,77 @@ thr −12 / R 8 / FAST / **mk +3.67** (MK_FULL=5; con el MK_FULL viejo de 15 era
   (probes de dinámica).
 - El `probe_meter` previsto se cubre dentro de `probe_route` (meter regimen,
   KEY solo-medidor y gate=RANGE).
+
+
+## F5 (sesión 3) — frontal de consola, puerta rápida y bugs del embed
+
+### 8.1 LPF con ley invertida (probe_filters)
+
+El pote va **OUT (22 kHz) en las 7 h → 3 kHz en las 5 h** para que OFF→mínima
+afectación sea un salto mínimo (el usuario pidió no oír el salto brutal
+OFF→3 kHz). `lpfHzFromKnob(t) = 22000·(3000/22000)^t`:
+
+| t del pote | 0 (OUT) | 0.304 | 0.687 | 0.854 | 1.0 |
+|---|---|---|---|---|---|
+| cutoff | 22 kHz (off) | 12 kHz | 6 kHz | 4 kHz | 3 kHz |
+
+Mesurado: `knob LPF t=1 -> 3000 Hz` (tol 1 Hz) y **nada más salir de OUT,
+21.14 kHz** (sin salto). Pendencia −12 dB/oct intacta (12.16 dB/oct medido).
+
+### 8.2 Q y rangos EQ (probe_eq)
+
+Techo **Q = 3.0** (antes 4.5) y dial **invertido** (3 a las 7 h, 0.5 a las 5 h),
+como el frontal. Rangos = serigrafía de consola: LF 30–450 · LMF 200–2500 ·
+HMF 600–7000 · HF 1500–16000 Hz. El probe barre los cuatro extremos y el techo
+de Q; sigue pasando todo (±0.5 dB en la campana, estantes ±15, bells ±18).
+
+### 8.3 Puerta con detector propio (probe_dyn_ar)
+
+Cambio de diseño pedido por escucha: el gate **no** usa la envolvente de 10 ms
+del compresor; tiene **RMS propio de 1 ms (AUTO) / 0.1 ms (FAST)** y ataque en
+**rampa lineal de dB** (26.7 dB/ms; FAST 400 dB/ms).
+
+| caso | antes (detector 10 ms) | ahora |
+|---|---|---|
+| gate AUTO, burst −14 dB | ~14 ms | **2.18 ms** |
+| gate FAST, burst | ~1.5–3 ms | **<0.05 ms** (probe: 0.00 con tol 1.5) |
+| silencio → GR | −RANGE | −29.2 dB (RANGE 30) ✓ |
+| −17 dB (dentro de histéresis de −20+5) | cerrado | **cerrado** ✓ |
+
+El compresor no se tocó: FAST 63 % de GR en 11.6 ms, AUTO program-dependent
+sigue como en F2.2.
+
+### 8.4 Make-up (recap de la decisión de esta sesión)
+
+`MK_FULL_DB = 5` (antes 15). Al barrer THR de +10 a −20 con RATIO 8 la salida
+cae **9.58 dB** frente a los 10 dB de la ley `(1−1/R−k)·30` y **no sube en
+ningún punto** (monotonicidad ✓). Ojo: la vieja meta de «±2 dB de variación»
+era propiedad del k=0.5 de la sesión 2 y queda **derogada**.
+
+### 8.5 Bugs encontrados probando en REAPER (evidencia en `/tmp/xxl_run.log`)
+
+1. **`test/make_rpp.py` escribía los estados desalineados**: su lista `NAMES`
+   estaba a mano y le faltaba `P_DYN_TO` en la posición 5 → todo lo posterior
+   se desplazaba un id (DYN TO acababa en KEY, HF Gain = 8000 clampado, EXP
+   MODE = −20…). En REAPER eso se ve como «perillas enganchadas / botones que
+   no hacen nada». Arreglo: el generador **parsea `src/params.h`** (enum +
+   `PARAM_DEFS`) y verifica 37 ids contiguos; imposible que vuelva a descuadrar.
+2. **Desbordamiento de pila en el hilo GUI**: `paint()` declaraba `double mm[2]`
+   y `UiSink::meters()` escribe 3 doubles (`meters[2]`) → corrompía vecinos de
+   pila (`dragKnob`, etc.). Ahora `mm[3]` y la firma de `paint_ui` en `gui.h`
+   dice `meters[3]` (la definición decía `[2]`: ambas decaden a puntero y
+   compilaba sin avisar).
+3. **Arrastre «enganchado»**: sin `XGrabPointer`, si el botón se soltaba fuera
+   de la ventana embebida no llegaba `ButtonRelease` y la perilla seguía al
+   ratón. Ahora hay grab en el press + `ungrab` en el release + **corte del
+   drag si `MotionNotify` llega sin `Button1Mask`**.
+4. **Zonas que se robaban el clic**: el hit-test devolvía el primer match del
+   array; ahora gana el **más cercano** y las teclas se comprueban **antes**
+   que las perillas también en la rueda.
+
+Verificación viva en REAPER 7.84 (`XXL_DEBUG=1`), instancia de pista 1
+`inst=0x40f4a750`: clic en DYN IN→`param 4=1`, GATE/EXP→`10=1`, DYN TO→`5=1`,
+TO INPUT→`19=1`, CMP FAST→`9=1`, Ø→`34=1`, logo APOLO→`36=1`, EQ IN→`16=0`;
+rueda sobre HF Gain `21: 6→7.08`; doble clic `21→0`; arrastre de THRESH
+`7: 0.9→−20` y **tras soltar, mover 70 px no produce ningún cambio** (bug 3
+cerrado). Lista de parámetros de REAPER: **37 entradas, sin duplicados**.

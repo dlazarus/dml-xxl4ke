@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
-// GUI del "Apolo XXL 4k E" — frontal definitivo estilo PA.png (F4):
-// paneles gris SSL sobre fondo casi negro, knobs "cabeza de gallina" con
-// capuchon de color y puntero, escala serigrafiada 7h-12h-5h, botones
-// balancin crema con LED, medidor GR de LEDs verde/naranja/rojo.
+// GUI del "Apolo XXL 4k E" — frontal estilo consola SSL 4000 E (docs/ref/PA.png,
+// uad.webp, waves.png): paneles gris SSL, knobs "cabeza de gallina" con capuchon
+// de color, DIAL NUMERADO en la falda (varios numeros por eje), teclas balancin
+// con LED, lineas blancas de separacion de secciones y MEDIDOR DOBLE de LEDs
+// (COMP | GATE, escala 20/14/10/6/3 del 82E10).
 // Mecanismo X11 (ventana reparent, drag/rueda/doble clic, PNG offscreen)
 // heredado del Bus-Comp/Neve, probado en REAPER 7.84.
 // ---------------------------------------------------------------------------
@@ -70,13 +71,33 @@ void drawScrew(cairo_t *cr, double x, double y, double r) {
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.06);
   double a = 0.6;
   cairo_move_to(cr, x - r * 0.55 * std::cos(a), y - r * 0.55 * std::sin(a));
-  cairo_line_to(cr, x + r * 0.55 * std::cos(a), y + r * 0.55 * std::cos(a) * 0 + r * 0.55 * std::sin(a));
+  cairo_line_to(cr, x + r * 0.55 * std::cos(a), y + r * 0.55 * std::sin(a));
+  cairo_stroke(cr);
+}
+
+// Serigrafia de seccion: titulo alineado a la izquierda + filete blanco (las
+// lineas blancas que separan las secciones en los frontales de referencia).
+void sectionHeader(cairo_t *cr, double panelX, const char *title, double y,
+                   double size = 9.0) {
+  txt(cr, panelX + 10, y, title, size, false, 0.88, 0.88, 0.88);
+  cairo_set_line_width(cr, 1.0);
+  cairo_set_source_rgba(cr, 1, 1, 1, 0.42);
+  cairo_move_to(cr, panelX + 9, y + 8.5);
+  cairo_line_to(cr, panelX + PANEL_W - 9, y + 8.5);
+  cairo_stroke(cr);
+}
+
+void hline(cairo_t *cr, double x0, double x1, double y, double alpha = 0.38) {
+  cairo_set_line_width(cr, 1.0);
+  cairo_set_source_rgba(cr, 1, 1, 1, alpha);
+  cairo_move_to(cr, x0, y);
+  cairo_line_to(cr, x1, y);
   cairo_stroke(cr);
 }
 
 // Paleta muestreada de docs/ref/PA.png (bx_console SSL 4000 E):
 // rojo (185,35,38), verde (60,120,70), azul (64,140,185), crema (196,197,191),
-// gris LF (92,95,98), panel (49,51,52). *ptr = color del puntero.
+// gris LF (92,95,98), marron LF original (150,90,45), panel (49,51,52).
 void knobRGB(int color, double *r, double *g, double *b, double *hi,
              double *pr, double *pg, double *pb) {
   switch (color) {
@@ -88,40 +109,43 @@ void knobRGB(int color, double *r, double *g, double *b, double *hi,
                     *pr=0.95; *pg=0.95; *pb=0.94; break;
     case KC_GRAY:   *r=0.361; *g=0.373; *b=0.384; *hi=0.95;
                     *pr=0.95; *pg=0.95; *pb=0.94; break;
+    case KC_BROWN:  *r=0.588; *g=0.353; *b=0.176; *hi=0.95;
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;
     default:        *r=0.769; *g=0.773; *b=0.749; *hi=1.02;   // crema SSL
                     *pr=0.08; *pg=0.08; *pb=0.09; break;      // puntero negro
   }
 }
 
 // knob SSL "cabeza de gallina": falda de flange metal + capuchon de color +
-// puntero; escala numerada en los puntos min/arriba/max; nombre debajo (bx).
+// puntero largo. DIAL: anillo de puntos + serigrafia numerada (DialTick) en las
+// posiciones normalizadas del recorrido del eje.
 void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy, r = k.r;
-  const ParamDef &d = PARAM_DEFS[k.param];
-  double ang = knobAngleCont(v, d.min, d.max);
 
   // anillo de puntos SSL (13) de las 7h a las 5h pasando por arriba
   for (int i = 0; i <= 12; ++i) {
-    double a = -150.0 + 300.0 * i / 12.0;
+    double a = knobAngleN(i / 12.0);
     double dx, dy;
-    polar(cx, cy, r + 7, a, &dx, &dy);
-    cairo_set_source_rgb(cr, 0.78, 0.78, 0.78);
-    cairo_arc(cr, dx, dy, 1.0, 0, 2 * M_PI);
+    polar(cx, cy, r + 5.5, a, &dx, &dy);
+    cairo_set_source_rgb(cr, 0.62, 0.62, 0.62);
+    cairo_arc(cr, dx, dy, 0.9, 0, 2 * M_PI);
     cairo_fill(cr);
   }
-  // etiquetas de escala: min/max junto a las 7h y 5h; centro arriba (0 dB)
-  struct { const char *t; double a; } tick[3] = {
-    { k.tLo, -150.0 }, { k.tTop, 0.0 }, { k.tHi, 150.0 }
-  };
-  for (auto &tk : tick) {
-    if (!tk.t) continue;
+  // Numeros del dial (fuera de los puntos). Los de las 7h y las 5h (min/max) se
+  // separan hacia los lados, en la misma linea del nombre, como en la mesa:
+  //   "-20  TRIM  +20"  ->  asi el nombre nunca se solapa con los numeros.
+  double tr = r + 9.5;
+  for (int i = 0; i < k.nticks; ++i) {
+    const DialTick &t = k.ticks[i];
+    if (!t.text) continue;
     double dx, dy;
-    polar(cx, cy, r + 13.0, tk.a, &dx, &dy);
-    txt(cr, dx, dy, tk.t, 5.5, true, 0.72, 0.72, 0.72);
+    if (t.n <= 0.09) { dx = cx - (r + 10.0); dy = cy + r + 8.0; }
+    else if (t.n >= 0.91) { dx = cx + (r + 10.0); dy = cy + r + 8.0; }
+    else { polar(cx, cy, tr, knobAngleN(t.n), &dx, &dy); }
+    txt(cr, dx, dy, t.text, 5.2, true, 0.82, 0.82, 0.82);
   }
-  // nombre del mando, debajo (encaja en el hueco de las 7h-5h, estilo bx);
-  // los knobs de frecuencia no llevan nombre: la banda se nombra en el GAIN
-  if (k.label) txt(cr, cx, cy + r + 17.0, k.label, 6.2, true, 0.85, 0.85, 0.85);
+  // nombre del mando, debajo de los numeros de los extremos
+  if (k.label) txt(cr, cx, cy + r + 18.0, k.label, 6.2, true, 0.86, 0.86, 0.86);
 
   double cr_, cg, cb, chi, pR, pG, pB;
   knobRGB(k.color, &cr_, &cg, &cb, &chi, &pR, &pG, &pB);
@@ -130,7 +154,7 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
   cairo_arc(cr, cx, cy + 2.5, r + 2.5, 0, 2 * M_PI);
   cairo_fill(cr);
-  // falda/flange metal gris (la "gallina") con surco del puntero
+  // falda/flange metal gris (la "gallina")
   cairo_pattern_t *sk = cairo_pattern_create_radial(cx - r * 0.3, cy - r * 0.4, r * 0.1,
                                                     cx, cy, r * 1.1);
   cairo_pattern_add_color_stop_rgb(sk, 0, 0.72, 0.72, 0.72);
@@ -153,6 +177,7 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   cairo_fill(cr);
   cairo_pattern_destroy(cap);
   // puntero del centro del capuchon al borde (largo, estilo SSL)
+  double ang = knobAngle(v, k);
   double px, py;
   polar(cx, cy, r - 1, ang, &px, &py);
   double qx, qy;
@@ -170,45 +195,33 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
 // texto dentro, LED de estado debajo (color opcional por parametro)
 void drawButton(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy;
-  const ParamDef &d = PARAM_DEFS[k.param];
   bool on = v > 0.5;
   int sel = (int)(v + 0.5);
-  double w = 40.0, h = 20.0;
+  double w = k.bw > 0 ? k.bw : 40.0, h = 20.0;
   // marco negro (zocalo)
   roundRect(cr, cx - w / 2 - 2, cy - h / 2 - 2, w + 4, h + 4, 3);
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
   cairo_fill(cr);
   // tecla
   roundRect(cr, cx - w / 2, cy - h / 2 + (on ? 1.2 : 0), w, h, 2.5);
-  if (on || k.steps == 3) {
-    if (k.steps == 3) {
-      // selector de 3 (DYN TO): tecla crema solo si hay seleccion > 0 visible;
-      // siempre crema con el valor dentro
-      cairo_set_source_rgb(cr, 0.769, 0.773, 0.749);
-    } else {
-      cairo_set_source_rgb(cr, 0.769, 0.773, 0.749);   // crema PA.png
-    }
-  } else {
-    cairo_set_source_rgb(cr, 0.40, 0.41, 0.42);        // OFF: gris apagado
-  }
+  cairo_set_source_rgb(cr, (on || k.steps == 3) ? 0.769 : 0.40,
+                       (on || k.steps == 3) ? 0.773 : 0.41,
+                       (on || k.steps == 3) ? 0.749 : 0.42);
   cairo_fill(cr);
   // texto dentro de la tecla
   char buf[24];
-  if (k.steps == 3) {
-    // DYN_TO / triestado: usar el texto de param si cabe, si no letra
+  if (k.param == P_DYN_TO) {
     const char *names3[3] = { "DYN", "E", "KEY" };
-    const char *nm = names3[sel < 0 ? 0 : (sel > 2 ? 2 : sel)];
-    if (k.param == P_DYN_TO) snprintf(buf, sizeof buf, "%s", nm);
-    else snprintf(buf, sizeof buf, "%d", sel);
+    snprintf(buf, sizeof buf, "%s", names3[sel < 0 ? 0 : (sel > 2 ? 2 : sel)]);
   } else if (k.param == P_EXP_MODE) {
     snprintf(buf, sizeof buf, "%s", on ? "EXP" : "GATE");
   } else {
     snprintf(buf, sizeof buf, "%s", k.label);
   }
-  double fs = strlen(buf) > 5 ? 6.0 : (strlen(buf) > 3 ? 7.0 : 7.8);
+  double fs = strlen(buf) > 7 ? 5.6 : (strlen(buf) > 5 ? 6.2 : (strlen(buf) > 3 ? 7.0 : 7.8));
+  bool dark = on || k.steps == 3;
   txt(cr, cx, cy + (on ? 0.6 : 0), buf, fs, true,
-      on || k.steps == 3 ? 0.06 : 0.85, on || k.steps == 3 ? 0.06 : 0.85,
-      on || k.steps == 3 ? 0.07 : 0.85);
+      dark ? 0.06 : 0.85, dark ? 0.06 : 0.85, dark ? 0.07 : 0.85);
   // LED de estado debajo
   double lx = cx, ly = cy + h / 2 + 7.5;
   bool led = (k.steps == 3) ? true : on;
@@ -220,6 +233,7 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
     led = true;
   }
   if (k.param == P_EXP_MODE && on) { lr = 0.85; lg2 = 0.60; lb = 0.10; }
+  if (k.param == P_POLARITY && on) { lr = 0.85; lg2 = 0.16; lb = 0.12; }
   if (led) {
     cairo_pattern_t *gl = cairo_pattern_create_radial(lx, ly, 0.5, lx, ly, 6);
     cairo_pattern_add_color_stop_rgba(gl, 0, lr, lg2, lb, 0.85);
@@ -236,31 +250,72 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
   cairo_fill(cr);
 }
 
-// medidor GR ("EXP dB" estilo bx): barra de 0..40 dB de reduccion, LED verde
-// abajo, naranja y rojo al crecer. needle = grDb (0 = nada iluminado)
-void drawMeter(cairo_t *cr, double x, double y, double w, double h, double db) {
+// Medidor DOBLE (decision F5 del usuario, como UAD/Waves/PA): dos columnas de
+// 6 LEDs con la escala serigrafiada 20/14/10/6/3 en el centro.
+//   columna IZQUIERDA = GATE/EXPANDER (LEDs verdes)   m[1]
+//   columna DERECHA   = COMPRESOR (GR, rojo/ambar/amarillo)  m[0]
+// Umbrales: 20/14/10/6/3 dB (los del 82E10) + un LED de 1 dB de "hay reduccion".
+void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
+                     const double m[3]) {
   roundRect(cr, x, y, w, h, 3);
   cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
   cairo_fill(cr);
-  int nled = 24;
-  double lw = (w - 6) / nled;
-  for (int i = 0; i < nled; ++i) {
-    double lo = 40.0 * i / nled;          // GR dB que ilumina este segmento
-    bool on = db >= lo;
-    double t = (double)i / (nled - 1);
-    if (on) {
-      if (t > 0.87) cairo_set_source_rgb(cr, 0.86, 0.10, 0.08);   // rojo
-      else if (t > 0.70) cairo_set_source_rgb(cr, 0.94, 0.33, 0.0); // naranja fuerte
-      else if (t > 0.25) cairo_set_source_rgb(cr, 0.92, 0.45, 0.05);// naranja bx
-      else cairo_set_source_rgb(cr, 0.18, 0.70, 0.25);             // verde baja
-    } else {
-      // segmentos "apagados" con hueco tenue (LED fisico sin alimentar)
-      if (t > 0.70) cairo_set_source_rgb(cr, 0.26, 0.11, 0.05);
-      else if (t > 0.25) cairo_set_source_rgb(cr, 0.22, 0.12, 0.05);
-      else cairo_set_source_rgb(cr, 0.06, 0.16, 0.09);
+  cairo_set_line_width(cr, 1.0);
+  cairo_set_source_rgba(cr, 1, 1, 1, 0.18);
+  roundRect(cr, x + 0.5, y + 0.5, w - 1, h - 1, 3);
+  cairo_stroke(cr);
+
+  double xl = x + w * 0.24;         // columna GATE
+  double xr = x + w * 0.76;         // columna COMP
+  double xc = x + w * 0.5;          // numeros
+  double yTop = y + 26.0, yBot = y + h - 8.0;
+  double step = (yBot - yTop) / 5.0;
+
+  txt(cr, xl, y + 11, "GATE", 6.2, true, 0.80, 0.80, 0.80);
+  txt(cr, xr, y + 11, "COMP", 6.2, true, 0.80, 0.80, 0.80);
+  txt(cr, xc, y + 11, "dB", 5.6, true, 0.62, 0.62, 0.62);
+
+  // color de cada fila (arriba = mas reduccion)
+  const double grC[6][3] = { {0.86,0.11,0.09}, {0.90,0.24,0.07}, {0.93,0.45,0.05},
+                             {0.94,0.63,0.07}, {0.95,0.82,0.13}, {0.94,0.88,0.36} };
+  const double gtC[6][3] = { {0.10,0.62,0.18}, {0.14,0.68,0.20}, {0.18,0.72,0.22},
+                             {0.22,0.76,0.24}, {0.30,0.80,0.28}, {0.36,0.84,0.32} };
+
+  for (int i = 0; i < 6; ++i) {
+    double yy = yTop + i * step;
+    double thr = LED_THR[i];
+    // numeros de escala, centrados
+    if (LED_NUM[i][0]) txt(cr, xc, yy, LED_NUM[i], 6.4, true, 0.86, 0.86, 0.86);
+    for (int c = 0; c < 2; ++c) {
+      double cx = c ? xr : xl;
+      double val = m[c ? 0 : 1];            // 0 = comp, 1 = gate
+      const double *col = (c ? grC : gtC)[i];
+      bool on = val >= thr;
+      // LED apagado = version tenue del color (como un LED fisico sin alimentar)
+      double r = on ? col[0] : col[0] * 0.22 + 0.03;
+      double g = on ? col[1] : col[1] * 0.22 + 0.03;
+      double b = on ? col[2] : col[2] * 0.22 + 0.03;
+      if (on) {                              // halo
+        cairo_pattern_t *gl = cairo_pattern_create_radial(cx, yy, 1, cx, yy, 9);
+        cairo_pattern_add_color_stop_rgba(gl, 0, col[0], col[1], col[2], 0.45);
+        cairo_pattern_add_color_stop_rgba(gl, 1, col[0], col[1], col[2], 0.0);
+        cairo_arc(cr, cx, yy, 9, 0, 2 * M_PI);
+        cairo_set_source(cr, gl);
+        cairo_fill(cr);
+        cairo_pattern_destroy(gl);
+      }
+      cairo_arc(cr, cx, yy, 5.0, 0, 2 * M_PI);
+      cairo_set_source_rgb(cr, r, g, b);
+      cairo_fill(cr);
+      cairo_set_line_width(cr, 0.8);
+      cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+      cairo_arc(cr, cx, yy, 5.0, 0, 2 * M_PI);
+      cairo_stroke(cr);
+      // brillo superior
+      cairo_arc(cr, cx - 1.3, yy - 1.6, 1.6, 0, 2 * M_PI);
+      cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.30 : 0.05);
+      cairo_fill(cr);
     }
-    cairo_rectangle(cr, x + 3 + i * lw + 0.6, y + 3, lw - 1.2, h - 6);
-    cairo_fill(cr);
   }
 }
 
@@ -269,7 +324,9 @@ void drawMeter(cairo_t *cr, double x, double y, double w, double h, double db) {
 // ---------------------------------------------------------------------------
 // Panel completo
 // ---------------------------------------------------------------------------
-void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
+void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[3]) {
+  double m[3] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
+                  meters ? meters[2] : 0.0 };
   // fondo casi negro (PA.png: (4,4,4)) y paneles gris SSL (49,51,52)
   cairo_set_source_rgb(cr, 0.016, 0.016, 0.016);
   cairo_rectangle(cr, 0, 0, UI_W, UI_H);
@@ -295,18 +352,17 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
   drawScrew(cr, 14, UI_H - 14, 6);
   drawScrew(cr, UI_W - 14, UI_H - 14, 6);
 
-  // cabeceras de sección
-  txt(cr, PANEL_W / 2, 22, "FILTERS \u00b7 DYNAMICS", 9.5, true, 0.88, 0.88, 0.88);
-  txt(cr, PANEL_W + PANEL_W / 2, 22, "EQUALISER 242", 10.0, true, 0.88, 0.88, 0.88);
-  for (int p = 0; p < 2; ++p) {                 // filete fino bajo la cabecera
-    cairo_set_line_width(cr, 1.0);
-    cairo_set_source_rgba(cr, 1, 1, 1, 0.28);
-    cairo_move_to(cr, p * PANEL_W + 10, 33.5);
-    cairo_line_to(cr, (p + 1) * PANEL_W - 10, 33.5);
-    cairo_stroke(cr);
-  }
+  // ---- cabeceras de seccion con linea blanca (como la mesa) ----
+  sectionHeader(cr, 0 * PANEL_W, "FILTERS", Y_FILTERS);
+  sectionHeader(cr, 0 * PANEL_W, "DYNAMICS", Y_DYNAMICS);
+  sectionHeader(cr, 0 * PANEL_W, "COMPRESS", Y_COMPRESS, 8.0);
+  sectionHeader(cr, 0 * PANEL_W, "EXPAND", Y_EXPAND, 8.0);
 
-  // logo panel 3: "APOLO" (clic = OS x4, halo rojo si activo) + "XXL 4k E"
+  sectionHeader(cr, 1 * PANEL_W, "EQUALISER '242", Y_EQ);
+  hline(cr, PANEL_W + 9, 2 * PANEL_W - 9, Y_EQ_ROUTING - 10.0);
+  txt(cr, PANEL_W + PANEL_W / 2, Y_EQ_ROUTING, "EQUALIZER", 6.8, true, 0.72, 0.72, 0.72);
+
+  // ---- panel 3: logo + salida ----
   if (v[P_OS] > 0.5) {
     cairo_pattern_t *gl = cairo_pattern_create_radial(LOGO_X, LOGO_Y, 3,
                                                       LOGO_X, LOGO_Y, 28);
@@ -320,16 +376,36 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
   } else {
     txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.95, 0.95, 0.95);
   }
-  txt(cr, LOGO_X, LOGO_Y + 16, "XXL 4k E", 11, true, 0.9, 0.9, 0.9);
-  txt(cr, LOGO_X, 78, "OUTPUT", 9.5, true, 0.85, 0.85, 0.85);
+  txt(cr, LOGO_X, LOGO_Y + 15, "XXL 4k E", 10.5, true, 0.9, 0.9, 0.9);
+  txt(cr, LOGO_X, LOGO_Y + 27, "OS x4", 5.6, true, v[P_OS] > 0.5 ? 0.98 : 0.38,
+      v[P_OS] > 0.5 ? 0.18 : 0.38, v[P_OS] > 0.5 ? 0.12 : 0.38);
+  hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
+  sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
+  sectionHeader(cr, 2 * PANEL_W, "OUTPUT", Y_OUTPUT, 8.0);
 
-  // medidor provisional (panel 3) + OVL
-  drawMeter(cr, 2 * PANEL_W + 14, 92, PANEL_W - 28, 16, needle);
-  txt(cr, 2 * PANEL_W + 22, 120, "OVL", 7.0, true, v[P_POWER] > 0.5 ? 0.8 : 0.35,
-      v[P_POWER] > 0.5 ? 0.25 : 0.35, v[P_POWER] > 0.5 ? 0.20 : 0.35);
-  txt(cr, 2 * PANEL_W + PANEL_W / 2, 120, "GAIN REDUCTION  dB", 6.4, true, 0.7, 0.7, 0.7);
+  // OVL (LED de recorte) bajo el medidor
+  txt(cr, 2 * PANEL_W + 52.0, OVL_Y, "OVL", 6.4, false, 0.72, 0.72, 0.72);
+  {
+    bool ov = m[2] > 0.5;
+    double ox = 2 * PANEL_W + 76.0;
+    if (ov) {
+      cairo_pattern_t *gl = cairo_pattern_create_radial(ox, OVL_Y, 0.5, ox, OVL_Y, 8);
+      cairo_pattern_add_color_stop_rgba(gl, 0, 0.92, 0.12, 0.10, 0.8);
+      cairo_pattern_add_color_stop_rgba(gl, 1, 0.92, 0.12, 0.10, 0.0);
+      cairo_arc(cr, ox, OVL_Y, 8, 0, 2 * M_PI);
+      cairo_set_source(cr, gl);
+      cairo_fill(cr);
+      cairo_pattern_destroy(gl);
+    }
+    cairo_arc(cr, ox, OVL_Y, 2.8, 0, 2 * M_PI);
+    cairo_set_source_rgb(cr, ov ? 0.92 : 0.22, ov ? 0.12 : 0.06, ov ? 0.10 : 0.06);
+    cairo_fill(cr);
+  }
 
-  txt(cr, PANEL_W / 2, UI_H - 18, "A P O L O   X X L   4 k   E", 7.2, true,
+  // medidor doble COMP | GATE
+  drawMeterDouble(cr, MET_X, MET_Y, MET_W, MET_H, m);
+
+  txt(cr, PANEL_W / 2, UI_H - 16, "A P O L O   X X L   4 k   E", 7.2, true,
       0.55, 0.55, 0.55);
 
   // mandos: perillas continuas y balances/botones steppers (estilo bx)
@@ -340,7 +416,7 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], double needle) {
 }
 
 // ---------------------------------------------------------------------------
-// Editor X11 (mecanismo idéntico al del Bus-Comp, probado en REAPER 7.84)
+// Editor X11 (mecanismo identico al del Bus-Comp, probado en REAPER 7.84)
 // ---------------------------------------------------------------------------
 struct Editor::Impl {
   UiSink *sink = nullptr;
@@ -355,9 +431,19 @@ struct Editor::Impl {
   std::thread th;
 
   int dragKnob = -1;
-  double dragStartY = 0, dragStartV = 0, dragStep = 22;
+  double dragStartY = 0, dragStartV = 0, dragStep = 34.0;   // px logicos por recorrido
   int lastPressKnob = -1;
   unsigned long lastPressMs = 0;
+  bool grabbed = false;
+
+  void releaseGrab() {
+    if (!grabbed) return;
+    XLockDisplay(dpy);
+    XUngrabPointer(dpy, CurrentTime);
+    XFlush(dpy);
+    XUnlockDisplay(dpy);
+    grabbed = false;
+  }
 
   double val(int id) { return sink->value(id); }
   void setVal(int id, double v) {
@@ -374,53 +460,55 @@ struct Editor::Impl {
     sink->setValueFromGui(id, v);
   }
 
-  unsigned long lastDbgPaint = 0, lastDbgNeedle = 0;
-
   unsigned long nowMs() {
     return (unsigned long)(std::chrono::duration_cast<std::chrono::milliseconds>(
                              std::chrono::steady_clock::now().time_since_epoch())
                              .count());
   }
 
-  // Teclas balancín/triestado (steps >= 2): se dibujan como rectángulo 40x20 +
-  // zócalo + LED debajo -> el área de clic es rectangular, no circular.
+  // Teclas balancin/triestado (steps >= 2): se dibujan como rectangulo bw x 20
+  // + zocalo + LED debajo -> el area de clic es rectangular, no circular.
+  // Teclas: gana la cuya centro este mas cerca del punto (dentro del area).
   int hitButton(double x, double y) {
+    int best = -1;
+    double bd = 1e9;
     for (int i = 0; i < N_KNOBS; ++i) {
       if (KNOBS[i].steps < 2) continue;
-      double w = 46.0, h = 28.0;      // tecla + zócalo + LED bajo la tecla
-      if (std::fabs(x - KNOBS[i].cx) <= w / 2 &&
-          std::fabs(y - (KNOBS[i].cy + 3.5)) <= h / 2) return i;
+      double w = (KNOBS[i].bw > 0 ? KNOBS[i].bw : 40.0) + 6.0, h = 30.0;
+      double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + 3.5);
+      if (std::fabs(ddx) <= w / 2 && std::fabs(ddy) <= h / 2) {
+        double d = ddx * ddx + ddy * ddy;
+        if (d < bd) { bd = d; best = i; }
+      }
     }
-    return -1;
+    return best;
   }
 
+  // Perillas continuas: gana la mas cercana dentro del radio, asi dos mandos
+  // proximos no se roban el clic segun el orden de la tabla.
   int hitKnob(double x, double y) {
+    int best = -1;
+    double bd = 1e9;
     for (int i = 0; i < N_KNOBS; ++i) {
       if (KNOBS[i].steps >= 2) continue;      // las teclas van por hitButton
       double dx = x - KNOBS[i].cx, dy = y - KNOBS[i].cy;
-      double rr = KNOBS[i].r + 14;
-      if (dx * dx + dy * dy <= rr * rr) return i;
+      double rr = KNOBS[i].r + 12;
+      double d = dx * dx + dy * dy;
+      if (d <= rr * rr && d < bd) { bd = d; best = i; }
     }
-    return -1;
+    return best;
   }
 
   void paint() {
     if (!surf || !buf) return;
-    if (getenv("XXL_DEBUG")) {
-      unsigned long t = nowMs();
-      if (t - lastDbgPaint > 400) {
-        lastDbgPaint = t;
-        fprintf(stderr, "[xxl] paint this=%p sink=%p dynIn=%.3g cmpIn=%.3g thr=%.3g\n",
-                (void *)this, (void *)sink, val(P_DYN_IN), val(P_CMP_IN), val(P_CMP_THR));
-      }
-    }
     double v[P_NPARAMS];
     for (int i = 0; i < P_NPARAMS; ++i) v[i] = val(i);
-    double nd = sink->needle();
+    double mm[3] = { 0.0, 0.0, 0.0 };     // OJO: meters() escribe 3 valores
+    sink->meters(mm);
     XLockDisplay(dpy);
     cairo_t *cb = cairo_create(buf);
     cairo_scale(cb, UI_SCALE, UI_SCALE);
-    paint_ui(cb, v, nd);
+    paint_ui(cb, v, mm);
     cairo_destroy(cb);
     cairo_surface_flush(buf);
     cairo_t *cw = cairo_create(surf);
@@ -437,20 +525,20 @@ struct Editor::Impl {
     y /= UI_SCALE;
     if (button == 4 || button == 5) {
       if (!press) return;
-      int k = hitKnob(x, y);
-      if (k < 0) k = hitButton(x, y);
+      int k = hitButton(x, y);           // teclas primero
+      if (k < 0) k = hitKnob(x, y);
       if (k < 0) return;
       int pid = KNOBS[k].param;
       const ParamDef &d = PARAM_DEFS[pid];
       double dir = button == 4 ? 1.0 : -1.0;
       if (d.stepped) setVal(pid, val(pid) + dir);      // setVal cierra en min/max
-      else setVal(pid, val(pid) + dir * (d.max - d.min) * 0.01);
+      else setVal(pid, knobVal(knobPos(val(pid), KNOBS[k]) + dir * 0.01, KNOBS[k]));
       paint();
       return;
     }
     if (button != 1) return;
-    // CLIC EN TECLA: balancín de 2 = conmutar; triestado (DYN TO) = rotar
-    // DYN -> E -> KEY. Sin esto, un clic en una tecla no hacía nada (solo
+    // CLIC EN TECLA: balancin de 2 = conmutar; triestado (DYN TO) = rotar
+    // DYN -> E -> KEY. Sin esto, un clic en una tecla no hacia nada (solo
     // arrastrar la cambiaba) -- defecto encontrado en REAPER (F5).
     if (press) {
       int b = hitButton(x, y);
@@ -489,25 +577,33 @@ struct Editor::Impl {
         lastPressKnob = k;
         lastPressMs = t;
         dragKnob = k;
-        const ParamDef &pd = PARAM_DEFS[KNOBS[k].param];
-        dragStep = pd.stepped ? 12.0 : 2.0;
+        dragStep = 34.0;
         dragStartY = y;
         dragStartV = val(KNOBS[k].param);
+        // captura el puntero: el release (dentro o fuera) nos llega siempre y
+        // los MotionNotify llegan con coordenadas relativas a nuestra ventana
+        XGrabPointer(dpy, win, False,
+                     ButtonReleaseMask | PointerMotionMask | ButtonPressMask,
+                     GrabModeAsync, GrabModeAsync, win, None, CurrentTime);
+        grabbed = true;
       }
     } else {
-      dragKnob = -1;
+      if (dragKnob >= 0) { dragKnob = -1; releaseGrab(); }
     }
   }
 
-  void onMotion(double x, double y) {
+  // Arrastre en el espacio "n" del recorrido (0 = las 7h, 1 = las 5h): asi los
+  // ejes logaritmicos y los invertidos (THRESHOLD, Q) se comportan igual que un
+  // pote real: subir = girar a la derecha (horario).
+  void onMotion(double x, double y, unsigned state) {
     x /= UI_SCALE;
     y /= UI_SCALE;
     if (dragKnob < 0) return;
-    int pid = KNOBS[dragKnob].param;
-    const ParamDef &d = PARAM_DEFS[pid];
+    if (!(state & Button1Mask)) { dragKnob = -1; releaseGrab(); return; }
+    const KnobUI &k = KNOBS[dragKnob];
     double dy = dragStartY - y;
-    if (d.stepped) setVal(pid, dragStartV + std::lround(dy / dragStep));
-    else setVal(pid, dragStartV + dy * (d.max - d.min) * 0.005);
+    double n = knobPos(dragStartV, k) + dy / dragStep;
+    setVal(k.param, knobVal(n, k));
     needPaint = true;
   }
 
@@ -515,16 +611,9 @@ struct Editor::Impl {
     pollfd pf;
     pf.fd = ConnectionNumber(dpy);
     pf.events = POLLIN;
-    double lastNeedle = -1e9;
+    double lastM[3] = { -1e9, -1e9, -1e9 };
     unsigned long lastPaint = 0;
     while (running.load()) {
-      if (getenv("XXL_DEBUG")) {
-        unsigned long t0 = nowMs();
-        if (t0 - lastDbgNeedle > 700) {
-          lastDbgNeedle = t0;
-          fprintf(stderr, "[xxl] needle=%.3g running=%d\n", sink->needle(), 1);
-        }
-      }
       int pr = poll(&pf, 1, 40);
       (void)pr;
       XLockDisplay(dpy);
@@ -547,17 +636,18 @@ struct Editor::Impl {
             if (ev.xbutton.window == win) onButton(ev.xbutton.x, ev.xbutton.y, ev.xbutton.button, true);
             break;
           case ButtonRelease:
-            if (ev.xbutton.window == win) onButton(ev.xbutton.x, ev.xbutton.y, ev.xbutton.button, false);
+            if (ev.xbutton.window == win || dragKnob >= 0)
+              onButton(ev.xbutton.x, ev.xbutton.y, ev.xbutton.button, false);
             break;
           case MotionNotify:
-            if (ev.xmotion.window == win) {
+            if (ev.xmotion.window == win || dragKnob >= 0) {
               while (XPending(dpy)) {
                 XEvent peek;
                 XPeekEvent(dpy, &peek);
                 if (peek.type != MotionNotify || peek.xmotion.window != win) break;
                 XNextEvent(dpy, &ev);
               }
-              onMotion(ev.xmotion.x, ev.xmotion.y);
+              onMotion(ev.xmotion.x, ev.xmotion.y, ev.xmotion.state);
             }
             break;
           case ConfigureNotify:
@@ -570,12 +660,14 @@ struct Editor::Impl {
       }
       XUnlockDisplay(dpy);
       if (needPaint) { needPaint = false; paint(); continue; }
-      double nd = sink->needle();
+      double mm[3];
+      sink->meters(mm);
       unsigned long t = nowMs();
-      if (std::fabs(nd - lastNeedle) > 0.02 && t - lastPaint > 38) {
+      if ((std::fabs(mm[0] - lastM[0]) > 0.02 || std::fabs(mm[1] - lastM[1]) > 0.02 ||
+           (mm[2] > 0.5) != (lastM[2] > 0.5)) && t - lastPaint > 38) {
         paint();
         lastPaint = t;
-        lastNeedle = nd;
+        lastM[0] = mm[0]; lastM[1] = mm[1]; lastM[2] = mm[2];
       }
     }
   }
@@ -661,6 +753,7 @@ void Editor::setTransient(unsigned long xid) {
   Atom a = XInternAtom(impl->dpy, "WM_TRANSIENT_FOR", False);
   XChangeProperty(impl->dpy, impl->win, a, XA_WINDOW, 32, PropModeReplace,
                   (unsigned char *)&w, 1);
+  XFlush(impl->dpy);
   XUnlockDisplay(impl->dpy);
 }
 
@@ -692,16 +785,18 @@ void Editor::wake() {
   XUnlockDisplay(impl->dpy);
 }
 
-// render offscreen para el mini-host / tests
+// render offscreen para el mini-host / tests (meters: [comp, gate, ovl])
 extern "C" EXPORT int apolo_xxl4ke_render_png(const char *path, const double *v,
-                                              double needle) {
+                                              const double *meters) {
   double dv[P_NPARAMS];
   if (v) memcpy(dv, v, sizeof dv);
   else for (int i = 0; i < P_NPARAMS; ++i) dv[i] = PARAM_DEFS[i].def;
+  double mm[3] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
+                   (meters && meters[2] > 0.5) ? 1.0 : 0.0 };
   cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, WIN_W, WIN_H);
   cairo_t *cr = cairo_create(s);
   cairo_scale(cr, UI_SCALE, UI_SCALE);
-  paint_ui(cr, dv, needle);
+  paint_ui(cr, dv, mm);
   int st = cairo_surface_write_to_png(s, path);
   cairo_destroy(cr);
   cairo_surface_destroy(s);

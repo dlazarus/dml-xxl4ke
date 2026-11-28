@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Apolo XXL 4k E — channel strip estéreo SSL 4000 E ('242 Black EQ) en CLAP.
-// F0: pasamano estéreo con los 40 parámetros, state, GUI X11 y render PNG.
+// 37 parámetros (ids 0..36, ver params.h), state "xxl4ke2", GUI X11 y render PNG.
 // Estructura CLAP/X11 calcada de ../ssl-bus-comp y ../1073 (probado en REAPER).
 // ---------------------------------------------------------------------------
 #include <clap/entry.h>
@@ -76,9 +76,13 @@ struct MyPlugin : UiSink {
 
   // ---- UiSink (hilo GUI)
   double value(int id) override { return values[id].load(); }
-  double needle() override {
-    double n = dsp.grDb;
-    return n < 0 ? 0 : n;
+  // Medidor DOBLE (F5): columna COMP = GR del compresor, columna GATE = reducción
+  // del gate/expander, OVL con retención ~250 ms.
+  void meters(double m[3]) override {
+    double c = dsp.grCompDb, e = dsp.grExpDb;
+    m[0] = c < 0 ? 0 : c;
+    m[1] = e < 0 ? 0 : e;
+    m[2] = dsp.ovl ? 1.0 : 0.0;
   }
   void setValueFromGui(int id, double v) override {
     if (getenv("XXL_DEBUG"))
@@ -147,10 +151,10 @@ static clap_process_status AP_process(const clap_plugin_t *p, const clap_process
   if (getenv("XXL_DEBUG")) {
     static unsigned long nblk = 0;
     if ((nblk++ % 250) == 0)
-      fprintf(stderr, "[xxl] process frames=%d inst=%p running=%d grDb=%.3g power=%.3g dyn=%.3g cmp=%.3g thr=%.3g\n",
+      fprintf(stderr, "[xxl] process frames=%d inst=%p running=%d grDb=%.3g power=%.3g dyn=%.3g thr=%.3g\n",
               (int)pr->frames_count, (void *)m, (int)m->running, m->dsp.grDb,
               m->values[P_POWER].load(), m->values[P_DYN_IN].load(),
-              m->values[P_CMP_IN].load(), m->values[P_CMP_THR].load());
+              m->values[P_CMP_THR].load());
   }
   const clap_input_events_t *in = pr->in_events;
   if (in) {
@@ -288,7 +292,7 @@ static const clap_plugin_params_t PARAMS = {
 static bool ST_save(const clap_plugin_t *p, const clap_ostream_t *st) {
   MyPlugin *m = (MyPlugin *)p->plugin_data;
   char buf[1024];
-  int n = snprintf(buf, sizeof buf, "xxl4ke1");
+  int n = snprintf(buf, sizeof buf, "xxl4ke2");   // v2: 37 params (sesión 3)
   for (int i = 0; i < P_NPARAMS && n < (int)sizeof buf - 20; ++i)
     n += snprintf(buf + n, sizeof buf - n, " %.9g", m->values[i].load());
   n += snprintf(buf + n, sizeof buf - n, "\n");
@@ -305,7 +309,7 @@ static bool ST_load(const clap_plugin_t *p, const clap_istream_t *st) {
     off += (size_t)r;
   }
   buf[off] = 0;
-  if (strncmp(buf, "xxl4ke1", 7) != 0) return false;
+  if (strncmp(buf, "xxl4ke2", 7) != 0) return false;
   double v[P_NPARAMS];
   for (int i = 0; i < P_NPARAMS; ++i) v[i] = PARAM_DEFS[i].def;
   const char *s = buf + 7;

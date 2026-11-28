@@ -6,33 +6,81 @@ DRIVE, mezcla real, make-up). Los items van escalonados en el tiempo para que
 un solo "play" desde 0 recorra los 10 demos uno detrás de otro, con marcadores.
 
 Uso:  python3 test/make_rpp.py        # escribe test-xxl4ke.rpp
-Los estados de plugin se escriben como state CLAP ("xxl4ke1 <40 valores>") en
+Los estados de plugin se escriben como state CLAP ("xxl4ke2 <37 valores>") en
 base64 dentro del bloque <CLAP ...>, igual que en los proyectos hermanos.
 """
 import base64
+import io
 import os
+import re
 import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Valores por defecto de params.h, en el orden de los ids 0..39
-DEF = [0, 0, 0, 0, 0, 0, 0, 0, 2.0, 0.0, 0.5, 0, 0.0, -20.0, 0.2, 0, 0, 0,
-       1, 0, 0, 0, 0, 0, 10000.0, 0, 0, 3000.0, 1.4, 0, 1000.0, 1.4, 0,
-       100.0, 0, 0, 0, 1, 1, 0]
-NAMES = ["TRIM", "DRIVE", "DRIVE_ON", "HPF", "LPF", "DYN_IN", "CMP_IN", "EXP_IN",
-         "RATIO", "CMP_THR", "CMP_REL", "CMP_FATK", "EXP_RANGE", "EXP_THR",
-         "EXP_REL", "EXP_MODE", "EXP_FATK", "DYN_TO", "EQ_IN", "EQ_SC", "EQ_PRE",
-         "FLT_IN", "FLT_SC", "HF_GAIN", "HF_FREQ", "HF_BELL", "HMF_GAIN",
-         "HMF_FREQ", "HMF_Q", "LMF_GAIN", "LMF_FREQ", "LMF_Q", "LF_GAIN",
-         "LF_FREQ", "LF_BELL", "OUT_FADER", "POLARITY", "LINK", "POWER", "OS"]
+# --- Lista de parametros LEIDA DE params.h (unica fuente de verdad) ----------
+# Antes havia una lista NAMES/DEF escrita a mano y se desalinio con los ids
+# (falta P_DYN_TO en la posicion 5): los estados del .rpp se grababan
+# desplazados -> DYN TO en KEY, EQ "enganchada", botones "muertos". Ahora se
+# parsea params.h, asi que es imposible que vuelva a descuadrar.
+def _cargar_params(ruta):
+    txt = io.open(ruta, encoding='utf-8').read()
+    enum = txt[txt.index('enum ParamID'):txt.index('P_NPARAMS')]
+    ids = re.findall(r'^\s*(P_[A-Z_]+)\s*=\s*(\d+)', enum, re.M)
+    por_id = {int(v): n for n, v in ids}
+    n = int(re.search(r'P_NPARAMS\s*=\s*(\d+)', txt).group(1))
+    assert sorted(por_id) == list(range(n)), 'ids no contiguos en params.h'
+    cuerpo = txt[txt.index('PARAM_DEFS['):]
+    cuerpo = cuerpo[cuerpo.index('{'):cuerpo.index('};')]
+    defs = re.findall(r'\{\s*"([^"]*)"\s*,([^}]*)\}', cuerpo)
+    assert len(defs) == n, f'PARAM_DEFS tiene {len(defs)} filas, se esperaban {n}'
+    nombres, df = [], []
+    for (nm, resto) in defs:
+        nums = []
+        for x in resto.split(','):
+            try:
+                nums.append(float(x.strip()))
+            except ValueError:
+                pass
+            if len(nums) == 3:      # min, max, def
+                break
+        assert len(nums) == 3, f'def ilegible: {nm}'
+        nombres.append(nm)
+        df.append(nums[2])          # min, max, DEF, stepped
+    # nombres del enum -> orden de ids; PARAM_DEFS va en el mismo orden
+    enum_n = [por_id[i] for i in range(n)]
+    return enum_n, df, nombres
+
+NAMES, DEF, DISPLAY = _cargar_params(os.path.join(ROOT, 'src', 'params.h'))
+assert len(NAMES) == 37, f'se esperaban 37 parametros, hay {len(NAMES)}'
+
+# Claves cortas usadas en las escenas -> id real (se verifica: clave rara = error)
+CLAVE = {n: n for n in NAMES}
+CLAVE.update({
+    "TRIM": "P_TRIM", "DRIVE": "P_DRIVE", "HPF": "P_HPF", "LPF": "P_LPF",
+    "DYN_IN": "P_DYN_IN", "RATIO": "P_RATIO", "CMP_THR": "P_CMP_THR",
+    "CMP_REL": "P_CMP_REL", "CMP_FATK": "P_CMP_FATK", "EXP_RANGE": "P_EXP_RANGE",
+    "EXP_THR": "P_EXP_THR", "EXP_REL": "P_EXP_REL", "EXP_MODE": "P_EXP_MODE",
+    "EXP_FATK": "P_EXP_FATK", "DYN_TO": "P_DYN_TO", "EQ_IN": "P_EQ_IN",
+    "EQ_SC": "P_EQ_SC", "EQ_PRE": "P_EQ_PRE", "FLT_IN": "P_FLT_IN",
+    "FLT_SC": "P_FLT_SC", "HF_GAIN": "P_HF_GAIN", "HF_FREQ": "P_HF_FREQ",
+    "HF_BELL": "P_HF_BELL", "HMF_GAIN": "P_HMF_GAIN", "HMF_FREQ": "P_HMF_FREQ",
+    "HMF_Q": "P_HMF_Q", "LMF_GAIN": "P_LMF_GAIN", "LMF_FREQ": "P_LMF_FREQ",
+    "LMF_Q": "P_LMF_Q", "LF_GAIN": "P_LF_GAIN", "LF_FREQ": "P_LF_FREQ",
+    "LF_BELL": "P_LF_BELL", "OUT_FADER": "P_OUT_FADER", "POLARITY": "P_POLARITY",
+    "LINK": "P_LINK", "POWER": "P_POWER", "OS": "P_OS",
+})
+# LINK tiene dos filas homonimas en PARAM_DEFS; la del enlace estereo es P_LINK
+def idx(clave):
+    if clave not in CLAVE:
+        raise KeyError(f'parametro desconocido en escena: {clave}')
+    return NAMES.index(CLAVE[clave])
 
 
 def state(**kw):
     v = list(DEF)
     for k, val in kw.items():
-        i = NAMES.index(k)
-        v[i] = val
-    txt = "xxl4ke1 " + " ".join(f"{x:.9g}" for x in v) + "\n"
+        v[idx(k)] = val
+    txt = "xxl4ke2 " + " ".join(f"{x:.9g}" for x in v) + "\n"
     return base64.b64encode(txt.encode()).decode()
 
 
@@ -52,34 +100,34 @@ SCENES = [
     ("2 EQ sweep · bells extremas", "2 EQ: barrido 20-20k con HF bell +12 y LF shelf -12",
      "sweep.wav", 12.0, 12.0,
      dict(EQ_IN=1, HF_GAIN=12, HF_FREQ=4000, HF_BELL=1, LF_GAIN=-12, LF_FREQ=200)),
-    ("3 Filtros · blanco (TO IN)", "3 Filtros: HPF/LPF medios sobre ruido blanco (18/12 dB/oct)",
+    ("3 Filtros · blanco (TO IN)", "3 Filtros: HPF y LPF medios sobre ruido blanco (HPF 18 dB/oct, LPF 12 dB/oct)",
      "noise-white.wav", 26.0, 10.0,
      dict(FLT_IN=1, HPF=0.5, LPF=0.5)),
-    ("4 CMP AUTO · kicks", "4 Comp AUTO: kicks, ratio 4, thr -10, rel 500 ms",
+    ("4 CMP AUTO · kicks", "4 Comp AUTO: kicks, ratio 4, thr -10, rel 500 ms (expander fuera: RANGE 0)",
      "kicks.wav", 38.0, 8.0,
-     dict(DYN_IN=1, CMP_IN=1, RATIO=4, CMP_THR=-10, CMP_REL=0.5, CMP_FATK=0)),
+     dict(DYN_IN=1, RATIO=4, CMP_THR=-10, CMP_REL=0.5, CMP_FATK=0)),
     ("5 CMP FAST · kicks", "5 Comp FAST: mismo ajuste, ataque rápido (A/B con pista 4)",
      "kicks.wav", 48.0, 8.0,
-     dict(DYN_IN=1, CMP_IN=1, RATIO=4, CMP_THR=-10, CMP_REL=0.5, CMP_FATK=1)),
-    ("6 GATE · sala", "6 Gate: cola de sala, thr -25, range 40, histéresis 5 dB",
+     dict(DYN_IN=1, RATIO=4, CMP_THR=-10, CMP_REL=0.5, CMP_FATK=1)),
+    ("6 GATE · sala", "6 Gate: thr -25, range 40. Comp neutralizado con THR +10 (DYN_IN mete los dos)",
      "room-tail.wav", 58.0, 6.0,
-     dict(DYN_IN=1, EXP_IN=1, EXP_MODE=0, EXP_THR=-25, EXP_RANGE=40,
+     dict(DYN_IN=1, CMP_THR=10.0, EXP_MODE=0, EXP_THR=-25, EXP_RANGE=40,
           EXP_REL=0.2, EXP_FATK=1)),
-    ("7 EXPANDER · sala", "7 Expander 2:1 range 20: la misma cola, más suave",
+    ("7 EXPANDER · sala", "7 Expander 2:1 range 20: la misma cola, más suave (comp neutralizado)",
      "room-tail.wav", 66.0, 6.0,
-     dict(DYN_IN=1, EXP_IN=1, EXP_MODE=1, EXP_THR=-30, EXP_RANGE=20,
+     dict(DYN_IN=1, CMP_THR=10.0, EXP_MODE=1, EXP_THR=-30, EXP_RANGE=20,
           EXP_REL=0.2, EXP_FATK=1)),
-    ("8 DRIVE 70% OSx4 · bajo", "8 DRIVE 70 % + OS x4 en bajo: impares + graves gordos",
+    ("8 DRIVE 70% · bajo", "8 DRIVE 70 % en bajo: impares + graves gordos (OFF = pote a 0)",
      "bass-line.wav", 74.0, 8.0,
-     dict(DRIVE=0.7, DRIVE_ON=1, OS=1)),
+     dict(DRIVE=0.7)),
     ("9 MEZCLA A/B · Billie Jean", "9 Mezcla real: SSL suave (TRIM+2, DRIVE 30 %, comp 2:1, EQ +)",
      "mix-billie.wav", 84.0, 30.0,
-     dict(TRIM=2, DRIVE=0.3, DRIVE_ON=1, OS=1, EQ_IN=1, LF_GAIN=2, LF_FREQ=80,
-          HF_GAIN=1.5, HF_FREQ=10000, DYN_IN=1, CMP_IN=1, RATIO=2, CMP_THR=-4,
+     dict(TRIM=2, DRIVE=0.3, EQ_IN=1, LF_GAIN=2, LF_FREQ=80,
+          HF_GAIN=1.5, HF_FREQ=10000, DYN_IN=1, RATIO=2, CMP_THR=-4,
           CMP_REL=0.6)),
-    ("10 MAKE-UP · sine220", "10 Make-up (5 dB): al barrer THR la salida BAJA ~0.3 dB/dB, sin auto-compensar",
+    ("10 MAKE-UP · sine220", "10 Make-up (5 dB): al barrer THR la salida BAJA ~0.17 dB/dB, sin auto-compensar",
      "sine220.wav", 116.0, 8.0,
-     dict(DYN_IN=1, CMP_IN=1, RATIO=8, CMP_THR=-15, CMP_REL=0.5)),
+     dict(DYN_IN=1, RATIO=8, CMP_THR=-15, CMP_REL=0.5)),
 ]
 
 HEADER = """<REAPER_PROJECT 0.1 "7.84/linux-x86_64" 1795802519 0
