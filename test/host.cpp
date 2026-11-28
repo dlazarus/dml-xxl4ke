@@ -223,10 +223,13 @@ int main(int argc, char **argv) {
     prm->get_value(p, P_CMP_THR, &v);
     CHECK(v == -12, "get_value refleja el evento param del host");
 
-    // DYN_IN on: senoidal -3 dBFS, thr -12, R=8, FAST -> mk = full*22/30
-    //   x = +9 > rodilla -> GR = (1-1/8)*9 = 7.875 -> ganancia neta = mk - GR
-    //   (con full=15 sale +3.13 dB; con full=5 sale -4.21 dB)
-    const double wantNet = mkFullDb() * 22.0 / 30.0 - 7.875;
+    // DYN_IN on: senoidal -3 dBFS, thr -12 dBFS (= +6 VU), R=8, FAST.
+    // El make-up se deriva del RANGO del pote (ahora -38..-8 dBFS, o sea -20..+10
+    // VU con 0 dB VU = -18 dBFS): mk = full*(hi - thr)/(hi - lo) = full*4/30.
+    //   x = +9 por encima del umbral -> GR = (1-1/8)*9 = 7.875 -> neta = mk - GR
+    const double hi = PARAM_DEFS[P_CMP_THR].max, lo = PARAM_DEFS[P_CMP_THR].min;
+    const double mk = mkFullDb() * (hi - (-12.0)) / (hi - lo);
+    const double wantNet = mk - 7.875;
     InQueue iq1{}; iq1.n = 1;
     fillEv(iq1.evs[0], P_DYN_IN, 1.0);   // DYN_IN on = compresor + gate/expander
     const clap_input_events_t INQ1 = {&iq1, InQueue::size, InQueue::get};

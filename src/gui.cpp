@@ -131,17 +131,21 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
     cairo_arc(cr, dx, dy, 0.9, 0, 2 * M_PI);
     cairo_fill(cr);
   }
-  // Numeros del dial (fuera de los puntos). Los de las 7h y las 5h (min/max) se
-  // separan hacia los lados, en la misma linea del nombre, como en la mesa:
-  //   "-20  TRIM  +20"  ->  asi el nombre nunca se solapa con los numeros.
-  double tr = r + 9.5;
+  // Numeros del dial.  (Sesion 4, con el frontal de UAD delante: los ANTERIORES
+  // numeros de minimo/maximo se "caian" hacia la linea del nombre, a cy+r+8, y
+  // quedaban desplazados y descolgados de la perilla; ademas las posiciones no
+  // seguian la ley real del pote, asi que unos numeros quedaban juntos y otros
+  // huecos.)  AHORA: todos los numeros van sobre el mismo anillo (r + 12.5, justo
+  // fuera de los puntos de la falda) y en el angulo EXACTO que le da la ley del
+  // mando a ese valor -- las tablas DialTick se han recalculado con la ley real
+  // (hpfHzFromKnob, lpfHzFromKnob, log de cada banda...).  El nombre sigue debajo,
+  // a cy + r + 18, que es 9 px mas abajo: nunca se solapa.
+  double tr = r + 12.5;
   for (int i = 0; i < k.nticks; ++i) {
     const DialTick &t = k.ticks[i];
     if (!t.text) continue;
     double dx, dy;
-    if (t.n <= 0.09) { dx = cx - (r + 10.0); dy = cy + r + 8.0; }
-    else if (t.n >= 0.91) { dx = cx + (r + 10.0); dy = cy + r + 8.0; }
-    else { polar(cx, cy, tr, knobAngleN(t.n), &dx, &dy); }
+    polar(cx, cy, tr, knobAngleN(t.n), &dx, &dy);
     txt(cr, dx, dy, t.text, 5.2, true, 0.82, 0.82, 0.82);
   }
   // nombre del mando, debajo de los numeros de los extremos
@@ -360,10 +364,12 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
       double val = m[c ? 0 : 1];            // 0 = comp, 1 = gate
       const double *col = (c ? grC : gtC)[i];
       bool on = val >= thr;
-      // LED apagado = version tenue del color (como un LED fisico sin alimentar)
-      double r = on ? col[0] : col[0] * 0.22 + 0.03;
-      double g = on ? col[1] : col[1] * 0.22 + 0.03;
-      double b = on ? col[2] : col[2] * 0.22 + 0.03;
+      // LED APAGADO: cuerpo casi negro con un punto del color y BORDE claro, para
+      // que se distinga del fondo del medidor (con el tinte tenue anterior las filas
+      // vacias desaparecian sobre el negro y no se leia la escala).  (Sesion 4.)
+      double r = on ? col[0] : col[0] * 0.10 + 0.012;
+      double g = on ? col[1] : col[1] * 0.10 + 0.012;
+      double b = on ? col[2] : col[2] * 0.10 + 0.012;
       if (on) {                              // halo
         cairo_pattern_t *gl = cairo_pattern_create_radial(cx, yy, 1, cx, yy, lr + 5);
         cairo_pattern_add_color_stop_rgba(gl, 0, col[0], col[1], col[2], 0.45);
@@ -376,9 +382,15 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
       cairo_arc(cr, cx, yy, lr, 0, 2 * M_PI);
       cairo_set_source_rgb(cr, r, g, b);
       cairo_fill(cr);
+      // aro: negro por dentro (da relieve) y un filete claro por fuera, mas visible
+      // cuando el LED esta apagado
       cairo_set_line_width(cr, 0.8);
-      cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+      cairo_set_source_rgba(cr, 0, 0, 0, on ? 0.55 : 0.75);
       cairo_arc(cr, cx, yy, lr, 0, 2 * M_PI);
+      cairo_stroke(cr);
+      cairo_set_line_width(cr, 0.7);
+      cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.16 : 0.30);
+      cairo_arc(cr, cx, yy, lr + 1.0, 0, 2 * M_PI);
       cairo_stroke(cr);
       cairo_arc(cr, cx - lr * 0.26, yy - lr * 0.32, lr * 0.32, 0, 2 * M_PI);
       cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.30 : 0.05);
@@ -416,9 +428,9 @@ void drawMeterLevel(cairo_t *cr, double x, double y, double w, double h,
     bool on = pk >= OLED_THR[i];
     txt(cr, xn, yy, OLED_NUM[i], 5.6, true, 0.86, 0.86, 0.86);
     const double *c = col[i];
-    double r = on ? c[0] : c[0] * 0.22 + 0.03;
-    double g = on ? c[1] : c[1] * 0.22 + 0.03;
-    double b = on ? c[2] : c[2] * 0.22 + 0.03;
+    double r = on ? c[0] : c[0] * 0.10 + 0.012;
+    double g = on ? c[1] : c[1] * 0.10 + 0.012;
+    double b = on ? c[2] : c[2] * 0.10 + 0.012;
     if (on) {
       cairo_pattern_t *gl = cairo_pattern_create_radial(xl, yy, 1, xl, yy, 10);
       cairo_pattern_add_color_stop_rgba(gl, 0, c[0], c[1], c[2], 0.45);
@@ -432,8 +444,12 @@ void drawMeterLevel(cairo_t *cr, double x, double y, double w, double h,
     cairo_set_source_rgb(cr, r, g, b);
     cairo_fill(cr);
     cairo_set_line_width(cr, 0.8);
-    cairo_set_source_rgba(cr, 0, 0, 0, 0.55);
+    cairo_set_source_rgba(cr, 0, 0, 0, on ? 0.55 : 0.75);
     cairo_arc(cr, xl, yy, 4.6, 0, 2 * M_PI);
+    cairo_stroke(cr);
+    cairo_set_line_width(cr, 0.7);
+    cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.16 : 0.30);
+    cairo_arc(cr, xl, yy, 5.6, 0, 2 * M_PI);
     cairo_stroke(cr);
     cairo_arc(cr, xl - 1.2, yy - 1.5, 1.5, 0, 2 * M_PI);
     cairo_set_source_rgba(cr, 1, 1, 1, on ? 0.30 : 0.05);

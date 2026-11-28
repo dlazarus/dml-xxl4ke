@@ -272,3 +272,77 @@ TRIM +20 el log dice `pk=+0.03 dBFS, ovl=1` y la tira LEVEL se ve encendida hast
 la fila 0; con RATIO al máximo y umbral −12, `comp=3.4 dB` y se enciende el LED de
 **3 dB de la columna COMP** bajo la tecla GATE/EXP. La columna GATE queda apagada
 (ese scene no dispara el expansor) ✓.
+
+## Sesión 4 — alineación VU, defaults, números de dial y contraste de LEDs
+
+Cinco ajustes pedidos tras escuchar/ver el plugin en REAPER (28-nov). Todos con
+check en sondeo; `probe_mk` y `probe_dyn_curve` reexpresados en el dominio nuevo.
+
+### 0 dB VU = −18 dBFS (probe_dyn_curve)
+
+El pote de umbral se serigrafiaba en dBFS: "0" quería decir 0 dBFS y una pista
+normal nunca lo alcanzaba (queja: "cuesta que empiece a comprimir pistas bajas").
+Se desplazan 18 dB **solo la lectura**, no la física:
+
+| dial | interno dBFS | VU serigrafiado |
+|---|---|---|
+| comp arriba | −8 | +10 |
+| comp centro | −23 | −5 |
+| comp abajo | −38 | −20 |
+| exp | −48…−8 | −30…+10 |
+
+```
+  ok : texto del host: -18 dBFS se lee "+0.0 dB VU" (comp y gate)
+  ok : rango del pote de umbral: -38..-8 dBFS = -20..+10 VU
+  ok : 0 VU: una pista con RMS -12 dBFS comprimimos      got=  6.78 dB de GR
+  ok : dial al maximo (+10 VU = -8 dBFS): casi no comprime got= 0.26 dB
+  ok : gate 0 VU: senal por encima pasa SIN tocarla       got=-15.01 dBFS RMS
+  ok : gate 0 VU: senal 17 dB bajo el umbral se cierra    got=-53.98 dBFS
+```
+
+El make-up se calcula ahora sobre `PARAM_DEFS[P_CMP_THR].min/max` en vez de las
+constantes ±: con el desplazamiento habría dado 3.67 dB donde tocan 0.67 (el
+`host.cpp` lo detectó: medido −7.23 dB frente al −4.21 previsto con la formula
+vieja; la física estaba bien, la fórmula del test estaba en el dominio viejo).
+
+Ojo con las trampas de medida al escribir estos checks:
+- una senoidal de **pico** −12 dBFS tiene **RMS** −15.01 dBFS (−3.01 dB); comparar
+  el RMS con el nivel de pico da un "gate cierra" falso de 3 dB;
+- con el umbral 4 dB por encima de la señal la rodilla over‑easy (W = 6 dB) aún
+  da ~0.26 dB de GR: "no comprime" tiene que ser "< 0.6 dB", no "< 0.05".
+
+### Defaults (sesión 4)
+
+Panel izquierdo al mínimo, EQ al centro, TRIM/OUT 0, DRIVE OFF. Las frecuencias al
+**centro logarítmico** (lo que cae en las 12 h de un pote log no es la media
+aritmética): HF 4900, HMF 2050, LMF 707, LF 116 Hz; Q 1.75 (centro de 0.5..3).
+Ratio 1, releases 0.1 s, Cmp THR +10 VU (neutro), Exp THR −30 VU.
+
+### Salida −20..+20 dB
+
+Antes −80..+10. Simétrico como el TRIM; el −inf lo hace `Power` (bypass).
+
+### Números de dial (bug visual)
+
+Los extremos se bajaban a la línea del nombre (`cy + r + 8`) y las tablas `DialTick`
+iban "a ojo" (0.25/0.5/0.75). Con leyes log los números se apiñaban/asimétricos y
+los de las perillas bajas se solapaban. Solución: un solo anillo a `r + 12.5` y
+posiciones calculadas con **la ley real del mando**. Detalle y series, en ESPEC §3.3.1.
+
+Tropezón: en el HPF, "20" y "OUT" caían exactamente en n = 0 → se pintaban
+encima (`OUT20`). Marcas en la misma posición, fuera.
+
+### LEDs apagados
+
+`color*0.22+0.03` sobre el negro del medidor = invisible (no se leía la escala de
+filas vacías). Ahora `color*0.10+0.012` + filete blanco 0.30 a r+1. Se comprueba
+en `gui_preview.png` (columna GATE con 2 LEDs encendidos de 5, las tres de arriba
+se ven ahora como círculos vacíos).
+
+### Sondeos tocados
+
+- `probe_mk`: barre `PARAM_DEFS[P_CMP_THR].max..min` (−8…−38 dBFS) y pinta VU; la
+  caída total del barrido sigue siendo `(1−1/R−k)·30 = 10 dB` porque el recorrido
+  mide lo mismo.
+- `host.cpp`: `wantNet` derivado del rango (mk = full·(hi−thr)/(hi−lo)).
+- `probe_dyn_curve`: +6 checks de alineación VU.

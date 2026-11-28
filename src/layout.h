@@ -100,46 +100,117 @@ static inline double linPos(double mn, double mx, double v) { return (v - mn) / 
 // ---- diales (serigrafía numerada) ------------------------------------------
 // TRIM y ganancias: posiciones lineales; las marcas ±15 caen donde caen con
 // rango ±18 (la mesa marca ±15 en shelf y ±18 en bell).
-static const DialTick D_TRIM[]  = { {"-20", 0.0}, {"-10", 0.25}, {"0", 0.5},
-                                    {"+10", 0.75}, {"+20", 1.0} };
-static const DialTick D_DRIVE[] = { {"OFF", 0.0}, {"MAX", 1.0} };
-static const DialTick D_GAIN[]  = { {"-15", 0.0833}, {"-6", 0.3333}, {"0", 0.5},
-                                    {"+6", 0.6667}, {"+15", 0.9167} };
-// HPF 20->500 Hz (ley log): OUT junto al minimo (20 Hz), 500 arriba a la derecha
-static const DialTick D_HPF[]   = { {"OUT", 0.0}, {"50", 0.346}, {"100", 0.515},
-                                    {"200", 0.729}, {"500", 1.0} };
-// LPF INVERTIDO: OUT junto a la cutoff mas alta (minima afectacion) y 3 kHz al
-// fondo del recorrido.  n = 1 - logPos(3000, 22000, f)
-static const DialTick D_LPF[]   = { {"OUT", 0.0}, {"12k", 0.304}, {"6k", 0.687},
-                                    {"4k", 0.854}, {"3k", 1.0} };
-// RATIO 1..20 en ley log (LIMIT/inf al fondo)
-static const DialTick D_RATIO[] = { {"1", 0.0}, {"2", 0.231}, {"5", 0.539},
-                                    {"10", 0.771}, {"\u221e", 1.0} };
-// THRESHOLD invertido (ley de consola): +10 a las 7h, -20 a las 5h
-static const DialTick D_THR[]   = { {"+10", 0.0}, {"+5", 0.167}, {"0", 0.333},
-                                    {"-10", 0.667}, {"-20", 1.0} };
-// RELEASE 0.1..4 s en ley log
-static const DialTick D_REL[]   = { {".1", 0.0}, {".5", 0.436}, {"1", 0.624},
-                                    {"2", 0.812}, {"4", 1.0} };
-static const DialTick D_EXPTHR[]= { {"-30", 0.0}, {"-20", 0.25}, {"-10", 0.5},
-                                    {"0", 0.75}, {"+10", 1.0} };
-static const DialTick D_RANGE[] = { {"0", 0.0}, {"10", 0.25}, {"20", 0.5},
-                                    {"30", 0.75}, {"40", 1.0} };
-// Frecuencias de banda = frontal de consola (CIRCUITO §3 S2/S5), ley log
-static const DialTick D_LFF[]   = { {"30", 0.0}, {"50", 0.135}, {"100", 0.454},
-                                    {"200", 0.740}, {"450", 1.0} };
-static const DialTick D_LMF[]   = { {".2", 0.0}, {".5", 0.321}, {"1", 0.644},
-                                    {"2", 0.861}, {"2.5", 1.0} };
-static const DialTick D_HMF[]   = { {".6", 0.0}, {"1.5", 0.308}, {"3", 0.617},
-                                    {"5", 0.856}, {"7", 1.0} };
-static const DialTick D_HFF[]   = { {"1.5", 0.0}, {"4", 0.452}, {"8", 0.707},
-                                    {"16", 1.0} };
-// Q INVERTIDO (3 a la izquierda, 0.5 a la derecha) — techo 3.0, no 4.5
-static const DialTick D_Q[]     = { {"3", 0.0}, {"2", 0.4}, {"1.5", 0.6},
-                                    {"1", 0.8}, {".5", 1.0} };
-static const DialTick D_OUT[]   = { {"-inf", 0.0}, {"-20", 0.667}, {"0", 0.889},
-                                    {"+10", 1.0} };
+// TRIM y SALIDA: lineales +-20 dB
+static const DialTick D_TRIM[] = {                                     {"-20", 0.0000},
+                                    {"-10", 0.2500},
+                                    {"0", 0.5000},
+                                    {"+10", 0.7500},
+                                    {"+20", 1.0000} };
 
+// DRIVE: 0 = OFF (las 7 h)
+static const DialTick D_DRIVE[] = {                                     {"OFF", 0.0000},
+                                    {"MAX", 1.0000} };
+
+// Ganancias EQ: recorrido +-18 dB (la mesa serigrafia +-15)
+static const DialTick D_GAIN[] = {                                     {"-15", 0.0833},
+                                    {"-6", 0.3333},
+                                    {"0", 0.5000},
+                                    {"+6", 0.6667},
+                                    {"+15", 0.9167} };
+
+// HPF 20..500 Hz con la SERIGRAFIA DE LA MESA (20 70 120 200 350 500 + OUT) y la ley log exacta
+static const DialTick D_HPF[] = {                                     {"OUT", 0.0000},   // (20 Hz ES el fondo del recorrido: no se repite, se solapaba con OUT)
+                                    {"70", 0.3892},
+                                    {"120", 0.5566},
+                                    {"200", 0.7153},
+                                    {"350", 0.8892},
+                                    {"500", 1.0000} };
+
+// LPF INVERTIDO (OUT=22 kHz en las 7 h, 3 kHz en las 5 h) con serigrafia 12 8 6 4 3 kHz
+static const DialTick D_LPF[] = {                                     {"OUT", 0.0000},
+                                    {"12k", 0.3042},
+                                    {"8k", 0.5077},
+                                    {"6k", 0.6521},
+                                    {"4k", 0.8556},
+                                    {"3k", 1.0000} };
+
+// RATIO 1..20 en ley log: pasos 1 2 4 8 16 como la mesa, fondo 20:1 (LIMIT)
+static const DialTick D_RATIO[] = {                                     {"1", 0.0000},
+                                    {"2", 0.2314},
+                                    {"4", 0.4628},
+                                    {"8", 0.6941},
+                                    {"16", 0.9255},
+                                    {"20", 1.0000} };
+
+// THRESHOLD del compresor, serigrafiado en VU (0 VU = -18 dBFS), ley invertida
+static const DialTick D_THR[] = {                                     {"+10", 0.0000},
+                                    {"+5", 0.1667},
+                                    {"0", 0.3333},
+                                    {"-10", 0.6667},
+                                    {"-20", 1.0000} };
+
+// RELEASE 0.1..4 s, ley log exacta
+static const DialTick D_REL[] = {                                     {".1", 0.0000},
+                                    {".5", 0.4363},
+                                    {"1", 0.6242},
+                                    {"2", 0.8121},
+                                    {"4", 1.0000} };
+
+// THRESHOLD del expansor/gate, en VU (0 VU = -18 dBFS), lineal
+static const DialTick D_EXPTHR[] = {                                     {"-30", 0.0000},
+                                    {"-20", 0.2500},
+                                    {"-10", 0.5000},
+                                    {"0", 0.7500},
+                                    {"+10", 1.0000} };
+
+// RANGE 0..40 dB, lineal
+static const DialTick D_RANGE[] = {                                     {"0", 0.0000},
+                                    {"10", 0.2500},
+                                    {"20", 0.5000},
+                                    {"30", 0.7500},
+                                    {"40", 1.0000} };
+
+// Frecuencia de GRAVES 30..450 Hz (serigrafia de la mesa, 6 numeros), ley log exacta
+static const DialTick D_LFF[] = {                                     {"30", 0.0000},
+                                    {"50", 0.1886},
+                                    {"100", 0.4446},
+                                    {"200", 0.7005},
+                                    {"300", 0.8503},
+                                    {"450", 1.0000} };
+
+// LMF 200..2500 Hz, ley log exacta
+static const DialTick D_LMF[] = {                                     {".2", 0.0000},
+                                    {".5", 0.3628},
+                                    {"1", 0.6372},
+                                    {"2", 0.9117},
+                                    {"2.5", 1.0000} };
+
+// HMF 600..7000 Hz, ley log exacta
+static const DialTick D_HMF[] = {                                     {".6", 0.0000},
+                                    {"1.5", 0.3730},
+                                    {"3", 0.6551},
+                                    {"5", 0.8630},
+                                    {"7", 1.0000} };
+
+// HF 1500..16000 Hz, ley log exacta
+static const DialTick D_HFF[] = {                                     {"1.5", 0.0000},
+                                    {"4", 0.4144},
+                                    {"8", 0.7072},
+                                    {"16", 1.0000} };
+
+// Q INVERTIDO (3 en las 7 h, 0.5 en las 5 h) - techo 3.0
+static const DialTick D_Q[] = {                                     {"3", 0.0000},
+                                    {"2", 0.4000},
+                                    {"1.5", 0.6000},
+                                    {"1", 0.8000},
+                                    {".5", 1.0000} };
+
+// SALIDA -20..+20 dB, igual que el TRIM (sesion 4: se quita el -inf)
+static const DialTick D_OUT[] = {                                     {"-20", 0.0000},
+                                    {"-10", 0.2500},
+                                    {"0", 0.5000},
+                                    {"+10", 0.7500},
+                                    {"+20", 1.0000} };
 // columnas de panel
 #define PC_L(p) ((p) * PANEL_W + 38.0)
 #define PC_R(p) ((p) * PANEL_W + 98.0)
@@ -169,11 +240,11 @@ static const KnobUI KNOBS[] = {
   // THRESHOLD, GATE/EXP y las dos tiras de LED de reduccion.
   { P_FLT_SC,   PC_L(0), 44.0,  10, "DYN SC",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_LPF,      PC_L(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 5 },
-  { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 5 },
+  { P_LPF,      PC_L(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 6 },
+  { P_HPF,      PC_R(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 6 },
 
   // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
-  { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 5 },
+  { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 6 },
   { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
   { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
   { P_CMP_FATK, 12.0,    274.0, 10, "F.ATK",     KC_WHITE,  4, 11, TAP_LIN, nullptr, 0 },
@@ -213,7 +284,7 @@ static const KnobUI KNOBS[] = {
   { P_LMF_FREQ, PC_R(1), 311.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
   { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
 
-  { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 5 },
+  { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 6 },
   { P_LF_GAIN,  PC_L(1), 422.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
   { P_LF_BELL,  PC_R(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   // ruteo del EQ (fila inferior)

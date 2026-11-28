@@ -75,13 +75,13 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 2 | HPF Freq | 0 (=OUT/20 Hz) … 1 (500 Hz) | 0 |
 | 3 | LPF Freq — **ley invertida** | 0 (=OUT/22 kHz) … 1 (3 kHz) | 0 |
 | 4 | Dyn In (mete compresor **y** puerta/expander) | 0/1 | 0 |
-| 5 | Ratio | 1..20 (≥16 ≈ ∞/limitador) | 2 |
-| 6 | Cmp Threshold | +10..−20 dB (ley invertida en el dial) | 0 |
-| 7 | Cmp Release | 0.1..4 s | 0.5 |
+| 5 | Ratio | 1..20 (≥16 ≈ ∞/limitador) | **1** (dial al mínimo) |
+| 6 | Cmp Threshold | **−38..−8 dBFS = −20..+10 dB VU** (0 dB VU = −18 dBFS; dial invertido) | **+10 VU** |
+| 7 | Cmp Release | 0.1..4 s | **0.1** (dial al mínimo) |
 | 8 | Cmp Fast Attack | 0 = AUTO, 1 = FAST | 0 |
 | 9 | Exp Range | 0..40 dB | 0 |
-| 10 | Exp Threshold | −30..+10 dB | −20 |
-| 11 | Exp Release | 0.1..4 s | 0.2 |
+| 10 | Exp Threshold | **−48..−8 dBFS = −30..+10 dB VU** | **−30 VU** (dial al mínimo) |
+| 11 | Exp Release | 0.1..4 s | **0.1** (dial al mínimo) |
 | 12 | Exp Gate/Exp | 0 = GATE, 1 = EXPAND | 0 |
 | 13 | Exp Fast Attack | 0 = AUTO, 1 = FAST | 0 |
 | 14 | Dynamics To | 0 = DYN, 1 = E (post-EQ), 2 = KEY | 0 |
@@ -91,22 +91,65 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 18 | Filters To Input | 0/1 | 0 |
 | 19 | Filters Dyn SC | 0/1 | 0 |
 | 20 | HF Gain | ±15 dB (shelf) | 0 |
-| 21 | HF Freq | **1500..16000 Hz** (frontal de consola) | 10000 |
+| 21 | HF Freq | **1500..16000 Hz** (frontal de consola) | 4900 (centro log = 12 h) |
 | 22 | HF Bell | 0 = shelf, 1 = bell | 0 |
 | 23 | HMF Gain | ±18 dB | 0 |
-| 24 | HMF Freq | **600..7000 Hz** | 3000 |
-| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda) | 1.4 |
+| 24 | HMF Freq | **600..7000 Hz** | 2050 (centro log = 12 h) |
+| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda) | 1.75 (12 h) |
 | 26 | LMF Gain | ±18 dB | 0 |
-| 27 | LMF Freq | **200..2500 Hz** | 1000 |
-| 28 | LMF Q | **0.5..3** (dial invertido) | 1.4 |
+| 27 | LMF Freq | **200..2500 Hz** | 707 (centro log = 12 h) |
+| 28 | LMF Q | **0.5..3** (dial invertido) | 1.75 (12 h) |
 | 29 | LF Gain | ±15 dB (shelf) | 0 |
-| 30 | LF Freq | **30..450 Hz** | 100 |
+| 30 | LF Freq | **30..450 Hz** | 116 (centro log = 12 h) |
 | 31 | LF Bell | 0 = shelf, 1 = bell | 0 |
-| 32 | Output Fader | −80 (=−inf)..+10 dB | 0 |
+| 32 | Output Fader | **−20..+20 dB** (igual que el TRIM; sin −inf) | 0 |
 | 33 | Polarity | 0/1 | 0 |
 | 34 | Link | 0/1 | 1 |
 | 35 | Power (bypass) | 0/1 | 1 |
 | 36 | Oversample ×4 (decorativo) | 0/1 | 0 |
+
+### 2.1 Alineación de niveles: 0 dB VU = −18 dBFS (sesión 4)
+
+El usuario pidió que **0 dB VU caiga en −18 dBFS** (referencia SMPTE/EBU de la
+mesa) y que con "pistas algo bajas" se pueda comprime­r y gating.  Antes el pote
+de umbral se serigrafiaba en dBFS puros: el dial en 0 significaba "0 dBFS", y una
+pista normal (RMS −18 dBFS) no llegaba nunca al umbral.
+
+**Decisión**: el **valor interno del parámetro sigue siendo dBFS** (toda la ley de
+dinámica queda intacta), pero el recorrido del pote se desplaza 18 dB y el texto
+que ve el host y la serigrafía se dan en **VU**:
+
+| dial | valor interno (dBFS) | VU |
+|---|---|---|
+| Cmp THRESHOLD arriba (las 7 h) | −8 | **+10** |
+| Cmp THRESHOLD centro | −23 | **−5** |
+| Cmp THRESHOLD abajo (las 5 h) | −38 | **−20** |
+| Exp THRESHOLD | −48 … −8 | **−30 … +10** |
+
+`paramToText()` imprime `%+.1f dB VU` sumando 18; la serigrafía del frontal usa
+los números VU.  El make-up se deriva del **rango del parámetro** (`PARAM_DEFS`),
+no de constantes, para que el desplazamiento no rompa la ley (sigue 0 dB arriba y
+`MK_FULL_DB` = +5 dB abajo).
+
+Medido en `probe_dyn_curve`: senoidal con pico −9 dBFS (RMS −12) con el dial en
+**0 VU → GR = 6.8 dB**; con el dial arriba (+10 VU = −8 dBFS) **GR = 0.26 dB** (solo
+roza la rodilla).  Puerta con dial 0 VU: señal a −12 dBFS pasa sin tocarla
+(−15.01 dBFS RMS), señal a −32 dBFS se cierra a −54 dBFS con RANGE 20.
+
+### 2.2 Defaults de fábrica (sesión 4)
+
+Petición del usuario: **todas las perillas del panel izquierdo al mínimo (las
+7 h)**, **todas las del EQ al centro (las 12 h)**, TRIM 0, DRIVE OFF, SALIDA 0.
+En concreto cambian: Ratio 2→**1**, Cmp Release 0.5→**0.1**, Exp Release 0.2→**0.1**,
+Cmp Threshold →**+10 VU** (neutro, no comprime), Exp Threshold →**−30 VU** (puerta
+cerrada del todo pero RANGE 0 = sin efecto), y las frecuencias del EQ al **centro
+logarítmico** de su rango (4900 / 2050 / 707 / 116 Hz) y las Q a **1.75**, que es
+lo que corresponde a las 12 h en sus leyes.
+
+### 2.3 Recorrido de salida
+
+`Output Fader` pasa de −80..+10 dB a **−20..+20 dB**, simétrico como el TRIM, con
+0 en las 12 h.  Se quita el −inf del pote (el bypass lo hace `Power`).
 
 **37 parámetros** (antes 40). Fuera `Cmp In`, `Exp In` y `Drive On`:
 en la mesa **DYN_IN mete las dos secciones de golpe** (para oír solo la puerta se
@@ -202,8 +245,51 @@ Dos detalles copiados de la mesa/UAD:
 - Las leyes invertidas (THRESHOLD, Q, LPF) se manejan con `TAP_INV/TAP_INVLOG`
   en `knobPos()/knobVal()`: arrastrar hacia arriba siempre = girar a la derecha,
   aunque el valor interno baje.
-- Cabeceras de sección con **línea blanca** y **números en la falda** de cada dial.
+- Cabeceras de sección con **línea blanca**.
 - Render offscreen: `gui_default.png`, `gui_preview.png` (como en los proyectos previos).
+
+### 3.3.1 Números del dial (arreglado en la sesión 4)
+
+Estado anterior, que el usuario señaló como fallo: **los números de las perillas
+de abajo salían desplazados, unos se perdían y otros sobraban**.  La causa era
+doble:
+
+1. `drawKnob()` trataba los extremos (`n <= 0.09` y `n >= 0.91`) con una posición
+   especial: los bajaba a `cy + r + 8`, la misma línea del nombre.  En las perillas
+   apretadas contra el vecino esos dos números se salían del arco y se solapaban
+   con el nombre o con el dial de al lado.
+2. Las tablas `DialTick` tenían posiciones **a ojo** (0.25, 0.5, 0.75…) que no
+   seguían la ley real del pote.  Con leyes logarítmicas (Hz, release, ratio) los
+   números se apiñaban en un lado y dejaban huecos en el otro; además faltaban
+   marcas y alguna sobraba.
+
+Ahora: **todos los números van sobre el mismo anillo**, a `r + 12.5` (justo fuera
+de los puntos de la falda), en el ángulo que resulta de aplicar la **ley exacta**
+del mando a ese valor.  Las tablas se han recalculado con las mismas funciones del
+DSP (`hpfHzFromKnob`, `lpfHzFromKnob`, log de cada banda, `TAP_INV` de umbral y Q),
+así que un número cae donde el puntero señala ese valor.  El nombre queda a
+`cy + r + 18`, 9 px más abajo: ya no se solapa nunca.
+
+Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
+
+| mando | números (7 h → 5 h) |
+|---|---|
+| TRIM / OUTPUT | −20, −10, 0, +10, +20 |
+| LPF (invertido) | OUT, 12k, 8k, 6k, 4k, 3k |
+| HPF | OUT, 70, 120, 200, 350, 500 |
+| RATIO | 1, 2, 4, 8, 16, 20 |
+| THRESHOLD comp (VU, invertido) | +10, +5, 0, −10, −20 |
+| RELEASE | .1, .5, 1, 2, 4 |
+| THRESHOLD exp (VU) | −30, −20, −10, 0, +10 |
+| RANGE | 0, 10, 20, 30, 40 |
+| GANANCIAS EQ | −15, −6, 0, +6, +15 |
+| LF Hz | 30, 50, 100, 200, 300, 450 |
+| LMF / HMF / HF kHz | .2 .5 1 2 2.5 / .6 1.5 3 5 7 / 1.5 4 8 16 |
+| Q (invertido) | 3, 2, 1.5, 1, .5 |
+
+En el HPF se quitó el "20": 20 Hz es el fondo del recorrido y **se solapaba con
+OUT** (salía `O̶U̶T̶2̶0̶` ilegible).  La lección, apuntada en CALIBRACION: dos marcas
+en la misma posición `n` se pintan una encima de otra, hay que deduplicar.
 
 ### 3.4 Medidores (dos tiras)
 
@@ -217,6 +303,12 @@ Dos detalles copiados de la mesa/UAD:
   Siete LEDs **+6 / 0 / −6 / −12 / −18 / −24 / −30 dBFS** con el peak de SALIDA
   (`m[3]`): seguidor de pico con decaimiento 0.9995/muestra (~190 dB/s, cae al
   suelo −140 dB en ~0,6 s) y LED **OVL** aparte (retención 250 ms).
+- **LEDs apagados (sesión 4)**: el tinte anterior (`color*0.22 + 0.03`) sobre el
+  fondo negro del medidor era prácticamente invisible, así que las filas vacías
+  desaparecían y no se leía la escala.  Ahora el LED apagado es cuerpo casi negro
+  (`color*0.10 + 0.012`) con un **filete claro** alrededor (`rgba(1,1,1,0.30)` a
+  r+1), que dibuja la posición de los LEDs que no llegan.  Encendido, el filete baja
+  a 0.16 para no perder el brillo.
 - `UiSink::meters(double m[4])`: `m[0]` comp, `m[1]` gate, `m[2]` OVL, `m[3]`
   peak de salida en dB. El lazo X11 redibuja cuando cambia alguna tira (>0,02 dB)
   o el nivel (>0,5 dB), como mucho cada 38 ms.

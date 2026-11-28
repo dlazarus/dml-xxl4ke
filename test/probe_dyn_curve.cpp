@@ -4,6 +4,7 @@
 #include "dsp.h"
 #include <cstdio>
 #include <cmath>
+#include <cstring>
 
 static int fails = 0;
 static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
@@ -69,6 +70,65 @@ int main() {
     double gr = steadyGr(14, 0, 20);
     double want = 0.95 * 14;   // (1-1/20)*x (x=14 fuera de rodilla)
     CHECK(std::fabs(gr - want) < 1.0, "limitador R=20: GR ~ 0.95*x", gr, want, 1.0);
+  }
+
+  // ---- alineacion 0 dB VU = -18 dBFS (sesion 4) ----------------------------
+  // El pote sigue guardando dBFS (asi toda la ley anterior sigue intacta), pero la
+  // serigrafia y el texto del host dan VU. Y, sobre todo, el umbral efectivo queda
+  // 18 dB antes: con el dial en "0" una pista de nivel normal ya comprime, que era
+  // la queja del usuario ("cuesta que empiece a comprimir pistas algo bajas").
+  {
+    char b1[64], b2[64];
+    paramToText(P_CMP_THR, -18.0, b1, sizeof b1);
+    paramToText(P_EXP_THR, -18.0, b2, sizeof b2);
+    CHECK(std::strcmp(b1, "+0.0 dB VU") == 0 && std::strcmp(b2, "+0.0 dB VU") == 0,
+          "texto del host: -18 dBFS se lee \"+0.0 dB VU\" (comp y gate)",
+          (b1[0] == '+' ? 1.0 : 0.0), 1.0, 0.01);
+    CHECK(std::fabs(PARAM_DEFS[P_CMP_THR].min + 38.0) < 1e-9 &&
+          std::fabs(PARAM_DEFS[P_CMP_THR].max + 8.0) < 1e-9,
+          "rango del pote de umbral: -38..-8 dBFS = -20..+10 VU",
+          PARAM_DEFS[P_CMP_THR].max, -8.0, 1e-9);
+
+    // Senal de nivel "normal" (senoidal con pico -9 dBFS -> RMS -12 dBFS):
+    double gr0  = steadyGr(-9.0, -18.0, 4.0);                        // dial  0 VU
+    double grHi = steadyGr(-9.0, PARAM_DEFS[P_CMP_THR].max, 4.0);    // dial arriba
+    CHECK(gr0 > 2.0, "0 VU: una pista con RMS -12 dBFS comprimimos", gr0, 3.0, 6.0);
+    // con el dial arriba (-8 dBFS) la senal cae 4 dB bajo el umbral: dentro de la
+    // rodilla over-easy (W=6) queda un resto minimo, no compresion de verdad
+    CHECK(grHi < 0.6, "dial al maximo (+10 VU = -8 dBFS): esa pista casi no comprime",
+          grHi, 0.3, 0.6);
+
+    // Gate con el mismo criterio: dial 0 VU = -18 dBFS
+    {
+      const double sr2 = 44100.0; const int N2 = 256;
+      static double i2[N2], o2[N2], o3[N2];
+      double *ins2[2] = { i2, i2 }; double *outs2[2] = { o2, o3 };
+      XxlDSP g; g.setSampleRate(sr2); g.reset();
+      double pv2[P_NPARAMS];
+      for (int i = 0; i < P_NPARAMS; ++i) pv2[i] = PARAM_DEFS[i].def;
+      pv2[P_DYN_IN] = 1; pv2[P_CMP_THR] = PARAM_DEFS[P_CMP_THR].max;  // comp fuera de juego
+      pv2[P_EXP_MODE] = 0; pv2[P_EXP_THR] = -18.0;                    // GATE, umbral 0 VU
+      pv2[P_EXP_RANGE] = 20.0; pv2[P_EXP_REL] = 0.05; pv2[P_EXP_FATK] = 1;
+      g.refresh(pv2);
+      auto rmsDb = [&](double amp) {
+        double ph = 0.0, acc = 0.0; int nb = 0;
+        for (int k = 0; k < 80; ++k) {
+          for (int i = 0; i < N2; ++i) i2[i] = amp * sin(2 * M_PI * 997.0 * (ph++) / sr2);
+          g.process(ins2, outs2, N2);
+          if (k >= 10) { for (int i = 0; i < N2; ++i) acc += o2[i] * o2[i]; ++nb; }
+        }
+        return 20.0 * log10(sqrt(acc / (double)(nb * N2)) + 1e-12);
+      };
+      // OJO: rmsDb mide RMS de la senoidal; una senoidal de PICO -12 dBFS tiene
+      // RMS -15.01 dBFS (-3.01 dB). El gate abierto no debe tocarla.
+      double loud = rmsDb(pow(10.0, -12.0 / 20.0));     // pico -12 -> RMS -15.0
+      double soft = rmsDb(pow(10.0, -32.0 / 20.0));     // pico -32 -> RMS -35.0
+      CHECK(std::fabs(loud + 15.01) < 1.0, "gate 0 VU: senal por encima pasa SIN tocarla",
+            loud, -15.01, 1.0);
+      // RMS de entrada -35.01; con la puerta cerrada y RANGE 20 -> ~-55 dBFS
+      CHECK(soft < -48.0, "gate 0 VU: senal 17 dB bajo el umbral se cierra (RANGE 20)",
+            soft, -55.0, 7.0);
+    }
   }
 
   printf(fails ? "\nprobe_dyn_curve: HAY FALLOS\n" : "\nprobe_dyn_curve: TODO OK\n");

@@ -281,8 +281,12 @@ static inline double mkFullDb() {
 }
 
 static inline double makeupFromThr(double thr) {
+  // El rango del pote cambia con la alinhacion VU (0 VU = -18 dBFS): en dBFS el
+  // recorrido va de -8 (= +10 VU, arriba) a -38 (= -20 VU, abajo).  Se deriva del
+  // propio PARAM_DEFS para que no vuelva a quedar un maximo/minimo hardcodeado.
   double full = mkFullDb();
-  double mk = full * (10.0 - thr) / 30.0;
+  double hi = PARAM_DEFS[P_CMP_THR].max, lo = PARAM_DEFS[P_CMP_THR].min;
+  double mk = full * (hi - thr) / (hi - lo);
   if (mk < 0) mk = 0; if (mk > full) mk = full;
   return mk;
 }

@@ -74,14 +74,19 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "LPF Freq",          0.0,    1.0,   0.0, false },   // 0 = OUT (ley invertida)
   { "Dynamics In",       0.0,    1.0,   0.0, true  },   // comp + gate/exp a la vez
   { "Dynamics To",       0.0,    2.0,   0.0, true  },
-  { "Ratio",             1.0,   20.0,   2.0, false },
-  { "Cmp Threshold",   -20.0,   10.0,   0.0, false },
-  { "Cmp Release",       0.1,    4.0,   0.5, false },
+  { "Ratio",             1.0,   20.0,   1.0, false },   // dial al minimo = 1:1
+  // UMBRALES: el valor interno es dBFS, pero la serigrafia y el display del host
+  // dan VU con la alinhacion de la mesa  0 dB VU = -18 dBFS  (SMPTE/EBU).  Es decir
+  // dial "0" => -18 dBFS, dial "+10" => -8 dBFS, dial "-20" => -38 dBFS.  Sin este
+  // desplazamiento la unidad apenas comprimia pistas de nivel normal (queja de
+  // escucha del usuario en la sesion 4).
+  { "Cmp Threshold",   -38.0,   -8.0,  -8.0, false },   // -20..+10 VU; def = +10 VU
+  { "Cmp Release",       0.1,    4.0,   0.1, false },   // dial al minimo
   { "Cmp Fast Attack",   0.0,    1.0,   0.0, true  },
   { "Gate Expander",     0.0,    1.0,   0.0, true  },   // 0 GATE / 1 EXP
-  { "Exp Threshold",   -30.0,   10.0, -20.0, false },
-  { "Exp Range",         0.0,   40.0,   0.0, false },
-  { "Exp Release",       0.1,    4.0,   0.2, false },
+  { "Exp Threshold",   -48.0,   -8.0, -48.0, false },   // -30..+10 VU; def = -30 VU
+  { "Exp Range",         0.0,   40.0,   0.0, false },   // dial al minimo
+  { "Exp Release",       0.1,    4.0,   0.1, false },   // dial al minimo
   { "Exp Fast Attack",   0.0,    1.0,   0.0, true  },
   { "Link",              0.0,    1.0,   1.0, true  },
   { "Eq In",             0.0,    1.0,   1.0, true  },
@@ -90,18 +95,18 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Filters To Input",  0.0,    1.0,   0.0, true  },
   { "Filters Dyn SC",    0.0,    1.0,   0.0, true  },
   { "HF Gain",         -18.0,   18.0,   0.0, false },
-  { "HF Freq",        1500.0, 16000.0, 8000.0, false },
+  { "HF Freq",        1500.0, 16000.0, 4900.0, false },  // centro logaritmo (12 h)
   { "HF Bell",           0.0,    1.0,   0.0, true  },
   { "HMF Gain",        -18.0,   18.0,   0.0, false },
-  { "HMF Freq",        600.0, 7000.0, 3000.0, false },
-  { "HMF Q",             0.5,    3.0,   1.4, false },   // GUI invertida: 3 a la izq.
+  { "HMF Freq",        600.0, 7000.0, 2050.0, false },  // centro logaritmo (12 h)
+  { "HMF Q",             0.5,    3.0,   1.75, false },  // centro del recorrido (12 h)
   { "LMF Gain",        -18.0,   18.0,   0.0, false },
-  { "LMF Freq",        200.0, 2500.0, 1000.0, false },
-  { "LMF Q",             0.5,    3.0,   1.4, false },   // GUI invertida: 3 a la izq.
+  { "LMF Freq",        200.0, 2500.0,  707.0, false },  // centro logaritmo (12 h)
+  { "LMF Q",             0.5,    3.0,   1.75, false },  // centro del recorrido (12 h)
   { "LF Gain",         -18.0,   18.0,   0.0, false },
-  { "LF Freq",          30.0,  450.0, 100.0, false },
+  { "LF Freq",          30.0,  450.0, 116.0, false },   // centro logaritmo (12 h)
   { "LF Bell",           0.0,    1.0,   0.0, true  },
-  { "Output Fader",    -80.0,   10.0,   0.0, false },
+  { "Output Fader",    -20.0,   20.0,   0.0, false },   // igual que el TRIM (sesion 4)
   { "Polarity",          0.0,    1.0,   0.0, true  },
   { "Power (IN)",        0.0,    1.0,   1.0, true  },
   { "Oversample x4",     0.0,    1.0,   0.0, true  },
@@ -133,12 +138,12 @@ static inline bool paramToText(int id, double v, char *buf, unsigned cap) {
     case P_RATIO:     if (v >= 16.0) snprintf(buf, cap, "LIMIT");
                       else snprintf(buf, cap, "%.1f : 1", v);
                       return true;
-    case P_CMP_THR:   snprintf(buf, cap, "%+.1f dB", v); return true;
+    case P_CMP_THR:   snprintf(buf, cap, "%+.1f dB VU", v + 18.0); return true;
     case P_CMP_REL:   snprintf(buf, cap, v < 1.0 ? "%.0f ms" : "%.2f s",
                                v < 1.0 ? v * 1000.0 : v); return true;
     case P_CMP_FATK:  onoff(v > 0.5); return true;
     case P_EXP_MODE:  snprintf(buf, cap, "%s", v > 0.5 ? "EXPANDER" : "GATE"); return true;
-    case P_EXP_THR:   snprintf(buf, cap, "%+.1f dB", v); return true;
+    case P_EXP_THR:   snprintf(buf, cap, "%+.1f dB VU", v + 18.0); return true;
     case P_EXP_RANGE: snprintf(buf, cap, "%.0f dB", v); return true;
     case P_EXP_REL:   snprintf(buf, cap, v < 1.0 ? "%.0f ms" : "%.2f s",
                                v < 1.0 ? v * 1000.0 : v); return true;
