@@ -703,3 +703,72 @@ Goertzel con la misma señal: **H3(L) = H3(R) = −13.79 dB** (antes el canal de
 llegaba a saturar).  Añadidos también dos checks de invariantes: el drive **no mezcla
 canales** (R en silencio sigue dando exactamente 0 con el drive puesto) y la simetría
 bit‑a‑bit L=R para cualquier sucesión de potes.
+
+## 17. CLICKS de los BOTONES (fase, EQ IN, TO INPUT, DYN IN, POWER) — `test/probe_toggles.cpp`
+
+**Queja del usuario (sesión 6)**: al activar/desactivar repetidamente el botón de
+**inversión de polaridad/fase** con una senoide sonando se oye un CLICK.
+
+**Diagnóstico**: la inversión se aplicaba como `if (invert) g = -g` — girar el signo **en
+mitad de un ciclo** = salto de hasta 2× la amplitud instantánea.  Al medir toda la familia
+de botones resultó que **no era el único**: cualquier etapa que entra o sale del camino de
+audio de golpe hace lo mismo.
+
+**Métrica**: un click es un **salto entre muestras consecutivas**, no un pico.  Se compara
+el salto máximo en la ventana del cambio con el **slew natural** de la señal en régimen
+estacionario (senoide 100 Hz continua; se excluyen los bloques de arranque: filtros
+entrando, comp atacando y DC‑blocker asentando no son clicks).
+
+| botón / cambio | antes (duro) | ahora (cruzado 6 ms) |
+|---|---|---|
+| **POLARIDAD off → on** | **+40.1 dB** | **−4.6 dB** |
+| **POLARIDAD on → off** | **+40.1 dB** | **−4.6 dB** |
+| EQ IN on → off (estante LF +15) | +31.0 dB | +1.7 dB |
+| EQ IN off → on | +2.7 dB | −3.8 dB |
+| DYN IN on → off (con make‑up) | +14.1 dB | −0.6 dB |
+| DYN IN off → on | +8.3 dB | +1.2 dB |
+| TO INPUT off → on (filtros cambian de sitio) | **+44.0 dB** | **−1.5 dB** |
+| TO INPUT on → off | +33.8 dB | −2.6 dB |
+| EQ AL SC (la EQ sale del audio) | +31.0 dB | +1.7 dB |
+| FLT AL SC (los filtros salen del audio) | +44.0 dB | −4.5 dB |
+| **POWER off (bypass)** | **+37.6 dB** | **−4.1 dB** |
+| **POWER on** | **+21.0 dB** | **0.0 dB** |
+| DRIVE 0 → 0.9 (pote subido en caliente) | +10.9 dB | +1.5 dB |
+| GATE ↔ EXPANDER, PRE DYN, DYN TO | −0.0 dB | −0.0 dB (no hacían click) |
+
+Reproducibles con `XXL_POL_XFADE=0 XXL_EQ_XFADE=0 XXL_FLT_XFADE=0 XXL_DYN_XFADE=0
+XXL_DRIVE_XF=0` (comportamiento viejo: la tabla de la izquierda; `probe_toggles` da 12
+FALLO y el `clap_host_test`, 2).
+
+**Arreglos** (regla general: *ninguna etapa entra o sale del camino de audio de golpe*):
+
+1. **Polaridad** con rampa por muestra (`XxlChannel::stepPolarity`, `XXL_POL_XFADE`, 6 ms)
+   — el signo cruza por 0 (un duck de 6 ms, inaudible).  La usa también el camino bypass de
+   POWER vía `XxlDSP::stepPolarity/polGain`.
+2. **EQ dentro/fuera del audio** (`eqMix`): la mezcla dry↔EQ cruza en `XXL_EQ_XFADE` y la
+   EQ **sigue corriendo** mientras la mezcla no está a 0, así que su estado queda vivo en
+   los dos sentidos (antes, al volver a meterla, venía con el estado congelado).
+   La EQ se aplica en **un único sitio por muestra** (`eqSite`) para no avanzar su estado
+   dos veces.
+3. **Filtros con sitio propio** (`fltRoute`, `XXL_FLT_XFADE`): `fltSite` (normal / TO INPUT)
+   + presencia `fltW`.  Cambiar de sitio = **salida cruzada en el sitio viejo** y, al llegar
+   a 0, **entrada cruzada en el nuevo**, limpiando la memoria de los filtros al mudarse
+   (nada de filtrar dos veces ni de soltar memoria vieja).  `FLT AL SC` usa la misma salida
+   cruzada.
+4. **Dinámica** (`stepDynW`, `XXL_DYN_XFADE`): la GR y el **make‑up** se van cruzando; la
+   ganancia se aplica **fuera del `if (act)`** con la **GR retenida** (`grHeld0/1`), que es
+   lo que faltaba — mientras la ganancia vivía dentro del `if (act)`, quitar `DYN IN` la
+   hacía desaparecer de golpe (+14.1 dB).  En `DYN TO = KEY` la presencia objetivo es 0
+   (la dinámica no va al audio) y la que hubiera se va cruzando.
+5. **POWER/bypass** (`pwrWet` en `plugin.cpp`): las dos salidas —procesado y bypass
+   puro (fader + polaridad)— se cruzan en 6 ms; durante la transición se corre el DSP y se
+   guarda la señal cruda para el camino bypass.
+6. **DRIVE**: al entrar se **ceba `xPrev`** con la muestra actual (el interpolador ×4
+   arrancaba desde 0) y la **presencia** de la etapa cruza (`drivePresence`) → el pote
+   subido desde 0 con la pista sonando deja de saltar (+10.9 → +1.5 dB).
+
+**Arranque determinista**: `XxlDSP::reset()` arma `snapRoute`, y el siguiente `refresh()`
+**fija** ruteo/presencias (`fltSite/fltW/eqAudW/driveW/dynW`) **sin rampa** — en el arranque
+no hay señal que cruzar y los probes miden la respuesta desde el primer bloque.  Una
+instancia nueva sigue siendo bit‑idéntica a una ajustada a mano (`err max = 0.00e+00` en
+`clap_host_test`).

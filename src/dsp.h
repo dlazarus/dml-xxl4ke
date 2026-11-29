@@ -278,6 +278,28 @@ static inline double eqBwLaw() {
 }
 // Techo de campana según Q (Rev.4): 15 dB en la Q mínima -> full en la Q máxima.
 // Con qVar=false (LF/HF bell, Q fija) o ley apagada, techo plano = full.
+// Duracion de la RAMPA DE LA DINAMICA (boton DYN IN): el make-up y la GR se van cruzando
+// en vez de desaparecer de golpe (medido +14.1 dB de click al sacar la dinamica).
+static inline double dynXfadeMs() {
+  double d = 6.0;
+  if (const char *e = getenv("XXL_DYN_XFADE")) { double x = atof(e); if (x >= 0 && x <= 100) d = x; }
+  return d;
+}
+// Duracion de la RAMPA DE LA POLARIDAD (bug sesion 6: el boton de inversion de fase se
+// aplicaba como `if (invert) g = -g`, o sea girar el signo EN MITAD DE UN CICLO -> CLICK).
+static inline double polXfadeMs() {
+  double d = 6.0;
+  if (const char *e = getenv("XXL_POL_XFADE")) { double x = atof(e); if (x >= 0 && x <= 100) d = x; }
+  return d;
+}
+// Duracion del CROSSFADE DE ETAPA (los filtros entran/salen del camino de audio, o cambian
+// de posicion TO INPUT): los botones de ruteo tambien hacen click (probe_toggles).
+static inline double fltXfadeMs() {
+  double d = 6.0;
+  if (const char *e = getenv("XXL_FLT_XFADE")) { double x = atof(e); if (x >= 0 && x <= 100) d = x; }
+  return d;
+}
+
 // Duracion del CROSSFADE DE COEFICIENTES de la EQ (bug de la sesion 6: conmutar BELL
 // con ganancia alta en GRAVES hacia POP de +20 dB -> saltaba la proteccion antipico de
 // REAPER y muteaba la pista; en AGUDOS +2 dB, se notas pero no saltaba).  0 = sin
@@ -491,6 +513,84 @@ struct XxlChannel {
   bool snapWet = true;
   EqBand lf, lmf, hmf, hf;
 
+  // ---- RAMPA DE POLARIDAD (sesion 6) ---------------------------------------
+  // `if (invert) g = -g` gira el signo de golpe: con una senoide de 100 Hz a 0.7 el salto
+  // vale hasta 2x la amplitud instantanea (medido +21.3 dB sobre el slew natural de la
+  // senal en test/probe_toggles.cpp) -> CLICK claro al tocar el boton de fase.  El signo
+  // se cruza en XXL_POL_XFADE ms pasando por 0 (un duck de 6 ms, inaudible).
+  double polCur = 1.0;
+  bool polKnown = false;
+  double stepPolarity(double sr) {
+    double tgt = invert ? -1.0 : 1.0;
+    if (!polKnown) { polKnown = true; polCur = tgt; return polCur; }
+    if (polCur == tgt) return polCur;
+    double r = 1.0 / (polXfadeMs() * 1e-3 * sr);
+    if (polXfadeMs() <= 0.0) { polCur = tgt; return polCur; }
+    if (polCur < tgt) { polCur += r; if (polCur > tgt) polCur = tgt; }
+    else { polCur -= r; if (polCur < tgt) polCur = tgt; }
+    return polCur;
+  }
+
+  // ---- RUTEO DE LOS FILTROS EN EL AUDIO, con crossfade y SITIO (sesion 6) ----
+  // Los botones de ruteo meten/sacan los filtros del camino (FLT AL SC) o los cambian de
+  // sitio (TO INPUT): medido +17.9 dB de click y +11.6 dB de pop (probe_toggles).
+  // fltW = presencia en el sitio fltSite.  Cambiar de sitio hace una SALIDA cruzada en el
+  // sitio viejo y, al llegar a 0, una ENTRADA cruzada en el nuevo: no se filtra dos veces
+  // y no queda memoria vieja suelta (los filtros se limpian al mudarse).
+  double fltW = 0.0;
+  int fltSite = 0;                 // 0 = posicion normal, 1 = "TO INPUT"
+  int fltWantPos = 0;              // posicion que pide el boton TO INPUT
+  bool fltWantIn = false;          // los filtros deben estar en el camino de audio
+
+  // Se llama desde los DOS sitios de filtros en cada muestra; solo aplica el sitio donde
+  // el canal esta o esta cruzando (fltSite).  OJO: tiene efecto secundario (avanza fltW).
+  inline double fltRoute(double v, int site, double sr) {
+    if (site != fltSite) return v;
+    double tgt = (fltWantPos != fltSite) ? 0.0 : (fltWantIn ? 1.0 : 0.0);
+    if (fltW != tgt) {
+      double ms = fltXfadeMs();
+      if (ms <= 0.0) fltW = tgt;
+      else {
+        double r = 1.0 / (ms * 1e-3 * sr);
+        if (fltW < tgt) { fltW += r; if (fltW > tgt) fltW = tgt; }
+        else { fltW -= r; if (fltW < tgt) fltW = tgt; }
+      }
+    }
+    if (fltW <= 0.0) {
+      // ya no hay presencia aqui: si se pide otro sitio, nos mudamos limpios
+      if (fltWantPos != fltSite && fltWantIn) {
+        fltSite = fltWantPos;
+        hp1.reset(); hp2.reset(); lp.reset();       // sin memoria del sitio anterior
+      }
+      return v;
+    }
+    double f = fltA(v, sr);
+    if (fltW >= 1.0) return f;
+    double w = fltW, ss = w * w * (3.0 - 2.0 * w);
+    return v + (f - v) * ss;
+  }
+
+  // ---- PRESENCIA DEL DRIVE EN EL CAMINO, con crossfade (sesion 6) ------------
+  // Al poner el pote desde 0 la etapa entraba de golpe: el interpolador sobre-muestreado
+  // arranca con xPrev = 0 (interpola DESDE CERO) y los filtros del stage estan vacios ->
+  // salto de +13.3 dB sobre el slew natural (probe_toggles).  Se cruza la presencia y se
+  // ceba xPrev con la muestra actual.
+  double driveW = 0.0;
+  bool driveWasOn = false;
+  double drivePresence(double sr, bool on) {
+    double tgt = on ? 1.0 : 0.0;
+    if (driveW != tgt) {
+      double ms = driveXfadeMs();
+      if (ms <= 0.0) driveW = tgt;
+      else {
+        double r = 1.0 / (ms * 1e-3 * sr);
+        if (driveW < tgt) { driveW += r; if (driveW > tgt) driveW = tgt; }
+        else { driveW -= r; if (driveW < tgt) driveW = tgt; }
+      }
+    }
+    return driveW;
+  }
+
   // ---- CROSSFADE DE COEFICIENTES DE LA EQ (sesion 6) ------------------------
   // Cambiar los coeficientes de un biquad en caliente suelta la energia almacenada en
   // sus z1/z2: conmutar BELL con el estante LF a +15 dB daba picos de +20 dB sobre el
@@ -500,6 +600,7 @@ struct XxlChannel {
   // arranca SIN estado y se cruzan en XXL_EQ_XFADE ms (6 ms de defecto).
   Biquad lfX, lmfX, hmfX, hfX;
   double eqWet = 1.0, eqRamp = 0.0;      // 1 = solo camino nuevo (nada cruzando)
+  double eqAudW = 0.0;                   // presencia de la EQ en el AUDIO (crossfade)
   bool eqCfgKnown = false;
   double eqCfg[4][5] = {{0}};            // gain, freq, q, bell, sr aplicados
 
@@ -509,7 +610,9 @@ struct XxlChannel {
     lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
     lfX.reset(); lmfX.reset(); hmfX.reset(); hfX.reset();
-    eqWet = 1.0; eqRamp = 0.0; eqCfgKnown = false;
+    eqWet = 1.0; eqRamp = 0.0; eqCfgKnown = false; eqAudW = 0.0;
+    polCur = 1.0; polKnown = false; fltW = 0.0;
+    fltSite = 0; driveW = 0.0; driveWasOn = false;
     drive.reset();
     snapWet = true;
   }
@@ -556,6 +659,27 @@ struct XxlChannel {
     slf = lf; slmf = lmf; shmf = hmf; shf = hf;
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
   }
+  // EQ con entra/sale del camino de audio CRUZADA (EQ IN / EQ AL SC).  eqA sigue
+  // corriendo mientras la mezcla no este a 0, asi que el estado de la EQ esta vivo en los
+  // dos sentidos (antes, al volver a meter la EQ, su estado estaba congelado).
+  inline double eqMix(double v, bool inPath, double sr) {
+    if (!inPath && eqAudW <= 0.0) return v;           // fuera y sin nada cruzando: directo
+    double e = eqA(v);
+    double tgt = inPath ? 1.0 : 0.0;
+    if (eqAudW != tgt) {
+      double ms = eqXfadeMs();
+      if (ms <= 0.0) eqAudW = tgt;
+      else {
+        double r = 1.0 / (ms * 1e-3 * sr);
+        if (eqAudW < tgt) { eqAudW += r; if (eqAudW > tgt) eqAudW = tgt; }
+        else { eqAudW -= r; if (eqAudW < tgt) eqAudW = tgt; }
+      }
+    }
+    if (eqAudW >= 1.0) return e;
+    double w = eqAudW, ss = w * w * (3.0 - 2.0 * w);
+    return v + (e - v) * ss;
+  }
+
   // EQ/audio y EQ/SC (unidades por separado)
   inline double eqA(double v) {
     double a = v;
@@ -760,6 +884,21 @@ struct Dyn {
 struct XxlDSP {
   double sr = 44100.0;
   bool eqIn = true, driveOn = false;
+  bool snapRoute = true;            // el siguiente refresh() fija el ruteo sin rampa
+  // Presencia de la DINAMICA en el camino (boton DYN IN) con rampa: quitar la GR y el
+  // make-up de golpe hace CLICK (+14.1 dB medidos en probe_toggles).
+  double dynW = 1.0;
+  double grHeld0 = 0, grHeld1 = 0;   // ultima GR aplicada (congelada al sacar la dinamica)
+  double stepDynW(double sr, bool on) {
+    double tgt = on ? 1.0 : 0.0;
+    if (dynW == tgt) return dynW;
+    double ms = dynXfadeMs();
+    if (ms <= 0.0) { dynW = tgt; return dynW; }
+    double r = 1.0 / (ms * 1e-3 * sr);
+    if (dynW < tgt) { dynW += r; if (dynW > tgt) dynW = tgt; }
+    else { dynW -= r; if (dynW < tgt) dynW = tgt; }
+    return dynW;
+  }
   int  dynTo = 0;                 // 0 DYN(pre-EQ) | 1 E(post-EQ) | 2 KEY
   bool eqSc = false, eqPre = false, fltToIn = false, fltSc = false;       // secciones "in" (ruteo completo: F3)
   XxlChannel ch[2];
@@ -776,8 +915,16 @@ struct XxlDSP {
   bool ovl = false;
 
   void setSampleRate(double s) { sr = s <= 0 ? 44100.0 : s; }
+  double sampleRate() const { return sr; }
+  // Polaridad para el glue del plugin: el camino BYPASS de POWER no pasa por el DSP y
+  // necesita la MISMA rampa.  stepPolarity avanza la rampa (una vez por muestra);
+  // polGain solo la lee (para cuando el DSP ya la ha avanzado en este bloque).
+  double stepPolarity(int c) { return ch[c < 0 ? 0 : (c > 1 ? 1 : c)].stepPolarity(sr); }
+  double polGain(int c) const { return ch[c < 0 ? 0 : (c > 1 ? 1 : c)].polCur; }
   void reset() {
+    snapRoute = true;        // tras reset()/activate no hay senal que cruzar: el ruteo se FIJA
     grDb = 0.0; grCompDb = 0.0; grExpDb = 0.0; clipping = false;
+    dynW = 1.0;
     ovlHold = 0.0; ovl = false; outPk = 0.0;
     ch[0].reset(); ch[1].reset(); dyn[0].reset(); dyn[1].reset();
   }
@@ -792,6 +939,28 @@ struct XxlDSP {
     eqPre = v[P_EQ_PRE] > 0.5 && !eqSc;   // EQ SC excluye PRE DYN (ESPEC §4)
     fltSc = v[P_FLT_SC] > 0.5;            // SC anula TO INPUT (ESPEC §4)
     fltToIn = v[P_FLT_IN] > 0.5 && !fltSc;                        // filtros en el camino (ruteo: F3)
+    // Ruteo de los filtros: se pide la posicion (TO INPUT) y la presencia en el audio, y
+    // el canal cruza solo (fltRoute).  En el ARRANQUE (reset() -> activate) se FIJA sin
+    // rampa: ahi no hay senal que cruzar y los probes miden la respuesta desde el bloque 1.
+    const bool fltAudNow = !fltSc;      // filtros en el AUDIO (en process() es fltAud)
+    if (snapRoute) {
+      for (int c = 0; c < 2; ++c) {
+        ch[c].fltWantPos = fltToIn ? 1 : 0;
+        ch[c].fltWantIn = fltAudNow;
+        ch[c].fltSite = fltToIn ? 1 : 0;
+        ch[c].fltW = fltAudNow ? 1.0 : 0.0;
+        ch[c].eqAudW = (eqIn && !eqSc) ? 1.0 : 0.0;
+        ch[c].driveW = v[P_DRIVE] > 1e-3 ? 1.0 : 0.0;
+        ch[c].driveWasOn = v[P_DRIVE] > 1e-3;
+      }
+      dynW = (v[P_DYN_IN] > 0.5 && dynTo != 2) ? 1.0 : 0.0;   // arranque: sin rampa
+      snapRoute = false;
+    } else {
+      for (int c = 0; c < 2; ++c) {
+        ch[c].fltWantPos = fltToIn ? 1 : 0;
+        ch[c].fltWantIn = fltAudNow;
+      }
+    }
     link = v[P_LINK] > 0.5;
     makeupDb = makeupFromThr(v[P_CMP_THR]);   // mk estático ligado al umbral (ESPEC §6)
     for (int c = 0; c < 2; ++c) {
@@ -839,9 +1008,9 @@ struct XxlDSP {
     double tg0 = pow(10.0, ch[0].trimDb / 20.0), tg1 = pow(10.0, ch[1].trimDb / 20.0);
     double og0 = ch[0].outDb <= -79.5 ? 0.0 : pow(10.0, ch[0].outDb / 20.0);
     double og1 = ch[1].outDb <= -79.5 ? 0.0 : pow(10.0, ch[1].outDb / 20.0);
-    if (ch[0].invert) og0 = -og0;
-    if (ch[1].invert) og1 = -og1;
-    double mk = dyn[0].dynOn ? makeupDb : 0.0;   // el comp siempre va con DYN_IN
+    // La polaridad NO se aplica aqui: va por muestra con rampa (stepPolarity), porque
+    // girar el signo de golpe en mitad de un ciclo hace CLICK (sesion 6).
+    double mk = makeupDb;                        // el comp siempre va con DYN_IN
     double grMax = 0, gcMax = 0, geMax = 0, peak = 0;
     auto updMeter = [&]() {
       double c0 = dyn[0].grComp(), c1 = dyn[1].grComp();
@@ -853,8 +1022,18 @@ struct XxlDSP {
     };
     double *i0 = in[0], *i1 = in[1], *o0 = out[0], *o1 = out[1];
 
+    // Sitio de la EQ en la cadena: 0 = antes de la dinamica, 1 = despues, 2 = en las
+    // posiciones E/KEY.  UN solo sitio por muestra: asi eqA nunca se llama dos veces
+    // (dos llamadas avanzarian dos veces su estado).
+    int eqSite = (dynTo == 0) ? (eqPre ? 0 : 1) : 2;
+
     for (int i = 0; i < n; ++i) {
       double v0 = i0[i] * tg0, v1 = i1[i] * tg1;
+      // La ganancia de la dinamica (GR + make-up) se aplica SIEMPRE que haya presencia,
+      // con la GR retenida: si no, al sacar DYN IN la ganancia desaparece de golpe
+      // (+14.1 dB de click, probe_toggles) porqu el bloque `if (act)` simplemente se salta.
+      bool dynAud = act && dynTo != 2;             // dinamica aplicada al AUDIO
+      double dw = stepDynW(sr, dynAud);            // presencia, por muestra (XXL_DYN_XFADE)
       // El pote de DRIVE va con rampa (advance): la etapa se queda en el camino mientras
       // el valor suavizado no llega a 0, que es lo que quita el golpe al encender/apagar.
       // OJO: advance() TIENE EFECTO SECUNDALE (sube la rampa y reconfigura los filtros),
@@ -864,7 +1043,12 @@ struct XxlDSP {
       bool dOn0 = ch[0].drive.advance(sr);
       bool dOn1 = ch[1].drive.advance(sr);
       bool dOn = dOn0 || dOn1;
+      double raw0 = v0, raw1 = v1;        // senal SIN drive, para cruzar la presencia
       if (dOn) {
+        // Al ENTRAR en la etapa se ceba xPrev con la muestra actual: si no, el
+        // interpolador sobre-muestreado interpola desde 0 y el primer sub-paso da un salto.
+        if (!ch[0].driveWasOn && dOn0) ch[0].drive.xPrev = raw0;
+        if (!ch[1].driveWasOn && dOn1) ch[1].drive.xPrev = raw1;
         double y0, y1, xp = ch[0].drive.xPrev;
         for (int jj = 0; jj < 4; ++jj)
           ch[0].drive.step(xp + (v0 - xp) * 0.25 * (jj + 1), y0);
@@ -876,8 +1060,17 @@ struct XxlDSP {
         ch[1].drive.xPrev = v1;
         v1 = ch[1].drive.dcBlock(y1, sr);
       }
+      // Presencia del DRIVE cruzada (XXL_DRIVE_XF): subir el pote desde 0 con la pista
+      // sonando deja de ser un salto (+13.3 dB medidos sobre el slew en probe_toggles).
+      double dw0 = ch[0].drivePresence(sr, dOn0), dw1 = ch[1].drivePresence(sr, dOn1);
+      if (dw0 < 1.0) v0 = raw0 + (v0 - raw0) * (dw0 * dw0 * (3.0 - 2.0 * dw0));
+      if (dw1 < 1.0) v1 = raw1 + (v1 - raw1) * (dw1 * dw1 * (3.0 - 2.0 * dw1));
+      ch[0].driveWasOn = dOn0; ch[1].driveWasOn = dOn1;
       double a0 = v0, a1 = v1;
-      if (fltToIn) { a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr); }
+      // sitio "TO INPUT" (justo tras IN): se aplica tambien mientras el canal esta
+      // cruzando en este sitio (fltSite), que es lo que hace la SALIDA cruzada
+      if (fltToIn || ch[0].fltSite == 1) a0 = ch[0].fltRoute(a0, 1, sr);
+      if (fltToIn || ch[1].fltSite == 1) a1 = ch[1].fltRoute(a1, 1, sr);
 
       double g0 = 0, g1 = 0;
       auto scOf = [&](double v, double a, XxlChannel &c) {
@@ -891,33 +1084,40 @@ struct XxlDSP {
       };
 
       if (dynTo == 0) {                         // DYN pre-EQ
-        if (eqAud && eqPre) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (eqSite == 0) { a0 = ch[0].eqMix(a0, eqAud, sr); a1 = ch[1].eqMix(a1, eqAud, sr); }
         if (act) {
           double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
           dyn[0].update(s0, sr); dyn[1].update(s1, sr);
           g0 = dyn[0].gr(); g1 = dyn[1].gr();
           if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
-          a0 *= pow(10.0, (mk - g0) / 20.0);
-          a1 *= pow(10.0, (mk - g1) / 20.0);
+          grHeld0 = g0; grHeld1 = g1;
           grMax = g0 > g1 ? g0 : g1;
           updMeter();
         }
-        if (eqAud && !eqPre) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (dw > 0.0) {
+          a0 *= pow(10.0, dw * (mk - grHeld0) / 20.0);
+          a1 *= pow(10.0, dw * (mk - grHeld1) / 20.0);
+        }
+        if (eqSite == 1) { a0 = ch[0].eqMix(a0, eqAud, sr); a1 = ch[1].eqMix(a1, eqAud, sr); }
       } else if (dynTo == 1) {                  // E post-EQ
-        if (eqAud) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
+        if (eqSite == 2) { a0 = ch[0].eqMix(a0, eqAud, sr); a1 = ch[1].eqMix(a1, eqAud, sr); }
         if (act) {
           double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
           dyn[0].update(s0, sr); dyn[1].update(s1, sr);
           g0 = dyn[0].gr(); g1 = dyn[1].gr();
           if (link) { double gm = g0 > g1 ? g0 : g1; g0 = gm; g1 = gm; }
-          a0 *= pow(10.0, (mk - g0) / 20.0);
-          a1 *= pow(10.0, (mk - g1) / 20.0);
+          grHeld0 = g0; grHeld1 = g1;
           grMax = g0 > g1 ? g0 : g1;
           updMeter();
+        }
+        if (dw > 0.0) {
+          a0 *= pow(10.0, dw * (mk - grHeld0) / 20.0);
+          a1 *= pow(10.0, dw * (mk - grHeld1) / 20.0);
         }
       } else {                                  // KEY: fuera del audio
-        if (eqAud) { a0 = ch[0].eqA(a0); a1 = ch[1].eqA(a1); }
-        if (fltAud && !fltToIn) { a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr); }
+        if (eqSite == 2) { a0 = ch[0].eqMix(a0, eqAud, sr); a1 = ch[1].eqMix(a1, eqAud, sr); }
+        if (!fltToIn || ch[0].fltSite == 0) a0 = ch[0].fltRoute(a0, 0, sr);
+        if (!fltToIn || ch[1].fltSite == 0) a1 = ch[1].fltRoute(a1, 0, sr);
         if (act) {
           double s0 = scOf(v0, a0, ch[0]), s1 = scOf(v1, a1, ch[1]);
           dyn[0].update(s0, sr); dyn[1].update(s1, sr);
@@ -925,14 +1125,21 @@ struct XxlDSP {
           grMax = (g0 > g1 ? g0 : g1);          // solo medidor (fuera del audio)
           updMeter();
         }
+        if (dw > 0.0) {                        // si venia con ganancia, se va cruzando
+          a0 *= pow(10.0, dw * (mk - grHeld0) / 20.0);
+          a1 *= pow(10.0, dw * (mk - grHeld1) / 20.0);
+        }
       }
 
-      // filtros en posicion normal (no si van al SC ni si ya fueron "to IN")
-      if (fltAud && !fltToIn && dynTo != 2) {
-        a0 = ch[0].fltA(a0, sr); a1 = ch[1].fltA(a1, sr);
+      // filtros en posicion normal (en KEY ya se aplicaron dentro de la rama)
+      if (dynTo != 2) {
+        if (!fltToIn || ch[0].fltSite == 0) a0 = ch[0].fltRoute(a0, 0, sr);
+        if (!fltToIn || ch[1].fltSite == 0) a1 = ch[1].fltRoute(a1, 0, sr);
       }
-      o0[i] = a0 * og0;
-      o1[i] = a1 * og1;
+      // Polaridad con rampa, por muestra (XXL_POL_XFADE): el boton de fase deja de clickar
+      double pol0 = ch[0].stepPolarity(sr), pol1 = ch[1].stepPolarity(sr);
+      o0[i] = a0 * og0 * pol0;
+      o1[i] = a1 * og1 * pol1;
       double pa = fabs(o0[i]), pb = fabs(o1[i]);
       if (pa > peak) peak = pa;
       if (pb > peak) peak = pb;

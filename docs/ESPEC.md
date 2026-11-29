@@ -180,6 +180,26 @@ Medido con material real (`probe_gate_mat`): con el pote al mínimo (0.1 s) la p
 release.  **Default nuevo: 0.2 s** (el que ya decía esta ESPEC).  **Sin HOLD**: la
 decisión «E pura» lo descarta y el canal E de la mesa no lo trae (lo traen X‑Rack/500, S11).
 
+### 2.0.4 Anti‑click de botones: ninguna etapa entra o sale del audio de golpe (sesión 6)
+
+Regla general tras medir `probe_toggles` (tabla completa en CALIBRACIÓN §17): **todo
+hard‑switch de etapa hace click** — fase +40 dB, `TO INPUT` +44 dB, `POWER` +37.6 dB,
+`EQ IN` +31 dB, `DYN IN` +14 dB.  Modelo:
+
+1. **Polaridad** cruzada por muestra en `XXL_POL_XFADE` (6 ms) — el signo pasa por 0.
+2. **EQ dentro/fuera del audio** cruzada en `XXL_EQ_XFADE`; la EQ sigue corriendo mientras
+   la mezcla no llega a 0 (estado vivo) y se aplica en **un solo sitio por muestra**.
+3. **Filtros con sitio** (`fltSite`: normal / TO INPUT) y presencia `fltW` en
+   `XXL_FLT_XFADE`: cambiar de sitio = salir cruzando del viejo → limpiar memoria → entrar
+   cruzando en el nuevo.  Nunca se filtra dos veces.
+4. **Dinámica** con presencia en `XXL_DYN_XFADE`: GR + make‑up se van cruzando con la **GR
+   retenida** (la ganancia no vive dentro de `if (act)`, o quitar `DYN IN` clicka).
+5. **POWER**: bypass puro (fader + polaridad) ↔ procesado, cruzado en 6 ms (`pwrWet`).
+6. **DRIVE**: al entrar se ceba `xPrev` y la presencia de la etapa cruza.
+7. **`reset()` arma `snapRoute`**: el siguiente `refresh()` fija ruteos y presencias **sin
+   rampa** (arranque/activate).  Con audio sonando, todo lo anterior cruza; una instancia
+   nueva sigue siendo bit‑idéntica a la ajustada a mano.
+
 ### 2.1 Alineación de niveles: 0 dB VU = −18 dBFS (sesión 4)
 
 El usuario pidió que **0 dB VU caiga en −18 dBFS** (referencia SMPTE/EBU de la

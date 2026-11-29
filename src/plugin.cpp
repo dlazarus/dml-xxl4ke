@@ -60,6 +60,8 @@ struct MyPlugin : UiSink {
   std::vector<std::pair<clap_id, double>> queue;
 
   std::vector<double> bufL, bufR;   // conversión float<->double
+  std::vector<double> rawL, rawR;   // copia cruda, solo mientras POWER está cruzando
+  double pwrWet = 1.0;              // POWER con crossfade: 1 = procesado, 0 = bypass puro
 
   Editor *editor = nullptr;
 
@@ -121,6 +123,7 @@ static bool AP_activate(const clap_plugin_t *p, double sr, uint32_t, uint32_t) {
   m->dsp.setSampleRate(sr);
   m->dsp.reset();
   m->refreshCoeffs();
+  m->pwrWet = m->snap[P_POWER] > 0.5 ? 1.0 : 0.0;   // arranque: sin rampa pendiente
   return true;
 }
 static bool AP_start(const clap_plugin_t *p) { ((MyPlugin *)p->plugin_data)->running = true; return true; }
@@ -211,14 +214,46 @@ static clap_process_status AP_process(const clap_plugin_t *p, const clap_process
   }
   double *ins[2] = {dL, dR};
   double *outs[2] = {dL, dR};      // in-place sobre el buffer temporal
-  if (m->snap[P_POWER] < 0.5) {
-    // POWER off = bypass PURO (sin drive, sin dinamica, sin EQ): solo fader y
-    // polaridad, como en la mesa (ESPEC §4)
-    double g = m->snap[P_OUT_FADER] <= -79.5 ? 0.0 : pow(10.0, m->snap[P_OUT_FADER] / 20.0);
-    if (m->snap[P_POLARITY] > 0.5) g = -g;
-    for (uint32_t i = 0; i < nFrames; ++i) { dL[i] *= g; dR[i] *= g; }
-  } else {
-    m->dsp.process(ins, outs, (int)nFrames);
+  // POWER con CROSSFADE (sesion 6): el boton IN/OUT era un hard-switch mas — con
+  // EQ/DRIVE/DYN puestos, el plugin suena MUY distinto del bypass y pasarse de uno a otro
+  // de golpe hacia CLICK.  Las dos salidas se cruzan en XXL_POL_XFADE ms (6 ms de defecto).
+  // POWER off = bypass PURO (sin drive, sin dinamica, sin EQ): solo fader y polaridad,
+  // como en la mesa (ESPEC §4).
+  const double pwrTgt = m->snap[P_POWER] > 0.5 ? 1.0 : 0.0;   // 1 = procesado, 0 = bypass
+  const bool pwrMix = m->pwrWet != pwrTgt;
+  const double gb = m->snap[P_OUT_FADER] <= -79.5 ? 0.0 : pow(10.0, m->snap[P_OUT_FADER] / 20.0);
+  bool ranProc = false;
+  if (m->pwrWet > 0.0 || pwrMix) {
+    if (pwrMix) {                       // hay que conservar el crudo para el camino bypass
+      if (m->rawL.size() < nFrames) { m->rawL.resize(nFrames); m->rawR.resize(nFrames); }
+      memcpy(m->rawL.data(), dL, nFrames * sizeof(double));
+      memcpy(m->rawR.data(), dR, nFrames * sizeof(double));
+    }
+    m->dsp.process(ins, outs, (int)nFrames);   // avanza tambien la rampa de polaridad
+    ranProc = true;
+  }
+  // Polaridad del camino bypass: SAME rampa.  Si el DSP ya corrio este bloque se LEE
+  // (polGain); si no, se AVANZA aqui (stepPolarity).  La aproximacion por bloque solo
+  // importa si se mueven POWER y POLARIDAD a la vez.
+  double gbL = gb, gbR = gb;
+  if (ranProc) { gbL *= m->dsp.polGain(0); gbR *= m->dsp.polGain(1); }
+  else { gbL *= m->dsp.stepPolarity(0); gbR *= m->dsp.stepPolarity(1); }
+
+  if (pwrMix) {
+    double ms = polXfadeMs();
+    double r = ms > 0.0 ? 1.0 / (ms * 1e-3 * m->dsp.sampleRate()) : 1.0;
+    double w = m->pwrWet;
+    for (uint32_t i = 0; i < nFrames; ++i) {
+      const double bL = m->rawL[i] * gbL, bR = m->rawR[i] * gbR;
+      const double sm = w * w * (3.0 - 2.0 * w);
+      dL[i] = bL + (dL[i] - bL) * sm;
+      dR[i] = bR + (dR[i] - bR) * sm;
+      if (w < pwrTgt) { w += r; if (w > pwrTgt) w = pwrTgt; }
+      else if (w > pwrTgt) { w -= r; if (w < pwrTgt) w = pwrTgt; }
+    }
+    m->pwrWet = w;
+  } else if (pwrTgt < 0.5) {
+    for (uint32_t i = 0; i < nFrames; ++i) { dL[i] *= gbL; dR[i] *= gbR; }
   }
   float *oL = outB.data32[0], *oR = outB.channel_count > 1 ? outB.data32[1] : outB.data32[0];
   for (uint32_t i = 0; i < nFrames; ++i) {

@@ -553,6 +553,69 @@ int main(int argc, char **argv) {
     CHECK(moC.s == moD.s, "preset caliente: save/load/save sigue idempotente");
   }
 
+  // ---- POWER (bypass IN/OUT) sin CLICK -------------------------------------------
+  // El boton de bypass era el ultimo hard-switch: con EQ/DRIVE/DYN puestos el plugin
+  // suena MUY distinto del bypass y cambiarlo de golpe hacia CLICK.  Ahora las dos
+  // salidas se cruzan (XXL_POL_XFADE).  Metrica: salto entre muestras contra el slew.
+  {
+    auto mkStP = [](const std::vector<double> &vv) {
+      std::string out = "xxl4ke2";
+      char b[64];
+      for (double x : vv) { snprintf(b, sizeof b, " %.17g", x); out += b; }
+      return out;
+    };
+    std::vector<double> v(P_NPARAMS);
+    for (int i = 0; i < P_NPARAMS; ++i) v[i] = PARAM_DEFS[i].def;
+    v[P_EQ_IN] = 1; v[P_LF_GAIN] = 15; v[P_LF_FREQ] = 116; v[P_HPF] = 0.5; v[P_LPF] = 0.5;
+    std::string sOn = mkStP(v);
+    v[P_POWER] = 0;
+    std::string sOff = mkStP(v);
+
+    static double phP = 0;
+    auto feedP = [&](double &jump, double &peak, int from, int to) {
+      for (int b = 0; b < to; ++b) {
+        for (uint32_t i = 0; i < N; ++i) {
+          double t = (phP++) / 44100.0;
+          double sg = 0.7 * sin(2 * M_PI * 100.0 * t);
+          inL[i] = (float)sg; inR[i] = (float)sg;
+        }
+        clap_process_t pr = mkProc(&EMPTYQ);
+        p->process(p, &pr);
+        if (b >= from)
+          for (uint32_t i = 1; i < N; ++i) {
+            jump = std::max(jump, (double)fabs((double)outL[i] - (double)outL[i - 1]));
+            peak = std::max(peak, (double)fabs(outL[i]));
+          }
+      }
+    };
+    auto loadP = [&](const std::string &st) {
+      MemIn m{st.data(), st.size(), 0}; clap_istream_t is{&m, mi_read};
+      return stx->load(p, &is);
+    };
+    double jOn = 0, pOn = 0, jOff = 0, pOff = 0, jSw = 0;
+    CHECK(loadP(sOn), "power: config con EQ +15 dB y filtros (POWER ON)");
+    feedP(jOn, pOn, 20, 40);                    // regimen procesado, lejos del arranque
+    CHECK(loadP(sOff), "power: POWER OFF con audio sonando");
+    feedP(jSw, pOff, 0, 4);                     // ventana de la conmutacion
+    feedP(jOff, pOff, 4, 40);                   // regimen de bypass ya asentado
+    double clk = 20 * std::log10(std::max(jSw, 1e-15) / std::max(std::max(jOn, jOff), 1e-15));
+    printf("       POWER off: slew procesado=%.5f  slew bypass=%.5f  al conmutar=%.5f  CLICK %+5.1f dB\n",
+           jOn, jOff, jSw, clk);
+    CHECK(clk <= 6.0, "POWER (bypass) no hace CLICK al sacarlo");
+
+    double jBack = 0, pBack = 0, jSw2 = 0;
+    CHECK(loadP(sOn), "power: POWER ON de nuevo");
+    feedP(jSw2, pBack, 0, 4);
+    feedP(jBack, pBack, 4, 40);
+    double clk2 = 20 * std::log10(std::max(jSw2, 1e-15) / std::max(std::max(jBack, jOn), 1e-15));
+    printf("       POWER on : al conmutar=%.5f  CLICK %+5.1f dB\n", jSw2, clk2);
+    CHECK(clk2 <= 6.0, "POWER ON tampoco hace CLICK");
+    CHECK(finiteBuf(outL, N) && finiteBuf(outR, N), "power: audio finito tras los cruces");
+    // El bypass tiene que seguir siendo PURO (fuera de la rampa): fader + polaridad
+    double vb = 0; prm->get_value(p, P_POWER, &vb);
+    CHECK(vb > 0.5, "power: al final queda POWER ON (estado coherente)");
+  }
+
   // GUI PNG offscreen
   auto render = (int (*)(const char *, const double *, const double *))
       dlsym(lib, "apolo_xxl4ke_render_png");
