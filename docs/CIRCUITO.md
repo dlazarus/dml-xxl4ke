@@ -170,8 +170,19 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
   makes the compressor attack time program dependent when 'Linear Release' is selected…"*
   → **la mesa usaba attack program-dependent; el rack lo desactivó**. Nosotros:
   program-dependent 3–30 ms (default) + FAST 3 ms.
-- RELEASE: **0.1 – 4 s**, curva **logarítmica** normal; `LIN REL` (rack) la vuelve lineal y
-  **sube el umbral 6 dB** (S2/S3/S4/S5) — no lo implementamos (extra moderno).
+- RELEASE: **0.1 – 4 s**, curva **logarítmica** normal; `LIN REL` (rack/Revival) la vuelve lineal
+  y **sube el umbral 6 dB** (S2/S3/S4/S5) — no lo implementamos (la consola E no lo lleva: en el
+  esquema 82E10 el release es un 250K LOG con C de integración, una sola constante).
+  **Textual S2 (Revival 4000, guía v1.1, p.10)**: *"RELEASE — Sets the **time constant** (speed)
+  with which the compressor returns to normal gain settings once the signal has passed its
+  maximum."* y *"LIN REL — Changes the release curve from logarithmic to linear. This also raises
+  the threshold by 6dB."* → **el número del pote es la CONSTANTE DE TIEMPO (1/e)**, no "tiempo
+  hasta recuperar todo"; confirma la interpretación del modelo (`probe_rel`, CALIBRACIÓN §23).
+- ATTACK, textual S2 (p.10): *"FAST ATT — Provides a faster attack time (**3 ms for 20 dB gain
+  reduction**). When off the attack time is **slower and less aggressive (30 ms for 20 dB gain
+  reduction)**."* → el **rack/Revival trae 30 ms FIJOS** en el modo normal; la **consola** (S6)
+  declara program-dependent 3…30 ms. Nosotros: consola (default), y con **`XXL_ATK_SLO=40`** el
+  normal se queda en 30 ms/20 dB fijos como el rack (medido 31,25 ms/20 dB con cualquier frente).
 - KNEE: *"over-easy"* (soft) normal; el botón de **peak sensing** convierte a hard knee
   (S4/S5/S14). Nosotros: **solo soft-knee**.
 - **AUTO MAKE-UP**: no hay perilla; lo aporta el propio Threshold. Textuales:
@@ -208,7 +219,8 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
 - ATTACK: *"a controlled linear attack time of 1.5 ms per 40 dB"*, botón fast **100 µs por
   40 dB** (S2/S3/S4/S5; S9 dice 1.5 ms/30 dB — conflicto menor, §8). El ataque es el tiempo
   de **recuperación/apertura** tras subir el umbral (S4).
-- RELEASE: **0.1 – 4 s**.
+- RELEASE: **0.1 – 4 s**. Textual S2 (p.11): *"RELEASE — This determines the **time constant**
+
 - **HISTÉRESIS**: *"Variable hysteresis is incorporated in the Threshold circuitry. For any
   given 'open' setting, the Exp/Gate will have a lower 'close' threshold. The hysteresis value
   is **increased as the Threshold is lowered**"* (S2/S3/S5/S6/S7). Dato del usuario:

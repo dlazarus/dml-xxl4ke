@@ -1191,3 +1191,66 @@ sesión 5‑6). Consecuencia en los tests: `probe_route` **ancla** `det_fast=0` 
 niveles de referencia son los de la balística larga; lo que prueba es el ruteo), `probe_dyn_ar` es
 consciente del modo y `probe_fast` comprueba que **sin env** el comportamiento es el de 1 ms.
 **Batería: 16/16 probes + `clap_host_test` TODO OK sin env y con `XXL_CMP_DET_FAST=0`.**
+
+---
+
+## 23. RELEASE medido contra la spec (29‑nov, F5.12) — `probe_rel`
+
+### 23.1 Spec, ahora con texto literal (S2 Revival 4000, guía v1.1, p.10–11)
+
+- Compresor: *"RELEASE — Sets the **time constant** (speed) with which the compressor returns to
+  normal gain settings once the signal has passed its maximum."* → **el número del pote es la
+  constante de tiempo (1/e)**, no "tiempo hasta recuperar del todo". Curva **logarítmica**; el
+  `LIN REL` del rack/Revival la pone lineal y **sube el umbral 6 dB** (no es de consola: en
+  82E10 el release es un 250K LOG con C de integración, una sola constante).
+- Puerta: *"RELEASE — This determines the **time constant** (speed), variable from 0.1 – 4 seconds
+  … Note that this control **interacts with the RANGE control**."*
+- Esquema 82E10 (CIRCUITO §11.3): *"250K LOG con diodo D7 y C de integración … descarga
+  exponencial ⇒ release logarítmico"*.
+
+### 23.2 Medido (compresor: GR inicial 20 dB; puerta: desde abierta hasta RANGE)
+
+| pote RELEASE | **τ medida** | error | t90 | **R² exponencial** | R² lineal |
+|---|---|---|---|---|---|
+| 0,10 s | 0,1000 s | 0,0 % | 0,2303 s | **1,00000** | 0,848 |
+| 0,25 | 0,2500 | 0,0 % | 0,5757 | 1,00000 | 0,848 |
+| 0,50 | 0,5000 | 0,0 % | 1,1513 | 1,00000 | 0,848 |
+| 1,00 | 1,0000 | 0,0 % | 2,3027 | 1,00000 | 0,848 |
+| 2,00 | 2,0000 | 0,0 % | 4,6052 | 1,00000 | 0,848 |
+| 4,00 | 4,0000 | 0,0 % | 9,2103 | 1,00000 | 0,848 |
+
+- **t90 / τ = 2,3033** (la exponencial pura pide 2,3026) y **R² de `ln(GR)` vs t = 1,00000** frente
+  a R² lineal 0,848 → la descarga es **exponencial en dB = ley LOGARÍTMICA** ✔ y **no** lineal.
+- **τ no depende de la profundidad** (GR inicial 20 / 10 / 5 / 2 dB → 0,5000 s en los cuatro casos)
+  ni del **RATIO** (2 / 4 / 8 / 20 → 0,2500 s en los cuatro) → una sola constante, como el circuito.
+- Puerta: misma tabla (τ = pote, R² = 1,00000) y pote 0,1…4 s ✔.
+
+### 23.3 La interacción RANGE ↔ RELEASE de la mesa sale sola
+
+Con RELEASE 0,5 s, tiempo hasta cerrar **dentro de 0,5 dB**: RANGE 10 → **1,498 s**, RANGE 20 →
+**1,844 s**, RANGE 40 → **2,191 s**; predicción teórica τ·ln(RANGE/0,5) = 1,498 / 1,844 / 2,191 s
+(coincidencia exacta). Con el mismo pote, RANGE 40 tarda **×1,46** más que RANGE 10 — eso es el
+*"interacts with the RANGE control"* de S2/S3/S5, consecuencia natural de una constante de tiempo
+fija en dB. No hace falta ninguna ley extra.
+
+### 23.4 End‑to‑end y finales
+
+Por el plugin (XxlDSP, umbral −20, RATIO 4, RELEASE 0,5 s): GR asentada 7,53 dB → a los 3 s
+(6 τ) **0,02 dB**, sin GR colgada; la constante del plugin es la del bloque aislado (0,5000 s).
+
+### 23.5 Veredicto y lo que NO está modelado
+
+**El release está conforme con la spec**: constante de tiempo = pote (0,1–4 s), ley logarítmica
+(exponencial en dB), independiente de profundidad y ratio, y la interacción RANGE↔RELEASE se
+reproduce. No están modelados, y **no son de consola**:
+- **`LIN REL`** (rack/Revival): release lineal + umbral +6 dB. Si se quisiera A/B, se haría como
+  botador de entorno, no como param nuevo (la mesa no lo lleva).
+- **AUTO de release de la puerta** que aparece en el esquema (R47 10K / R108 27K): ninguna fuente
+  de panel lo describe; queda como trabajo futuro.
+
+**Nota de ataque relacionada** (texto S2 p.10 citado en CIRCUITO §11.1): el rack/Revival trae
+**30 ms/20 dB fijos** en el modo normal; la consola es program‑dependent. En nuestro modelo
+`XXL_ATK_SLO=40` fija el normal en **31,25 ms/20 dB** con cualquier frente — útil si se quiere el
+"NORMAL menos agresivo" del rack y separar aún más FAST de NORMAL.
+
+**Batería: 17/17 probes + `clap_host_test` TODO OK.**

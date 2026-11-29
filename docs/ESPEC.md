@@ -526,7 +526,16 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
   El modo viejo (aprobado a oído en sesión 5‑6: abre a pote+histéresis, cierra en el pote) queda
   como A/B con **`XXL_GATE_SPEC=0`**.
 
-- **Release**: **logarítmico** (descarga exponencial de una constante de 0.1–4 s, S1 Rev.4).
+- **Release — MEDIDO y conforme (F5.12, CALIBRACIÓN §23, `probe_rel`)**: S2 lo dice literal, el
+  pote *"sets the **time constant**"*: **τ = 1/e de la GR en dB**, valor del pote **0.1–4 s**
+  (medido 0,1000/0,2500/0,5000/1,0000/2,0000/4,0000 s, error 0,0 %). La descarga es
+  **exponencial en dB** (R² de `ln GR` vs t = 1,00000; lineal solo 0,848) ⇒ ley **logarítmica**,
+  con **t90 = 2,303 τ**; τ **no** depende de la profundidad (20/10/5/2 dB) ni del RATIO (2…20).
+  Puerta igual (0,1–4 s) y su **interacción con RANGE** sale sola: cerrar dentro de 0,5 dB tarda
+  τ·ln(RANGE/0,5) = 1,50 / 1,84 / 2,19 s para RANGE 10 / 20 / 40 (RELEASE 0,5 s) ✔.
+  No modelados (no son de consola): **`LIN REL`** del rack/Revival (lineal + umbral +6 dB) y el
+  **AUTO de release** de puerta del esquema (R47/R108). El pote físico es **250K LOG** → los dos
+  RELEASE del panel usan `TAP_LOG` ✔.
 - **Gate/Expander**: gate ∞:1 (techo = RANGE) con **histéresis 5 dB** que **aumenta** al bajar
   el umbral; expander **2:1** hacia abajo; release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).
   **Detector propio de la puerta** (RMS de 1 ms; FAST 0.1 ms), NO la envolvente de 10 ms del
