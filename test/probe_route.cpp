@@ -17,14 +17,6 @@ static void CHECK(bool ok, const char *msg, double got, double want, double tol)
 // permanentes eso cambia la GR medida (~2 dB mas de compresion en los transitorios), y los
 // niveles esperados de estos chequeos se desplazan.  Se informan en vez de fallar; con el
 // defecto (sin env) se comprueban con su tolerancia de siempre.
-static const bool kFastDet = getenv("XXL_CMP_DET_FAST") && atof(getenv("XXL_CMP_DET_FAST")) > 0.02;
-static void BALCHK(bool ok, const char *msg, double got, double want, double tol) {
-  if (kFastDet) {
-    printf("  omito   : %-54s got=%9.3f (con el detector corto valdria ~%.3f)\n", msg, got, want);
-    return;
-  }
-  CHECK(ok, msg, got, want, tol);
-}
 
 static double pv[P_NPARAMS];
 static void base() {
@@ -67,6 +59,10 @@ static double settledGr() {
 }
 
 int main() {
+  // El defecto del binario es ahora det_fast=1 ms (FAST con balistica corta).  Este probe fija
+  // sus niveles de espera en la balistica LARGA de siempre: aqui se comprueba el RUTEO, no la
+  // balistica (eso va en probe_fast / probe_atk).  Con el env fijado, los `want` valen igual.
+  setenv("XXL_CMP_DET_FAST", "0", 1);
   // make-up de la ley vigente para el THR de base() (-12): 11 dB con MK_FULL=15,
   // 3.67 dB con MK_FULL=5. Todas las esperanzas de nivel se escriben con MK.
   const double THR = -12.0, MK = makeupFromThr(THR), GR9 = (1.0 - 1.0 / 8.0) * 9.0;
@@ -88,25 +84,25 @@ int main() {
   {
     base(); pv[P_DYN_TO] = 0;
     double want = -3.0 + MK - GR9 + 18.0;
-    BALCHK(std::fabs(out80() - want) < 0.8, "DYN_TO=DYN: pre-EQ", out80(), want, 0.8);
+    CHECK(std::fabs(out80() - want) < 0.8, "DYN_TO=DYN: pre-EQ", out80(), want, 0.8);
   }
   // DYN_TO=1 (E post-EQ): comp ve +15 (x=27, GR=23.6) -> out = 15 + MK - 23.6
   {
     base(); pv[P_DYN_TO] = 1;
     double want = 15.0 + MK - 23.6;
-    BALCHK(std::fabs(out80() - want) < 1.0, "DYN_TO=E: post-EQ", out80(), want, 1.0);
+    CHECK(std::fabs(out80() - want) < 1.0, "DYN_TO=E: post-EQ", out80(), want, 1.0);
   }
   // PRE_DYN con DYN_TO=0 equivale a E en niveles
   {
     base(); pv[P_DYN_TO] = 0; pv[P_EQ_PRE] = 1;
     double want = 15.0 + MK - 23.6;
-    BALCHK(std::fabs(out80() - want) < 1.0, "PRE DYN: EQ antes del comp", out80(), want, 1.0);
+    CHECK(std::fabs(out80() - want) < 1.0, "PRE DYN: EQ antes del comp", out80(), want, 1.0);
   }
   // EQ al SC: sale del audio (sin +18) y sube el GR (SC ve +15): out=-3+MK-23.6
   {
     base(); pv[P_DYN_TO] = 0; pv[P_EQ_SC] = 1;
     double want = -3.0 + MK - 23.6;
-    BALCHK(std::fabs(out80() - want) < 1.0, "EQ to SC: fuera audio, SC bombeado",
+    CHECK(std::fabs(out80() - want) < 1.0, "EQ to SC: fuera audio, SC bombeado",
           out80(), want, 1.0);
   }
   // KEY: dinamica fuera del audio; EQ pasa; sin GR ni mk sobre la salida
@@ -124,7 +120,7 @@ int main() {
     base(); pv[P_DYN_TO] = 0; pv[P_HPF] = 0.5; pv[P_FLT_SC] = 1;   // fc=100 Hz
     double o = out80();
     double want = -3.0 + MK - 1.93 + 18.0;
-    BALCHK(std::fabs(o - want) < 1.0, "FLT to SC: audio sin filtro, SC atenuado",
+    CHECK(std::fabs(o - want) < 1.0, "FLT to SC: audio sin filtro, SC atenuado",
           o, want, 1.0);
   }
   // FLT to INPUT: el filtro va justo tras IN (tambien antes del tap SC):
@@ -133,13 +129,13 @@ int main() {
     base(); pv[P_DYN_TO] = 0; pv[P_HPF] = 0.5; pv[P_FLT_IN] = 1;
     double o = out80();
     double want = -3.0 - 6.8 + MK - 1.93 + 18.0;
-    BALCHK(std::fabs(o - want) < 1.0, "FLT to IN: filtro antes de todo", o, want, 1.0);
+    CHECK(std::fabs(o - want) < 1.0, "FLT to IN: filtro antes de todo", o, want, 1.0);
   }
   // Medidor: DYN_TO=DYN regimen -> GR = (1-1/8)*( -3+12 ) = 7.875
   {
     base(); pv[P_DYN_TO] = 0;
     double g = settledGr();
-    BALCHK(std::fabs(g - 7.875) < 0.4, "meter: GR regimen 7.875 (DYN_TO=DYN)", g, 7.875, 0.4);
+    CHECK(std::fabs(g - 7.875) < 0.4, "meter: GR regimen 7.875 (DYN_TO=DYN)", g, 7.875, 0.4);
   }
   // Gate: medidor = RANGE en silencio
   {

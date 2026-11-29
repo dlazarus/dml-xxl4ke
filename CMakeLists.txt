@@ -47,12 +47,17 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin.cpp)
 endif()
 
 # --- Probes DSP (header-only, fase 2) ---
-foreach(probe probe_eq probe_filters probe_drive probe_mk probe_dyn_curve probe_dyn_ar probe_route probe_link probe_meter probe_gate_hyst probe_gate_mat probe_eq_pop probe_toggles probe_atk probe_gate_atk)
+foreach(probe probe_eq probe_filters probe_drive probe_mk probe_dyn_curve probe_dyn_ar probe_route probe_link probe_meter probe_gate_hyst probe_gate_mat probe_eq_pop probe_toggles probe_atk probe_gate_atk probe_fast)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test/${probe}.cpp)
     add_executable(${probe} test/${probe}.cpp)
     target_include_directories(${probe} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_features(${probe} PRIVATE cxx_std_17)
     target_compile_options(${probe} PRIVATE -O2)
     target_link_libraries(${probe} PRIVATE m)
+    if(probe STREQUAL "probe_fast")      # este probe carga el .clap: necesita clap/ y dl
+      target_include_directories(${probe} PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/clap/include)
+      target_link_libraries(${probe} PRIVATE dl pthread)
+    endif()
   endif()
 endforeach()

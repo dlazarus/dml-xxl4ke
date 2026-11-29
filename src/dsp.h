@@ -945,8 +945,9 @@ static inline double cmpDetMs() {        // tau del detector, modo NORMAL (defec
   if (const char *e = getenv("XXL_CMP_DET")) { double x = atof(e); if (x >= 0.05 && x <= 50) d = x; }
   return d;
 }
-static inline double cmpDetFastMs() {    // tau del detector CON EL BOTON FAST (0 = igual)
-  double d = 0.0;
+static inline double cmpDetFastMs() {    // tau del detector CON EL BOTON FAST
+  double d = 1.0;   // DEFECTO 1 ms (adoptado 29-nov, oido del usuario): FAST = 3 ms reales.
+                    // XXL_CMP_DET_FAST=0 lo iguala al NORMAL (balistica larga de siempre).
   if (const char *e = getenv("XXL_CMP_DET_FAST")) { double x = atof(e); if (x >= 0 && x <= 50) d = x; }
   return d;
 }

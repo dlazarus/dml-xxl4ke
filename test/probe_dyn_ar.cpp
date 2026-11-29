@@ -44,7 +44,7 @@ int main() {
     // salia ~11.6 ms (CALIBRACION 19 y 20).  Target: 5..10 ms.
     // Con XXL_CMP_DET_FAST la media de 10 ms se acorta con el boton FAST y el 63% cae a
     // ~1-2 ms (la rampa de 3 ms/20 dB manda).  El chequeo es consciente del modo.
-    const bool fastDet = getenv("XXL_CMP_DET_FAST") && atof(getenv("XXL_CMP_DET_FAST")) > 0.02;
+    const bool fastDet = !getenv("XXL_CMP_DET_FAST") || atof(getenv("XXL_CMP_DET_FAST")) > 0.02;  // defecto: 1 ms
     if (fastDet)
       CHECK(t63 > 0.3 && t63 < 5.0, "FAST con detector corto: 63% GR en 0.3..5 ms (rampa manda)",
             t63, 1.0, 2.0);

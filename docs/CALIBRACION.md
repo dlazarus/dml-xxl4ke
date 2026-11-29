@@ -1153,5 +1153,41 @@ en vez de fallar esos chequeos de nivel bajo el knob). Con `XXL_CMP_DET` (global
 también los targets de `dyn_curve`/`dyn_ar`/`route`: ese es un botón de experimento, la batería
 está anclada en el defecto.
 
-**Batería: 15/15 + `clap_host_test` TODO OK sin env y con `XXL_CMP_DET_FAST=1`.**
-**Decisión pendiente: el valor de defecto, a oído (bombo/caja con RATIO alto).**
+### 22.5 `probe_fast` — el botón FAST verificado **por el `.clap` de verdad** (29‑nov)
+
+Como el usuario seguía oyendo "casi igual", se montó un sondeo que **no usa el DSP interno**:
+`dlopen` del `build/xxl4ke.clap` (el mismo camino que REAPER), params metidos por **eventos de
+CLAP** (`clap.params` de este plugin no trae `set_value`; el botón F.ATK de la GUI mueve el mismo
+param 9) y **se mide la SALIDA**, no el GR interno. Se lee de vuelta el param por la extensión.
+
+Escalón −45 → 0 dBFS (umbral −20, RATIO 8, RELEASE 0,5 s, bloques de 64):
+
+| modo | nivel final de salida | **t_clamp** (salida dentro de +1 dB del régimen) |
+|---|---|---|
+| NORMAL (sin env) | −15,53 dBFS | **16,00 ms** |
+| NORMAL con `det_fast=0` | −15,53 | 16,00 ms (el knob no afecta al NORMAL ✔) |
+| FAST con `det_fast=0` (balística larga) | −15,53 | **16,00 ms** ← FAST ≡ NORMAL: la queja oída, medida |
+| FAST con `det_fast=4 ms` | −15,57 | 6,67 ms |
+| **FAST con `det_fast=1 ms`** | −15,79 | **2,67 ms** |
+| **FAST sin env (DEFECTO nuevo)** | −15,79 | **2,67 ms** ✔ equivale a 1 ms |
+
+`kicks.wav` por el plugin (reducción de **pico**, cuanto se come el golpe):
+
+| modo | pico de entrada | pico de salida | **reducción** | RMS salida |
+|---|---|---|---|---|
+| NORMAL (defecto) | 0,00 dBFS | −2,90 dBFS | **−2,90 dB** | −24,83 dB |
+| FAST con `det_fast=0` | 0,00 | −2,90 | −2,90 dB (idéntico al NORMAL) | −24,83 |
+| **FAST defecto (1 ms)** | 0,00 | −5,15 | **−5,15 dB** | **−27,45** |
+
+→ **2,25 dB más de pico comido y 2,6 dB menos de RMS** con el FAST de defecto. Eso es lo que el
+oído pedía ("aplasta más bombo y caja"). El nivel final en régimen apenas cambia (−15,53 → −15,79,
+0,26 dB): la **ley** sigue siendo la misma, lo que cambia es la transitoria.
+
+### 22.6 ADOPTADO: `cmpDetFastMs()` = **1 ms de defecto** (decisión del usuario, 29‑nov)
+
+El binario ya no necesita variable de entorno: **FAST = balística de 1 ms → 3 ms/20 dB reales**
+(spec). `XXL_CMP_DET_FAST=0` iguala otra vez el detector al del NORMAL (comportamiento legado de
+sesión 5‑6). Consecuencia en los tests: `probe_route` **ancla** `det_fast=0` al empezar (sus
+niveles de referencia son los de la balística larga; lo que prueba es el ruteo), `probe_dyn_ar` es
+consciente del modo y `probe_fast` comprueba que **sin env** el comportamiento es el de 1 ms.
+**Batería: 16/16 probes + `clap_host_test` TODO OK sin env y con `XXL_CMP_DET_FAST=0`.**
