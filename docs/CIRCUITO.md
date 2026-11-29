@@ -368,8 +368,28 @@ Notas del dibujo: *"ALL IC's 5534N"* (NE5534), *"ALL DIODES 1S44"*, resistencias
   LF **SHELF/BELL por C16 33nF vs C17 40nF** — dos redes distintas, no un mismo filtro).
 - **LF "filter corner"**: red T12 con RV5 "UNITY GAIN SET" y R59/R60 1K8 + 47K Alog TRIPLE
   (+SWITCH) — el LF shelf usa un conmutador triple (posiciones a/b/c).
-- **HF FILTER de salida**: tras el EQ, T13 "HF FILTER" con C43 68n + C44 3n3 + dual 10K LIN
-  (+SWITCH) = **DC/estante de aire post-EQ fijo** (recorte HF global), no es una banda más.
+- **Filtros del canal, LEIDOS DELIBIDO (corrección de sesión 9, 29‑nov — ver CALIBRACIÓN §24.3)**:
+  SSL nombra los filtros **por la zona que atacan**: "LF FILTER" = pasaltos (HPF) y
+  "HF FILTER" = pasabajos (LPF).  En el dibujo T82242‑70:
+  - **T12 "LF FILTER CORNER"** (hoja 1, tras los sumadores) con R59/R60 1K8, **47K Alog
+    TRIPLE +SWITCH** y RV6 "LF FILTER CORNER" 5K → **HPF 3er orden, 20–500 Hz** — 3 secciones
+    del pote triple = 3 polos; el switch = in/out.  Casa con S2 Revival: "High‑Pass
+    Frequency 20 Hz to 500 Hz (−3 dB Point), 18 dB/octave ('242')".
+  - **T13 "HF FILTER"** (hoja 2, SEÑAL: EQ → pin 54 → S1 → R69 680R → pin 44 → doble pote
+    → pin 46 → R71 680R → T13 → C46/C47 220µF → R75 10R → pin 47 = salida del módulo) con
+    **10K LIN DUAL +SWITCH** (dos secciones gemelas en serie, toma media al pin 45 hacia
+    C43 68n; C44 3n3 al nodo del amp) + C fijas → **LPF 2º orden, 12 dB/oct** — 2 secciones
+    del dual = 2 polos; switch = in/out.  Casa con S2 Revival: "Low‑Pass Frequency 3 kHz to
+    16 kHz (−3 dB Point), Low‑Pass Slope 12 dB / octave" y con Duality Delta: "a 3rd Order
+    18dB/Octave high pass filter (LF) and a 2nd Order 12dB/Octave low‑pass filter (HF)".
+  - La lectura anterior («DC/estante de aire post‑EQ fijo, recorte HF global») era una
+    **misatribución**: no hay etapa de aire extra; los dos filtros del canal ya están los dos
+    en el dibujo, y ambos van **detrás del EQ** en la posición normal (Duality: "Normally,
+    the filters follow the EQ section"), con conmutación a la entrada / al SC como siempre.
+    → **Nuestro HPF (18 dB/oct, 20–500) y LPF (12 dB/oct, 3k–16k con taper invertido ses. 3)
+    ya son T12 y T13**, ruteados detrás del EQ con TO INPUT/SC — F6.1 queda cerrado sin tocar
+    DSP.  La meseta aplanada de la curva HF de referencia (bx proxy) NO es T13 (en las
+    capturas de referencia los filtros van fuera); sigue vigente la nota de §11.5/ESPEC §2.0.1.4.
 - Salida: C46/C47 220µF + R75 10R; alimentación ±18 V con D1 3v3/R92 ajuste; entrada
   "EQ INPUT" pin 48 con R50 1M, C1/C22 220µF 25V.
 

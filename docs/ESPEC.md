@@ -138,9 +138,17 @@ Evidencia y tablas en `docs/CALIBRACION.md` §10 y `test/ref/README.md`.  Reglas
    `|H(dial)|² = (1+A²)/2`.  A/B: `XXL_EQ_SHELF_1P=0`, `XXL_EQ_SHELF_K=<x>`.
 4. **Pendiente del estante**: con el modelo de 1er orden ya sale suave (rms 0.37–0.52 dB
    contra las curvas LF) y el leve overshoot cerca de la esquina que ESPEC §10 pedía
-   modelar aparte **sale solo**; hace falta cero/polo extra solo si se quiere reproducir
-   la etapa **«HF FILTER» T13** del '242 (detrás del EQ), que es lo que aplana la curva HF
-   de referencia.  Queda como trabajo futuro.
+   modelar aparte **sale solo**.
+   **Corrección (sesión 9, 29‑nov): la atribución a T13 era errónea.**  T13 «HF FILTER» es
+   el **LPF del canal** (2º orden, 12 dB/oct, 3k–16k; SSL llama "HF filter" al pasabajo) y
+   **ya está modelado** — es nuestro LPF, con la posición correcta detrás del EQ y su
+   conmutación TO INPUT/SC (evidencia completa en CIRCUITO §11.2 y CALIBRACIÓN §24.3).
+   En las curvas de referencia (proxy bx242) los filtros van fuera, así que la meseta
+   aplanada de su curva HF **no es T13**: es la ley del estante HF que usa bx.  Decisión
+   vigente: **mantener el espejo exacto del estante LF de 1er orden** (fuente primaria:
+   memorando Rev.4, estantes 6 dB/oct; el proxy es una emulación) y aceptar la desviación
+   documentada contra la curva HF de bx (tolerancia REF shelf HF = 5 dB).
+   El techo de ganancia sigue mandándolo el memorando Rev.4 (§2.0.1.5).
 5. El **techo** de ganancia lo sigue mandando el **memorando Rev.4** (shelf ±15 / bell
    ±18), **no** la ley del pote de bx (que pasa el dial 1.2–4.8 dB por encima).
 

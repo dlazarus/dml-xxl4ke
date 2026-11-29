@@ -1254,3 +1254,80 @@ reproduce. No están modelados, y **no son de consola**:
 "NORMAL menos agresivo" del rack y separar aún más FAST de NORMAL.
 
 **Batería: 17/17 probes + `clap_host_test` TODO OK.**
+
+---
+
+## 24. Sesión 9 (2026‑11‑29) — round‑trip headless, las 10 demos por el .clap y T13 corregido
+
+### 24.1 Round‑trip de presets por REAPER, medido sin GUI (`test/rt/roundtrip.sh`)
+
+Descubrimiento: REAPER acepta `-saveas` por línea de comandos — abre un proyecto (el plugin
+hace `clap.state` LOAD) y lo guarda (SAVE) sin tocar la GUI.  Procedimiento:
+
+1. `test/make_rt_rpp.py` escribe `test/rt/rt.rpp`: 1 pista, plugin con **36 valores
+   no‑default** y referencia `rt_vals.txt`.
+2. REAPER #1 abre rt.rpp y guarda `rt_out1.rpp`; REAPER #2 (proceso nuevo) abre rt_out1 y
+   guarda `rt_out2.rpp`.
+3. Se decodifica el `<STATE>` base64 (REAPER lo parte en varias líneas al guardar; hay que
+   concatenar antes de decodificar).
+
+**Resultado: RT1 EXACTO 37/37 contra la referencia; RT2 == RT1 byte a byte.**  El round‑trip
+del host es fiel y **estable** (no deriva en la segunda pasada).  Esta es exactamente la ruta
+de persistencia que REAPER usa para proyecto/cadenas/biblioteca de presets; la gestión de
+presets es del DAW (decisión del usuario: nada interno en el plugin).
+
+### 24.2 Las 10 demos del proyecto por el `.clap` de verdad (`probe_demos`, 18º probe)
+
+`test/extract_scenes.py` saca de `test-xxl4ke.rpp` los 10 estados `<STATE>` + wav + duración
++ **vol de ITEM** (ojo: el VOLPAN de la pista es 1 en todas; el que escala es el del ítem).
+`probe_demos` monta por pista lo que hace REAPER al abrir: `create → init → state LOAD
+(antes de activate) → activate → process`, y mide la SALIDA:
+
+| demo (vol ítem) | pico | RMS | clips |
+|---|---|---|---|
+| 1 EQ pink (1.0) | −14,13 dBFS | −27,32 | 0 |
+| 2 EQ sweep bells extremas (0.8) | **−0,55** | −11,04 | 0 |
+| 3 Filtros blanco (1.0) | −9,06 | −23,01 | 0 |
+| 4 CMP AUTO kicks (0.8) | −2,24 | −18,57 | 0 |
+| 5 CMP FAST kicks (0.8) | −4,50 | −20,80 | 0 |
+| 6 GATE sala (0.7) | −3,10 | −35,62 | 0 |
+| 7 EXPANDER sala (0.7) | −3,10 | −35,46 | 0 |
+| 8 DRIVE 70 % bajo (0.8) | −15,10 | −18,24 | 0 |
+| 9 MEZCLA Billie (0.7) | −6,85 | −21,77 | 0 |
+| 10 MAKE‑UP sine (0.8) | −8,73 | −16,32 | 0 |
+
+**0 clips; pico global −0,55 dBFS** → el máster no clippea y la protección antipico del host
+(Automute) no tiene motivo para saltar.  Nota histórica del probe: con vol 1.0 (ignorando el
+del ítem) la demo 2 clippea a **+1,39 dBFS** con 13.570 muestras recortadas — los VOLS de
+`make_rpp.py` son los que mantienen el máster limpio.  La carga de preset antes de `activate`
+no produce pop (aplicación directa sin rampas; cubierto ya por `host.cpp` bit‑idéntico y
+`probe_eq_pop`).
+
+### 24.3 T12/T13 releídos del dibujo: no hay etapa de aire oculta (cierra F6.1)
+
+Rasterizando T82242‑70 a 400–600 dpi (hojas 1 y 2) y cruzando con S2 (Revival 4000 v1.1) y
+Duality Delta:
+
+- La nomenclatura SSL de filtros es **por la zona que atacan**: "LF FILTER" = HPF, "HF
+  FILTER" = LPF.  Duality Delta, literal: *«a 3rd Order 18dB/Octave high pass filter (LF)
+  and a 2nd Order 12dB/Octave low‑pass filter (HF)»*; y *«Normally, the filters follow the
+  EQ section… the Filter to Inp button… to s/ch routes the filter section to the dynamics
+  sidechain»*.
+- **T12 "LF FILTER CORNER"**: R59/R60 1K8 + **47K Alog TRIPLE +SWITCH** + RV6 5K → 3 polos,
+  20–500 Hz = nuestro HPF 18 dB/oct.  **T13 "HF FILTER"** (señal: EQ → pin 54 → S1 →
+  R69 680R → 44 → dual 10K LIN → 46 → R71 680R → T13 → 47 salida): **10K LIN DUAL +SWITCH**
+  (dos secciones gemelas en serie con toma media al pin 45, C43 68n/C44 3n3 fijas) → 2 polos,
+  12 dB/oct, y Revival da el rango: **3 kHz–16 kHz (−3 dB)**.  Las revisiones encajan: Rev.2
+  (4.85) «FILTER VALUES CHANGED» y Rev.4 «CAPACITOR ADD, ADJ R3» en la hoja 2.
+- Conclusión: **T13 ya está modelado — es nuestro LPF** (2º 12 dB/oct; taper invertido con
+  OUT suave 22k→3k decidido en sesión 3), situado detrás del EQ con TO INPUT/SC como el
+  canal real.  La meseta aplanada de la curva HF de referencia (bx242) no es T13: en las
+  capturas de referencia los filtros van fuera; es la ley del estante HF de bx.  Se mantiene
+  el espejo de 1er orden del LF (fuente primaria Rev.4) con la desviación documentada.
+- **F6.1 queda cerrado sin cambios de DSP.**  El "estante de aire post‑EQ fijo" que decía
+  §11.2 era una misatribución de lectura (corregida en CIRCUITO §11.2 y ESPEC §2.0.1.4).
+
+### 24.4 Batería
+
+**18/18 probes** (nuevo `probe_demos`) **+ `clap_host_test` TODO OK**; build sin warnings;
+`.clap` instalado hash único.  Sin cambios en DSP/params: el estado `xxl4ke2` sigue vigente.
