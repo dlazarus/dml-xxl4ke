@@ -208,6 +208,106 @@ int main() {
     }
   }
 
+  // ---- I) SIMETRIA L/R del DRIVE con el pote MOVIDO EN CALIENTE ------------------
+  // Bug reportado por el usuario (sesion 6): «funciona bien en el canal izquierdo, pero
+  // no en el derecho; comportamiento desigual entre canales».  Causa:
+  //    bool dOn = ch[0].drive.advance(sr) || ch[1].drive.advance(sr);
+  // advance() tiene efecto secundario (sube la rampa y reconfigura los filtros del
+  // canal) y el `||` CORTA EN CORTO: si el canal 0 decia "sí", el canal 1 no avanzaba
+  // nunca su rampa y se quedaba con el DRIVE del valor anterior.  Como el primer
+  // refresh() fija el valor sin rampa, los probes de la A..H (que configuran una sola
+  // vez antes de procesar) NO lo veian: solo aparece al mover el pote CON audio
+  // sonando, o sea el caso real de mezclar.
+  {
+    const int M = 1024;
+    static double iL[M], iR[M], oL[M], oR[M];
+    double *ins[2] = { iL, iR };
+    double *outs[2] = { oL, oR };
+    static double ph = 0;
+    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+    base(0.0, true); dsp.refresh(pv);
+
+    // misma senal en L y R; devuelve la mayor diferencia |L-R| de los bloques
+    auto feedSym = [&](int blocks) {
+      double maxDiff = 0;
+      for (int b = 0; b < blocks; ++b) {
+        for (int i = 0; i < M; ++i) {
+          double t = (ph++) / sr;
+          double sg = 0.35 * sin(2 * M_PI * 129.1 * t) + 0.18 * sin(2 * M_PI * 1161.0 * t);
+          iL[i] = sg; iR[i] = sg;
+        }
+        dsp.process(ins, outs, M);
+        for (int i = 0; i < M; ++i) maxDiff = std::max(maxDiff, fabs(oL[i] - oR[i]));
+      }
+      return maxDiff;
+    };
+
+    feedSym(4);                              // arranque con el pote en 0 (OFF)
+    const double pots[6] = { 0.75, 0.40, 1.00, 0.20, 0.00, 0.90 };
+    for (double d : pots) {
+      base(d, true); dsp.refresh(pv);        // el usuario MUEVE el pote con audio sonando
+      double diff = feedSym(8);              // 8 bloques = 172 ms >> rampa de 6 ms
+      char msg[96];
+      snprintf(msg, sizeof msg, "Drive L=R con el pote movido en caliente (%.2f)", d);
+      CHECK(diff < 1e-12, msg, diff, 0, 1e-12);
+      if (diff >= 1e-12) {                   // diagnostico: cuanto se diferencia R de L
+        double pkL = 0, pkR = 0;
+        for (int i = 0; i < M; ++i) { pkL = std::max(pkL, fabs(oL[i])); pkR = std::max(pkR, fabs(oR[i])); }
+        printf("       (L peak=%.4f  R peak=%.4f  -> R se queda sin el drive pedido)\n", pkL, pkR);
+      }
+    }
+
+    // El DRIVE tiene que estar DE VERDAD activo en los dos canales (no solo "igual"):
+    // tono coherente 129.1 Hz a drive 0.90, H3 medido por Goertzel en cada canal.
+    {
+      XxlDSP d2; d2.setSampleRate(sr); d2.reset();
+      base(0.0, true); d2.refresh(pv);       // se ARRANCA sin drive y el pote se sube
+      std::vector<double> aL, aR;            // DESPUES de estar sonando (el caso real,
+      static double p2 = 0;                  // y el unico que ejercita la rampa del pote)
+      for (int b = 0; b < 6; ++b) {
+        for (int i = 0; i < M; ++i) {
+          double sg = 0.30 * sin(2 * M_PI * 129.1 * (p2++) / sr);
+          iL[i] = sg; iR[i] = sg;
+        }
+        d2.process(ins, outs, M);
+      }
+      base(0.90, true); d2.refresh(pv);      // <- pote subido en caliente
+      for (int b = 0; b < 24; ++b) {         // DC-blocker y estante LF asentados
+        for (int i = 0; i < M; ++i) {
+          double sg = 0.30 * sin(2 * M_PI * 129.1 * (p2++) / sr);
+          iL[i] = sg; iR[i] = sg;
+        }
+        d2.process(ins, outs, M);
+      }
+      for (int i = 0; i < M; ++i) { aL.push_back(oL[i]); aR.push_back(oR[i]); }
+      double h1L = goertzel(aL.data(), M, 3), h3L = goertzel(aL.data(), M, 9);
+      double h1R = goertzel(aR.data(), M, 3), h3R = goertzel(aR.data(), M, 9);
+      double d3L = 20 * log10(h3L / h1L), d3R = 20 * log10(h3R / h1R);
+      printf("    drive 0.90 en L y R con la MISMA senal: H3(L)=%+.2f dB  H3(R)=%+.2f dB\n", d3L, d3R);
+      CHECK(fabs(d3L - d3R) < 0.05, "H3 identico en L y R tras subir el pote en caliente",
+            fabs(d3L - d3R), 0, 0.05);
+      CHECK(d3R > -25.0, "el DRIVE esta ACTIVO en el canal derecho (H3 presente)", d3R, -12, 25);
+    }
+
+    // Independencia de canales: R en silencio tiene que salir EXACTAMENTE 0 con drive puesto
+    {
+      XxlDSP d3; d3.setSampleRate(sr); d3.reset();
+      base(0.85, true); d3.refresh(pv);
+      double pkR = 0;
+      static double p3 = 0;
+      for (int b = 0; b < 8; ++b) {
+        for (int i = 0; i < M; ++i) {
+          double t = (p3++) / sr;
+          iL[i] = 0.45 * sin(2 * M_PI * 129.1 * t);
+          iR[i] = 0;
+        }
+        d3.process(ins, outs, M);
+        for (int i = 0; i < M; ++i) pkR = std::max(pkR, fabs(oR[i]));
+      }
+      CHECK(pkR == 0.0, "canal derecho en silencio sigue en silencio (el drive no mezcla)", pkR, 0, 0);
+    }
+  }
+
   printf(fails ? "\nprobe_drive: HAY FALLOS\n" : "\nprobe_drive: TODO OK\n");
   return fails;
 }

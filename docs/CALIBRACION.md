@@ -656,3 +656,50 @@ Es decir: **instancia nueva** (REAPER carga el state antes de `activate()`) = co
 aplicada directa y determinista, bit‑idéntica a ajustarla a mano; **cambio de preset en
 caliente** = cruzado sin golpe. El estado interno (envolventes, memoria de filtros) ya no
 se tira al cargar: no forma parte del state y es lo que hace falta para un A/B sin pop.
+
+## 16. DRIVE desigual entre canales L/R (regresión mía, misma sesión 6)
+
+**Queja del usuario**: «funciona bien en el canal izquierdo, pero no en el derecho;
+comportamiento desigual entre ambos canales».
+
+**Causa — regresión introducida 20 minutos antes por el arreglo anti‑pop**: la rampa del
+pote de DRIVE se llamaba así
+
+```cpp
+bool dOn = ch[0].drive.advance(sr) || ch[1].drive.advance(sr);   // MAL
+```
+
+`advance()` **tiene efecto secundario** (avanza el valor suavizado del canal y reconfigura
+su estante LF/tanh).  El `||` de C++ **corta en corto**: si el canal 0 devolvía `true`, el
+canal 1 **no se evaluaba nunca** → su rampa no avanzaba y se quedaba clavado en el valor
+anterior del pote.  Por eso el síntoma era "L bien, R no": el canal 0 sí seguía el pote y
+el 1 se quedaba como estaba (típicamente sin drive).
+
+**Por qué los probes anteriores no lo veían**: `configure()` fija el valor **sin rampa** la
+primera vez (`driveKnown == false`), y las secciones A–H de `probe_drive` configuran **una
+sola vez antes de procesar**.  La asimetría solo aparece al mover el pote **con audio
+sonando**, que es precisamente lo que se hace al mezclar.  Lección: un probe que configura
+y luego procesa no cubre el caso de automatación en caliente.
+
+**Arreglo**: llamar a los dos `advance()` **sin cortocircuitar** (`dOn0`, `dOn1`) y
+comprobar después `dOn = dOn0 || dOn1`.  Comentario en el código prohibiendo la forma
+corta.  Comprobado además que no hay ningún otro `||`/`&&` con llamadas de efecto
+secundario en `dsp.h`.
+
+**Medido** (sección I nueva en `probe_drive`, misma señal en L y R, pote movido en
+caliente, diferencia `max|L−R|` tras asentar 172 ms):
+
+| pote pedido (de uno al siguiente) | con el bug | arreglado |
+|---|---|---|
+| 0 → 0.75 | 0.27 | **0.00** |
+| 0.75 → 0.40 | 0.18 | **0.00** |
+| 0.40 → 1.00 | 0.31 | **0.00** |
+| 1.00 → 0.20 | 0.25 | **0.00** |
+| 0.20 → 0.00 | 0.04 | **0.00** |
+| 0 → 0.90 | 0.30 | **0.00** |
+
+Y con el pote subido en caliente (0 → 0.90 sonando), el tercer armónico medido por
+Goertzel con la misma señal: **H3(L) = H3(R) = −13.79 dB** (antes el canal derecho no
+llegaba a saturar).  Añadidos también dos checks de invariantes: el drive **no mezcla
+canales** (R en silencio sigue dando exactamente 0 con el drive puesto) y la simetría
+bit‑a‑bit L=R para cualquier sucesión de potes.

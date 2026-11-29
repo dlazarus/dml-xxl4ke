@@ -857,7 +857,13 @@ struct XxlDSP {
       double v0 = i0[i] * tg0, v1 = i1[i] * tg1;
       // El pote de DRIVE va con rampa (advance): la etapa se queda en el camino mientras
       // el valor suavizado no llega a 0, que es lo que quita el golpe al encender/apagar.
-      bool dOn = ch[0].drive.advance(sr) || ch[1].drive.advance(sr);
+      // OJO: advance() TIENE EFECTO SECUNDALE (sube la rampa y reconfigura los filtros),
+      // asi que esta prohibido evaluarlos con `||` a secas: el `||` corta en corto y el
+      // canal derecho no avanzaba nunca su rampa -> el DRIVE funcionaba en L y en R no
+      // (bug reportado por el usuario en la sesion 6, seccion I de probe_drive).
+      bool dOn0 = ch[0].drive.advance(sr);
+      bool dOn1 = ch[1].drive.advance(sr);
+      bool dOn = dOn0 || dOn1;
       if (dOn) {
         double y0, y1, xp = ch[0].drive.xPrev;
         for (int jj = 0; jj < 4; ++jj)
