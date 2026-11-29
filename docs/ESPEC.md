@@ -492,6 +492,11 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 - **Attack**: modo normal program-dependent **3…30 ms** (S1/S6/S10): la constante de carga se
   acorta con la pendiente del frente de onda (implementación: medir `d|x|/dt` normalizado y
   mapear a tau entre 3 y 30 ms; documentar la ley en CALIBRACION). FAST = **3 ms por 20 dB**.
+  **Medido (CALIBRACIÓN §19, `probe_atk`)**: FAST tau dominante **6,6 ms** (50 % en 4,4 ms,
+  90 % en 14,5 ms) y AUTO clavado en **29…30 ms** (90 % en 64 ms), porque la pendiente se mide
+  sobre la salida del detector RMS de 10 ms y decae a ~0 en 1 ms: **la ley program‑dependent
+  no llega a abrir**. Los 3 ms son la constante del integrador, no el tiempo real de ataque.
+  Opciones de arreglo en CALIBRACIÓN §19.5 — decisión pendiente del usuario.
 - **Release**: **logarítmico** (descarga exponencial de una constante de 0.1–4 s, S1 Rev.4).
 - **Gate/Expander**: gate ∞:1 (techo = RANGE) con **histéresis 5 dB** que **aumenta** al bajar
   el umbral; expander **2:1** hacia abajo; release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).

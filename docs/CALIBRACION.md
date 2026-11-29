@@ -886,3 +886,75 @@ con mapa `norm` y `MK=0`. Es decir: el pote = cantidad de recorte, ganancia de s
 unity, y **la caída de nivel forma parte del sonido** (coherente con la decisión de no hacer
 "gain compensation" del plugin SSL, ESPEC S9). `phys`, `MK`, `ZG`, `ZW`, `LP` y `OS` quedan
 documentados arriba como knobs de A/B, no como defaults.
+
+---
+
+## 19. Tiempo de ATAQUE del compresor, medido (`test/probe_atk.cpp`, 29‑nov)
+
+Petición del usuario («mide el ataque, lento y rápido»). Se mide la **GR muestra a muestra**
+del bloque `Dyn` aislado y se coteja con el paso **end‑to‑end** por `XxlDSP::process()`
+(GR por bloques de 16 muestras = 0,33 ms). Señal: seno 1 kHz, umbral −30 dBFS, estado previo
+−50 dBFS, RATIO 4, RELEASE 0,5 s.
+
+Métricas (sin suponer modelo): `t10/t50/t90` = ms desde el escalón hasta el 10/50/90 % de la
+**GR final**; `tau` = regresión de `ln(1 − GR/GRfinal)` en el tramo 20…95 % de la subida
+(constante dominante real); `retardo` = máx(del objetivo instantáneo − GR), con el objetivo
+calculado replicando el detector.
+
+### 19.1 Escalón brusco de +20 dB sobre el umbral
+
+| modo | GR final | t10 | t50 | t90 | **tau dominante** | retardo máx | recupera |
+|---|---|---|---|---|---|---|---|
+| **FAST** | 15,02 dB | 1,08 ms | 4,40 ms | **14,46 ms** | **6,56 ms** | 6,4 dB | 11,5 ms |
+| **AUTO (lento)** | 15,02 dB | 1,31 ms | 16,52 ms | **63,94 ms** | **29,50 ms** | 7,98 dB | 75,9 ms |
+
+End‑to‑end por el plugin: FAST t90 = 14,67 ms, AUTO t90 = 61,67 ms → coincide con el bloque
+aislado (±2 ms).
+
+### 19.2 Tamaño del escalón (aquí está el hallazgo)
+
+| paso sobre el umbral | tau FAST | tau AUTO | t90 FAST | t90 AUTO |
+|---|---|---|---|---|
+| +6 dB | 9,15 ms | **30,18 ms** | 24,6 ms | 77,4 ms |
+| +10 dB | 8,15 ms | 29,84 ms | 19,9 ms | 72,0 ms |
+| +20 dB | 6,56 ms | 29,50 ms | 14,5 ms | 63,9 ms |
+| +30 dB | 5,58 ms | **29,19 ms** | 12,0 ms | 60,0 ms |
+
+- **FAST**: tau 5,6…9,2 ms (no es fija en la práctica: depende de lo grande que sea el paso,
+  porque la cola la marca el detector).
+- **AUTO**: 29,2…30,2 ms **sea cual sea el frente** → la ley *program‑dependent* (ESPEC §7,
+  `tauA = 30 − 27·min(s/3,1)`) **casi nunca se activa**. Causa (leída en `Dyn::update`): `s` se
+  calcula como `(level − levelPrev)·sr/1000`, o sea la pendiente de la **salida del propio
+  detector RMS de 10 ms**, no la del frente de onda. Ese frente ya está suavizado: da >3 dB/ms
+  solo durante ~1 ms al principio y decae a 0 → `tauA` sube al techo de 30 ms y se queda ahí.
+  Diferencia medida entre paso suave y bruto: **1,0 ms** (la ley promise 27 ms).
+
+### 19.3 Frentes lentos (nivel subiendo en rampa)
+
+| rampa | tau FAST | tau AUTO | retardo FAST | retardo AUTO | AUTO recupera |
+|---|---|---|---|---|---|
+| 5 ms (≈4 dB/ms) | 6,59 | 29,52 | 6,16 dB | 7,84 dB | 79,9 ms |
+| 20 ms | 6,96 | 29,61 | 4,04 dB | 7,07 dB | 91,4 ms |
+| 60 ms | 10,32 | 29,69 | 1,56 dB | 7,40 dB | 129,4 ms |
+
+### 19.4 Lo que significa (lectura)
+
+- **El "3 ms" de la ficha es la constante del integrador, no el tiempo que tarda la GR.** Con
+  el detector RMS de 10 ms delante, lo que se oye en FAST es: mitad de la GR en **4,4 ms** y
+  90 % en **14,5 ms**.
+- **AUTO hoy = 30 ms fijos** (t90 ≈ 64 ms). No "3…30 ms según el programa" como dice la spec.
+- El RATIO cambia la profundidad pero **no** la constante (tau 6,56 ms con R 2, 4 y 10) ✔.
+- La batería bloquea estos números (`CHECK`) y grita las desviaciones de spec como
+  `AVISO` (3 avisos hoy), así que una regresión se pilla pero la deuda de diseño queda visible.
+
+### 19.5 Opciones abiertas (decisión del usuario, no tocado)
+
+1. **Parche mínimo**: que `s` se mida sobre un detector rápido del frente (p. ej. el RMS de
+   1 ms que ya usa la puerta, o `|x|` suavizado 1 ms), no sobre el de 10 ms → entonces la ley
+   3…30 ms sí abriría. Coste: una línea en `Dyn::update` + volver a medir `probe_atk`.
+2. **Recalibrar la ley**: mantener el detector de 10 ms y cambiar el mapeo (p. ej. techo 10 ms
+   en vez de 30, umbral de pendiente 30 dB/ms en vez de 3) para que el AUTO caiga en el rango
+   medible 5…30 ms.
+3. **Dejarlo** y corregir solo la documentación/etiqueta: "AUTO ≈ 30 ms, FAST ≈ 6,5 ms
+   (t90 14 ms)". Si el usuario oye el compresor "lento/perezoso" respecto a una SSL real, esto
+   es lo que está oyendo.
