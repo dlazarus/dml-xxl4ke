@@ -1473,3 +1473,49 @@ A/B con `./ab.sh XXL_GUI_SCREWS=1`).  OK del titular en vivo (30-nov): «me conv
 Verificación de ambos (sin tocar DSP): `build.sh` sin warnings; 17 probes +
 `probe_fast` = 18 × «TODO OK»; host TODO OK; round-trip TODO OK; `install` hash único;
 comparativa de esquina con/sin tornillos (`/tmp/screws_cmp.png`).
+
+## 30. F6.2 paso 4 (I) — patron de diales UAD: 11 puntos + numeracion (30-nov, GUI pura)
+
+Todo aprobado en vivo por el titular.  Cero DSP: `src/gui.cpp` (drawKnob/txtA) y
+`src/layout.h` (tablas DialTick, leyes de puntero, KNOBS).
+
+**Anillo**: 11 puntos de -150 a +150 cada 30° (medido blob a blob sobre
+docs/ref/uad.webp; antes 13 cada 25°); diametro ~2.7 (titular: «gordotes»).
+
+**Colocacion de numeros** (regla por angulo |a| desde las 12h):
+- |a| > 120 (las 7h/5h): al lado del punto, a su altura, borde a 4.15 px del centro.
+- 75 < |a| <= 120 (las 9h/3h): idem pero gap 2.85 («acerca el 20 y el 300»).
+- 20 < |a| <= 75 (las 10h30/1h30, 8h/4h): CENTRADO sobre la linea radial del angulo,
+  radio r+5.5+gap+0.2 (dos iteraciones: 3.6 -> 1.5 -> 0.2, «un pelin mas»).
+- |a| <= 20 (las 12h): encima del punto, centro en dy-dotr-3.1 (bajado: el «0» del HF
+  tocaba la linea del encabez EQUALIZER).
+
+**3 valores**: D_GAIN = -15@7h, 0@12h, +15@5h (la ref y la mesa marcan ±15; ley del
+param ±18 intacta -- el titular pidio ±20 y se le mostro la cita de la referencia:
+acepto ±15).  D_TRIM/D_OUT = -20/0/+20.  **Cuidado con `nticks` en KNOBS**: es la
+cuenta REAL de la tabla; con 5 fijos sobre una tabla de 3 leia basura de la tabla
+vecina (el HF gain sacaba «OFF» del DRIVE).
+
+**Q HMF/LMF**: 3/2/1.5/1/.5 en 7h/10h30/12h/1h30/5h (n = 0/.35/.5/.65/1).  Ley de
+puntero nueva **TAP_QMAP** = lineal a trozos por esos 5 puntos (qPos/qVal): solo
+curva angulo<->valor; el param (0.5..3) y el DSP, intactos.  Default 1.75 -> entre
+1.5 y 2 (correcto).
+
+**HPF** (patron de 7, titular): OUT(7h) 20(9h) 70(10h30) 120(12h, encima) 200(1h30)
+300(3h) 350(5h).  Ley generica nueva **TAP_MAP**: cada mando lleva su tabla
+(mapv/mapn/nmap en KnobUI; interpFwd) y el puntero pisa exacto la serigrafia.
+HPF_T/HPF_N con t(Hz)=ln(Hz/20)/ln25 (hpfHzFromKnob NO cambia).  OUT ocupa 7h-9h
+(t<=1e-4).  Consecuencia aceptada por el titular: **tope del dial 350 Hz** (antes
+500); el param 0..1 por host/automation y el boton x3 (hasta 1050) siguen.
+
+**LPF**: OUT/12/8/5/4/3.5/3 SIN «k» (numeros tal cual los dicto el titular), mismo
+patron; LPF_T/N con t(Hz)=ln(22000/Hz)/ln(22000/3000); recorrido 22k->3k completo
+(3k = las 5h = t=1 exacto).  Etiquetas «HPF - Hz» / «LPF - KHz» con campo nuevo `ldy`
+en KnobUI (-4 solo en ellas): ya no pegan con las teclas x3 // /3.
+
+Verificacion (cero DSP): build sin warnings; probe_fast + clap_host_test + roundtrip
+(39/39) TODO OK tras cada tandas; install hash unico; renders con test/render_gui.py.
+
+**Quedan del paso 4**: RATIO, THRESHOLD comp/exp, RANGE, DRIVE, frecuencias HF/HMF/
+LMF/LF.  Y el repaso final del paso 3 (el «.1» subio al anillo cy+15; la «F» del FAST
+esta en cy+21).

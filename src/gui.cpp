@@ -52,6 +52,26 @@ void txt(cairo_t *cr, double x, double y, const char *s, double size,
   cairo_show_text(cr, s);
 }
 
+// txt con ancla horizontal: align 0 = centrado; +1 = el texto arranca en x (izquierda
+// del texto en x); -1 = el texto termina en x (derecha del texto en x). Vertical siempre
+// centrado en y.  (F6.2 paso 4: los numeros van AL LADO de su punto, como en UAD.)
+void txtA(cairo_t *cr, double x, double y, const char *s, double size, int align,
+          double r, double g, double b) {
+  cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL,
+                         CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, size);
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, s, &ext);
+  double tx = x;
+  if (align == 0)      tx = x - (ext.x_bearing + ext.width / 2.0);
+  else if (align > 0)  tx = x - ext.x_bearing;
+  else                 tx = x - (ext.x_bearing + ext.width);
+  double ty = y - (ext.y_bearing + ext.height / 2.0);
+  cairo_set_source_rgb(cr, r, g, b);
+  cairo_move_to(cr, tx, ty);
+  cairo_show_text(cr, s);
+}
+
 void roundRect(cairo_t *cr, double x, double y, double w, double h, double rad) {
   cairo_new_sub_path(cr);
   cairo_arc(cr, x + w - rad, y + rad, rad, -M_PI / 2, 0);
@@ -123,13 +143,17 @@ void knobRGB(int color, double *r, double *g, double *b, double *hi,
 void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   double cx = k.cx, cy = k.cy, r = k.r;
 
-  // anillo de puntos SSL (13) de las 7h a las 5h pasando por arriba
-  for (int i = 0; i <= 12; ++i) {
-    double a = knobAngleN(i / 12.0);
+  // anillo de puntos SSL (11) de las 7h a las 5h pasando por arriba (F6.2 paso 4:
+  // 30-nov, medido pixel a pixel sobre docs/ref/uad.webp: 11 puntos exactos de -150°
+  // a +150° cada 30°; antes eran 13 cada 25°).  Gordos: Ø ~2.7 (en la ref el punto
+  // mide ~0.2r del knob; aquí r=12 => ~1.2-1.35 por petición del titular "gordotes").
+  const double dotr = 1.35;
+  for (int i = 0; i <= 10; ++i) {
+    double a = knobAngleN(i / 10.0);
     double dx, dy;
     polar(cx, cy, r + 5.5, a, &dx, &dy);
     cairo_set_source_rgb(cr, 0.62, 0.62, 0.62);
-    cairo_arc(cr, dx, dy, 0.9, 0, 2 * M_PI);
+    cairo_arc(cr, dx, dy, dotr, 0, 2 * M_PI);
     cairo_fill(cr);
   }
   // Numeros del dial.  (Sesion 4, con el frontal de UAD delante: los ANTERIORES
@@ -141,16 +165,43 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
   // mando a ese valor -- las tablas DialTick se han recalculado con la ley real
   // (hpfHzFromKnob, lpfHzFromKnob, log de cada banda...).  El nombre sigue debajo,
   // a cy + r + 18, que es 9 px mas abajo: nunca se solapa.
-  double tr = r + 12.5;
+  // numeros AL LADO de su punto (F6.2 paso 4, 30-nov, petición del titular "situar los
+  // numeros a izquierda y derecha de su punto, como en la imagen de referencia").  El
+  // punto esta en el anillo r+5.5; el numero va a la misma altura, separado 4 px del
+  // borde del punto: mitad izquierda => alineado a la derecha (termina a la izquierda
+  // del punto); mitad derecha => alineado a la izquierda; el de las 12h, ENCIMA.
   for (int i = 0; i < k.nticks; ++i) {
     const DialTick &t = k.ticks[i];
     if (!t.text) continue;
+    double a = knobAngleN(t.n);
     double dx, dy;
-    polar(cx, cy, tr, knobAngleN(t.n), &dx, &dy);
-    txt(cr, dx, dy, t.text, 5.2, true, 0.82, 0.82, 0.82);
+    polar(cx, cy, r + 5.5, a, &dx, &dy);
+    double gap = dotr + 2.8;
+    double aa = std::fabs(a);
+    if (aa > 75.0) {
+      // laterales: el numero al lado del punto, a su altura (ya OK).  Los de las 9h/3h
+      // (75-120°) un poco mas pegados al punto que los de 7h/5h (titular 30-nov: el
+      // «20» y el «300» del HPF quedaban separados).
+      double g = aa > 120.0 ? gap : dotr + 1.5;
+      if (a < 0) txtA(cr, dx - g, dy, t.text, 5.2, -1, 0.82, 0.82, 0.82);
+      else       txtA(cr, dx + g, dy, t.text, 5.2, +1, 0.82, 0.82, 0.82);
+    } else if (aa > 20.0) {
+      // intermedios (las 10h30 / 1h30 de los Q, 8h/4h...): SOBRE LA LINEA RADIAL de su
+      // angulo -- con anclaje horizontal puro el «2» de las -45° se colgaba hacia las
+      // 10 en vez de quedar entre las 10 y las 11 (peticion del titular, 30-nov:
+      // "subir un poco y rotar hacia el centro").
+      double tx, ty;
+      polar(cx, cy, r + 5.5 + gap + 0.2, a, &tx, &ty);   // 3.6->1.5->0.2: acercados al punto
+                                                         // (angulo intacto; titular 30-nov)
+      txtA(cr, tx, ty, t.text, 5.2, 0, 0.82, 0.82, 0.82);
+    } else {
+      // el de las 12h justo sobre el punto (bajado: con gap+3 el «0» de HF tocaba la
+      // linea del encabezamiento EQUALIZER -- peticion del titular, 30-nov)
+      txtA(cr, dx, dy - dotr - 3.1, t.text, 5.2, 0, 0.82, 0.82, 0.82);
+    }
   }
   // nombre del mando, debajo de los numeros de los extremos
-  if (k.label) txt(cr, cx, cy + r + 18.0, k.label, 6.2, true, 0.86, 0.86, 0.86);
+  if (k.label) txt(cr, cx, cy + r + 18.0 + k.ldy, k.label, 6.2, true, 0.86, 0.86, 0.86);
 
   double cr_, cg, cb, chi, pR, pG, pB;
   knobRGB(k.color, &cr_, &cg, &cb, &chi, &pR, &pG, &pB);

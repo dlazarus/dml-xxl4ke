@@ -41,7 +41,44 @@ struct DialTick { const char *text; double n; };
 //              y Q (3 a la izquierda, 0.5 a la derecha, como los frontales
 //              UAD/Waves/PA). El LPF se invierte dentro de su propia ley de Hz
 //              (ver dsp.h lpfHzFromKnob), no aquí.
-enum { TAP_LIN = 0, TAP_LOG = 1, TAP_INV = 2, TAP_INVLOG = 3 };
+enum { TAP_LIN = 0, TAP_LOG = 1, TAP_INV = 2, TAP_INVLOG = 3, TAP_QMAP = 4,
+       TAP_MAP = 5 };   // ley a trozos por la tabla mapv/mapn del propio mando
+
+// interpolacion lineal a trozos (tabla con xs estrictamente creciente)
+static inline double interpFwd(double v, const double *xs, const double *ys, int n) {
+  if (n <= 1 || v <= xs[0]) return ys[0];
+  if (v >= xs[n - 1]) return ys[n - 1];
+  for (int i = 0; i < n - 1; ++i)
+    if (v <= xs[i + 1])
+      return ys[i] + (ys[i + 1] - ys[i]) * (v - xs[i]) / (xs[i + 1] - xs[i]);
+  return ys[n - 1];
+}
+
+// F6.2 paso 4 (30-nov, titular): el Q del frontal UAD va 3(7h) 2(10h30) 1.5(12h)
+// 1(1h30) .5(5h) -- simetrico.  La ley lineal invertida vieja (0.5..3) no pasaba por
+// ahi (2 caia a las 11h, 1.5 a las 12h36).  TAP_QMAP = ley de puntero lineal a trozos
+// que PISA exactamente esos 5 puntos.  El VALOR del param (0.5..3, law del DSP) NO
+// cambia: es solo la curva angulo<->valor del mando (control/GUI).
+static const double QMAP_V[5] = { 3.0, 2.0, 1.5, 1.0, 0.5 };   // decreciente
+static const double QMAP_N[5] = { 0.0, 0.35, 0.50, 0.65, 1.0 };
+static inline double qPos(double v) {
+  if (v >= QMAP_V[0]) return QMAP_N[0];
+  if (v <= QMAP_V[4]) return QMAP_N[4];
+  for (int i = 0; i < 4; ++i)
+    if (v <= QMAP_V[i])
+      return QMAP_N[i] + (QMAP_N[i + 1] - QMAP_N[i]) *
+                         (QMAP_V[i] - v) / (QMAP_V[i] - QMAP_V[i + 1]);
+  return QMAP_N[4];
+}
+static inline double qVal(double n) {
+  if (n <= QMAP_N[0]) return QMAP_V[0];
+  if (n >= QMAP_N[4]) return QMAP_V[4];
+  for (int i = 0; i < 4; ++i)
+    if (n <= QMAP_N[i + 1])
+      return QMAP_V[i] + (QMAP_V[i + 1] - QMAP_V[i]) *
+                         (n - QMAP_N[i]) / (QMAP_N[i + 1] - QMAP_N[i]);
+  return QMAP_V[4];
+}
 
 struct KnobUI {
   int param;
@@ -53,6 +90,13 @@ struct KnobUI {
   int taper;               // TAP_*
   const DialTick *ticks;   // serigrafía numerada (nullptr = solo puntos)
   int nticks;
+  // TAP_MAP (F6.2 paso 4): ley del puntero lineal a trozos por puntos (valor,n) del
+  // frontal. Agregados sin estos campos = 0/nullptr (ningún mando salvo HPF lo usa).
+  int nmap;
+  const double *mapv;      // valores, creciente
+  const double *mapn;      // posiciones n, creciente
+  double ldy;              // offset vertical del nombre bajo el mando (F6.2: HPF/LPF
+                           //  subidos, muy pegados a las teclas x3 // /3; 30-nov)
 };
 
 // Barrido 300° PASANDO POR ARRIBA con hueco abajo: n=0 → las 7h (−150°),
@@ -66,6 +110,8 @@ static inline double knobAngleN(double n) {
 static inline double knobPos(double v, const KnobUI &k) {
   const ParamDef &d = PARAM_DEFS[k.param];
   double n;
+  if (k.taper == TAP_QMAP) return qPos(v);
+  if (k.taper == TAP_MAP)  return interpFwd(v, k.mapv, k.mapn, k.nmap);
   if (k.taper == TAP_LOG || k.taper == TAP_INVLOG) {
     double lo = d.min > 1e-9 ? d.min : 1e-9;
     n = log((v < lo ? lo : v) / lo) / log(d.max / lo);
@@ -77,6 +123,9 @@ static inline double knobPos(double v, const KnobUI &k) {
 }
 static inline double knobVal(double n, const KnobUI &k) {   // inverse de knobPos
   const ParamDef &d = PARAM_DEFS[k.param];
+  if (k.taper == TAP_QMAP) { double v = qVal(n); return v < d.min ? d.min : (v > d.max ? d.max : v); }
+  if (k.taper == TAP_MAP)  { double v = interpFwd(n, k.mapn, k.mapv, k.nmap);
+                             return v < d.min ? d.min : (v > d.max ? d.max : v); }
   if (k.taper == TAP_INV || k.taper == TAP_INVLOG) n = 1.0 - n;
   double v;
   if (k.taper == TAP_LOG || k.taper == TAP_INVLOG) {
@@ -101,10 +150,9 @@ static inline double linPos(double mn, double mx, double v) { return (v - mn) / 
 // TRIM y ganancias: posiciones lineales; las marcas ±15 caen donde caen con
 // rango ±18 (la mesa marca ±15 en shelf y ±18 en bell).
 // TRIM y SALIDA: lineales +-20 dB
+// F6.2 paso 4 (30-nov, OK del titular en el patron gain): 3 valores 7h/12h/5h
 static const DialTick D_TRIM[] = {                                     {"-20", 0.0000},
-                                    {"-10", 0.2500},
                                     {"0", 0.5000},
-                                    {"+10", 0.7500},
                                     {"+20", 1.0000} };
 
 // DRIVE: 0 = OFF (las 7 h)
@@ -112,27 +160,47 @@ static const DialTick D_DRIVE[] = {                                     {"OFF", 
                                     {"MAX", 1.0000} };
 
 // Ganancias EQ: recorrido +-18 dB (la mesa serigrafia +-15)
-static const DialTick D_GAIN[] = {                                     {"-15", 0.0833},
-                                    {"-6", 0.3333},
+// F6.2 paso 4 (30-nov): 3 valores en las 7h/12h/5h, como la referencia UAD (medido en
+// docs/ref/uad.webp: HF = 0 arriba, -15 en las 7h, +15 en las 5h, «dB» abajo).  La ley
+// sigue siendo ±18 (params.h; ESPEC: shelf ±15 / bell ±18): la serigrafía de la mesa
+// marca ±15 y la campana llega a ±18 -- igual que en la mesa/UAD reales.
+static const DialTick D_GAIN[] = {                                     {"-15", 0.0000},
                                     {"0", 0.5000},
-                                    {"+6", 0.6667},
-                                    {"+15", 0.9167} };
+                                    {"+15", 1.0000} };
 
-// HPF 20..500 Hz con la SERIGRAFIA DE LA MESA (20 70 120 200 350 500 + OUT) y la ley log exacta
-static const DialTick D_HPF[] = {                                     {"OUT", 0.0000},   // (20 Hz ES el fondo del recorrido: no se repite, se solapaba con OUT)
-                                    {"70", 0.3892},
-                                    {"120", 0.5566},
-                                    {"200", 0.7153},
-                                    {"350", 0.8892},
-                                    {"500", 1.0000} };
+// HPF -- F6.2 paso 4 (30-nov, titular): 7 numeros en las posiciones fijas de patron
+// (7h/9h/10h30/12h/1h30/3h/5h) con los valores de la mesa: OUT 20 70 120 200 300 350.
+// El puntero usa TAP_MAP para pisar exacto esos puntos (ver HPF_T/HPF_N abajo).
+static const DialTick D_HPF[] = {                                     {"OUT", 0.0000},
+                                    {"20", 0.2000},
+                                    {"70", 0.3500},
+                                    {"120", 0.5000},
+                                    {"200", 0.6500},
+                                    {"300", 0.8000},
+                                    {"350", 1.0000} };
+// Ley del puntero del HPF (GUI; la ley Hz del DSP NO cambia -- hpfHzFromKnob(t) sigue
+// 20*25^t, t=param).  Tabla t<->n (t(Hz)=ln(Hz/20)/ln25): OUT ocupa 7h-9h (t<=1e-4),
+// 20 Hz en las 9h, y 350 Hz en las 5h.  Consecuencia del patron pedido: el tope del
+// DIAL es 350 Hz (500 ya no se alcanza girando; el param 0..1 por host/automation y
+// el boton x3 siguen intactos).
+static const double HPF_T[7] = { 0.0, 1e-4, 0.3892, 0.5566, 0.7153, 0.8413, 0.8873 };
+static const double HPF_N[7] = { 0.0, 0.20, 0.35,   0.50,   0.65,   0.80,   1.00 };
 
-// LPF INVERTIDO (OUT=22 kHz en las 7 h, 3 kHz en las 5 h) con serigrafia 12 8 6 4 3 kHz
+// LPF INVERTIDO -- F6.2 paso 4 (30-nov, titular): patron de 7 (7h/9h/10h30/12h/1h30/
+// 3h/5h) con valores OUT 12 8 5 4 3.5 3 (kHz).  Puntero TAP_MAP por la tabla LPF_T/N.
+// La ley Hz del DSP NO cambia: lpfHzFromKnob(t) sigue 22000*(3000/22000)^t; las 5h son
+// t=1 = 3 kHz exacto, asique el recorrido sigue 22k->3k (sin el recorte que hubo en HPF).
 static const DialTick D_LPF[] = {                                     {"OUT", 0.0000},
-                                    {"12k", 0.3042},
-                                    {"8k", 0.5077},
-                                    {"6k", 0.6521},
-                                    {"4k", 0.8556},
-                                    {"3k", 1.0000} };
+                                    {"12", 0.2000},
+                                    {"8", 0.3500},
+                                    {"5", 0.5000},
+                                    {"4", 0.6500},
+                                    {"3.5", 0.8000},
+                                    {"3", 1.0000} };
+// t(Hz) = ln(22000/Hz)/ln(22000/3000):  12k=0.3042  8k=0.5077  5k=0.7436  4k=0.8556
+// 3.5k=0.9226  3k=1
+static const double LPF_T[7] = { 0.0, 0.3042, 0.5077, 0.7436, 0.8556, 0.9226, 1.0 };
+static const double LPF_N[7] = { 0.0, 0.20,   0.35,   0.50,   0.65,   0.80,   1.0 };
 
 // RATIO 1..20 en ley log: pasos 1 2 4 8 16 como la mesa, fondo 20:1 (LIMIT)
 static const DialTick D_RATIO[] = {                                     {"1", 0.0000},
@@ -198,18 +266,19 @@ static const DialTick D_HFF[] = {                                     {"1.5", 0.
                                     {"8", 0.7072},
                                     {"16", 1.0000} };
 
-// Q INVERTIDO (3 en las 7 h, 0.5 en las 5 h) - techo 3.0
+// Q INVERTIDO (3 en las 7 h, 0.5 en las 5 h) - techo 3.0.  F6.2 paso 4 (30-nov):
+// posiciones simetricas de la referencia UAD 3/2/1.5/1/.5 = 7h/10h30/12h/1h30/5h;
+// el puntero usa TAP_QMAP para pasar exacto por estos 5 puntos.
 static const DialTick D_Q[] = {                                     {"3", 0.0000},
-                                    {"2", 0.4000},
-                                    {"1.5", 0.6000},
-                                    {"1", 0.8000},
+                                    {"2", 0.3500},
+                                    {"1.5", 0.5000},
+                                    {"1", 0.6500},
                                     {".5", 1.0000} };
 
 // SALIDA -20..+20 dB, igual que el TRIM (sesion 4: se quita el -inf)
+// SALIDA: 3 valores (F6.2 paso 4, 30-nov), igual que TRIM
 static const DialTick D_OUT[] = {                                     {"-20", 0.0000},
-                                    {"-10", 0.2500},
                                     {"0", 0.5000},
-                                    {"+10", 0.7500},
                                     {"+20", 1.0000} };
 // columnas de panel
 #define PC_L(p) ((p) * PANEL_W + 38.0)
@@ -244,8 +313,10 @@ static const KnobUI KNOBS[] = {
   { P_FLT_IN,   PC_R(0), 44.0,  10, "TO INPUT", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   // HPF a la IZQUIERDA y LPF a la DERECHA (orden del usuario, sesion 4 - al reves
   // que en la mesa: aqui manda la mano que arrastra, no el silk).
-  { P_HPF,      PC_L(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 6 },
-  { P_LPF,      PC_R(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 6 },
+  { P_HPF,      PC_L(0), 90.0,  12, "HPF - Hz",   KC_WHITE, -1, 0, TAP_MAP, D_HPF, 7,
+                7, HPF_T, HPF_N, -4.0 },
+  { P_LPF,      PC_R(0), 90.0,  12, "LPF - KHz",  KC_WHITE, -1, 0, TAP_MAP, D_LPF, 7,
+                7, LPF_T, LPF_N, -4.0 },
   // x3 // /3 (F6.2 paso 1, decisión del usuario): debajo de su filtro, teclas
   // pequeñas con LED verde como el resto.  El dial de papel es FIJO; el botón
   // x3 multiplica por 3 la frecuencia del HPF; /3 la divide por 3 en el LPF.
@@ -281,20 +352,20 @@ static const KnobUI KNOBS[] = {
   // Columna DERECHA (como en UAD): BELL arriba, cada FREQ a media altura entre los
   // dos mandos de su izquierda, y el BELL de LF abajo (a 436, para no pisar la
   // falda numerada ni la etiqueta del selector de frecuencia de graves).
-  { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_HF_BELL,  PC_R(1), 46.0,  10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_HF_FREQ,  PC_R(1), 92.0,  12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
 
-  { P_HMF_GAIN, PC_L(1), 126.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_HMF_GAIN, PC_L(1), 126.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_HMF_FREQ, PC_R(1), 163.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
-  { P_HMF_Q,    PC_L(1), 200.0, 12, "Q",        KC_GREEN, -1, 0, TAP_INV, D_Q, 5 },
+  { P_HMF_Q,    PC_L(1), 200.0, 12, "Q",        KC_GREEN, -1, 0, TAP_QMAP, D_Q, 5 },
 
-  { P_LMF_GAIN, PC_L(1), 274.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LMF_GAIN, PC_L(1), 274.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_LMF_FREQ, PC_R(1), 311.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
-  { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_INV, D_Q, 5 },
+  { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_QMAP, D_Q, 5 },
 
   { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 6 },
-  { P_LF_GAIN,  PC_L(1), 422.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 5 },
+  { P_LF_GAIN,  PC_L(1), 422.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_LF_BELL,  PC_R(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   // ruteo del EQ (fila inferior)
   { P_EQ_IN,    PC_L(1) - 14.0, 490.0, 10, "EQ IN",   KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
@@ -302,9 +373,9 @@ static const KnobUI KNOBS[] = {
   { P_EQ_PRE,   PC_R(1) + 14.0, 490.0, 10, "PRE DYN", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 3 · ENTRADA / SALIDA =================
-  { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_GRAY,  -1, 0, TAP_LIN, D_TRIM, 5 },
+  { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_GRAY,  -1, 0, TAP_LIN, D_TRIM, 3 },
   { P_DRIVE,    PC_R(2), 106.0, 12, "DRIVE",    KC_RED,   -1, 0, TAP_LIN, D_DRIVE, 2 },
-  { P_OUT_FADER,PC_L(2), 400.0, 13, "OUTPUT",   KC_WHITE, -1, 0, TAP_LIN, D_OUT, 4 },
+  { P_OUT_FADER,PC_L(2), 400.0, 13, "OUTPUT",   KC_WHITE, -1, 0, TAP_LIN, D_OUT, 3 },
   { P_POLARITY, PC_R(2), 396.0, 10, "\u00d8",  KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   { P_POWER,    PC_R(2), 452.0, 10, "IN",       KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 };
