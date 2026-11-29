@@ -29,13 +29,22 @@ pkill -TERM -x reaper 2>/dev/null
 sleep 2
 pkill -KILL -x reaper 2>/dev/null
 
-nohup env "$@" reaper "$PWD/test-xxl4ke.rpp" >/tmp/reaper-xxl.log 2>&1 &
+# setsid (no solo nohup): si el launch sale en el grupo de procesos del shell que llama
+# (p.ej. desde la tool bash de un agente), al terminar ese comando el grupo se limpia y
+# REAPER MORIA a los pocos segundos aunque arrancaba bien.  setsid + </dev/null lo saca de
+# la sesion y sobrevive.  (3 relanzamientos muertos el 29-nov antes de esto.)
+setsid nohup env "$@" reaper "$PWD/test-xxl4ke.rpp" >/tmp/reaper-xxl.log 2>&1 < /dev/null &
+disown 2>/dev/null
 sleep 9
 
 pid=$(pgrep -x reaper | head -1)
 if [ -z "$pid" ]; then
   echo "FALLO: REAPER no ha arrancado; mira /tmp/reaper-xxl.log"
   exit 1
+fi
+sleep 8
+if ! kill -0 "$pid" 2>/dev/null; then
+  echo "AVISO: REAPER (pid $pid) ha muerto tras 8 s; mira /tmp/reaper-xxl.log"
 fi
 echo "REAPER pid=$pid con:"
 tr '\0' '\n' < "/proc/$pid/environ" | grep '^XXL_' | sed 's/^/  /' || echo "  (sin variables XXL_ = build por defecto)"
