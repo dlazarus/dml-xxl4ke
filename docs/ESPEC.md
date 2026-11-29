@@ -117,6 +117,41 @@ umbral −24.00 dBFS) y sin parpadeo con nivel fijo dentro de la ventana.  Solo 
 al **GATE**; el expansor 2:1 va continuo, sin histéresis.  Tiempos: abre en ~1 bloque
 de audio y cierra con exponencial `tau = EXP RELEASE` (233 ms al 90 % con REL 0.1 s).
 
+### 2.0.1 Leyes de la EQ '242 (sesión 5, MEDIDAS contra curvas trazadas)
+
+Evidencia y tablas en `docs/CALIBRACION.md` §10 y `test/ref/README.md`.  Reglas del modelo:
+
+1. **Campanas: pole‑Q constante.** El `Q` que se mete al biquad es **`Q_silk / A`**, con
+   `A = 10^(|gain|/40)`.  Así el *pole Q* (la amortiguación real del filtro) vale lo que
+   marca el dial y **no se estrecha al subir la ganancia**, que es lo que hacen las curvas
+   medidas.  La ley vieja (`Q_rbj = Q_silk`) daba campanas de 1.24 oct de ancho −3 dB con
+   +16 dB a Q 0.5, cuando la referencia da 2.43 → la queja «EQ demasiado agresiva».
+   A/B: `XXL_EQ_PLAW=0`.
+2. **Techo de campana según Q** (memo Rev.4: *«±15 dB (lowest Q) / ±18 dB (highest Q)»*) —
+   solo en **LMF/HMF** (Q variable); LF/HF bell con Q fija conservan ±18 dB.
+   A/B: `XXL_EQ_QGAIN=0`.
+3. **Estantes de 1er orden (1 polo + 1 cero) con la esquina −3 dB en la frecuencia del
+   dial** y las dos esquinas separadas en la proporción exacta de la ganancia
+   (`B = 10^(|g|/20)`: LF en `fc` y `B·fc`, HF en `fc/B` y `fc`).  **Boost y corte
+   comparten las mismas esquinas** (no son el espejo RBJ).  Invariantes medidas:
+   meseta = ganancia pedida ±0.08 dB en todo el dial, lado lejano 0.00 dB,
+   `|H(dial)|² = (1+A²)/2`.  A/B: `XXL_EQ_SHELF_1P=0`, `XXL_EQ_SHELF_K=<x>`.
+4. **Pendiente del estante**: con el modelo de 1er orden ya sale suave (rms 0.37–0.52 dB
+   contra las curvas LF) y el leve overshoot cerca de la esquina que ESPEC §10 pedía
+   modelar aparte **sale solo**; hace falta cero/polo extra solo si se quiere reproducir
+   la etapa **«HF FILTER» T13** del '242 (detrás del EQ), que es lo que aplana la curva HF
+   de referencia.  Queda como trabajo futuro.
+5. El **techo** de ganancia lo sigue mandando el **memorando Rev.4** (shelf ±15 / bell
+   ±18), **no** la ley del pote de bx (que pasa el dial 1.2–4.8 dB por encima).
+
+### 2.0.2 Puerta: default de EXP RELEASE 0.2 s (sesión 5)
+
+Medido con material real (`probe_gate_mat`): con el pote al mínimo (0.1 s) la puerta hace
+**148 aperturas/cierres y 17 chirridos** en 30 s de mezcla; con 0.2 s, 50/7; con 0.5 s,
+18/0.  La histéresis de 5 dB está bien medida, así que el «suena raro» iba por el
+release.  **Default nuevo: 0.2 s** (el que ya decía esta ESPEC).  **Sin HOLD**: la
+decisión «E pura» lo descarta y el canal E de la mesa no lo trae (lo traen X‑Rack/500, S11).
+
 ### 2.1 Alineación de niveles: 0 dB VU = −18 dBFS (sesión 4)
 
 El usuario pidió que **0 dB VU caiga en −18 dBFS** (referencia SMPTE/EBU de la

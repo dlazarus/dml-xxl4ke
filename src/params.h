@@ -86,7 +86,16 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Gate Expander",     0.0,    1.0,   0.0, true  },   // 0 GATE / 1 EXP
   { "Exp Threshold",   -48.0,   -8.0, -48.0, false },   // -30..+10 VU; def = -30 VU
   { "Exp Range",         0.0,   40.0,   0.0, false },   // dial al minimo
-  { "Exp Release",       0.1,    4.0,   0.1, false },   // dial al minimo
+  // EXP RELEASE 0.2 s (no 0.1): medido en la sesion 5 con material real
+  // (test/probe_gate_mat.cpp, mezcla completa, THR -30 dBFS, RANGE 24 dB):
+  //   REL 0.10 -> 148 aperturas/cierres y 17 "chirridos" (2 cambios en <30 ms)
+  //   REL 0.20 ->  50 aperturas/cierres y  7 chirridos
+  //   REL 0.50 ->  18 aperturas/cierres y  0 chirridos
+  // Con el pote al minimo la puerta CHIRRIA sobre material de mezcla: es lo mas
+  // probable de la queja «suena raro» (la histeresis de 5 dB esta bien medida).
+  // 0.2 s sigue dejando el pote cerca de las 7 h (19 % del recorrido log) y es
+  // ademas el default que ya decia ESPEC.  ESPEC §1 / CALIBRACION sesion 5.
+  { "Exp Release",       0.1,    4.0,   0.2, false },
   { "Exp Fast Attack",   0.0,    1.0,   0.0, true  },
   { "Link",              0.0,    1.0,   1.0, true  },
   { "Eq In",             0.0,    1.0,   1.0, true  },

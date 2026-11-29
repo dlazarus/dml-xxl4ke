@@ -416,3 +416,163 @@ XXL_GATE_HYST=8  -> +7.50 dB  (puerta más perezosa, menos "mordida")
 
 (La lectura del sondeo va ~0.5 dB por debajo del valor ajustado: son los pasos de
 0.25 dB del barrido, no un error de la ley.)
+
+---
+
+# Sesión 5 (28-nov) — EQ medida contra curvas, DRIVE characterization, presets y puerta
+
+Verdad de campo de esta sesión (última corrida, 29-nov 00:1x):
+
+```
+timeout 240 ./build.sh
+11/11 probes en verde (filters eq mk dyn_curve dyn_ar link drive route meter gate_hyst gate_mat)
+./build/clap_host_test xxl4ke.clap  -> RESULTADO: TODO OK  (70 checks)
+```
+
+## 10. EQ '242 contra curvas trazadas (proxy bx_console) — `test/ref/bx242_fit.py`
+
+Método (nuevo): se **trazan pixel a pixel** las curvas públicas del módulo 82E242
+(midi-audio-expert.com / Bertom EQ Curve Analyzer sobre brainworx bx_console SSL 4000 E)
+y se **ajustan modelos** contra ellas. Calibración de ejes detectando rejillas
+(13 horizontales = +24…−20 dB; verticales = rejilla log, px/década ajustados).
+Los PNG no van al repo; la herramienta los descarga y saca `fit`/`law`/`shelf`.
+**Proxy, no la mesa.** El techo de ganancia sigue mandado por el memorando Rev.4.
+
+### 10.1 Campanas: ley de **pole-Q constante** (`Q_rbj = Q_silk / A`)
+
+| curva trazada | Q_fit | `Q_fit·A` | Q serigrafiada / memo |
+|---|---|---|---|
+| HMF 1 kHz +6 dB (Q 0.5) | 0.36 | **0.51** | 0.5 ✔ |
+| HMF 1 kHz +16 dB (Q 0.5) | 0.20 | **0.50** | 0.5 ✔ |
+| LMF 250 Hz −16 dB (Q media) | 0.43 | **1.09** | ~1.1 ✔ |
+| HMF 1 kHz −18 dB (Q “sharp”) | 1.52 | **4.35** | memo: Q máx **4.5** ✔ |
+| LF bell 100 Hz +19 dB | 0.68 | **2.06** | memo: bell LF **1.7** ~✔ |
+
+Error RMS total: **ley vieja `Q_rbj = Q_silk` 21.56 dB → `Q_rbj = Q_silk/A` 11.59 dB**.
+Con la ley vieja el *pole Q* era `A·Q_silk`: la campana **se estrechaba al subir la
+ganancia** (+16 dB a Q 0.5 → 1.24 oct de ancho −3 dB; la mesa 2.43).  Mecanismo de la
+queja «EQ demasiado agresiva».  Anchos tras el cambio (`probe_eq`, checks `REF …`):
+
+| banda (dial) | ancho −3 dB ref | nosotros (antes) |
+|---|---|---|
+| HMF Q0.5 +15 | 2.43 oct | **2.62** (antes 1.24) |
+| HMF Q0.5 +6 | 3.04 | **3.29** |
+| LMF Q1.1 −15 | 1.27 | **1.32** |
+| LF bell Q1.7 +15 | 0.74 | **0.89** |
+| HF bell Q1.0 +15 | 1.56 | **1.15** |
+| HMF Q3.0 −15 | 0.35 (su Q real ≈4.5) | **0.52** |
+
+Techo de campana según Q (memo Rev.4: *«±15 dB (lowest Q) / ±18 dB (highest Q)»*):
+`eqBellCeilForQ()` interpola 15 dB en Q 0.5 → 18 dB en Q 3.0, **solo en LMF/HMF**
+(Q variable); LF/HF bell con Q fija mantienen ±18.  Comprobado también “por dentro”:
+`DSP: HMF Q0.5 +18 pedido -> 15 dB real`.
+
+### 10.2 Estantes: **1er orden** con la esquina en el dial
+
+| curva | ajuste 2º orden (S=1) | ajuste **1er orden** | con la ganancia del dial (±15) |
+|---|---|---|---|
+| LF shelf 100 Hz +15 | rms 3.13 dB | **rms 0.37** (gain 16.25) | rms 0.86 dB |
+| LF shelf 100 Hz −15 | rms 3.12 dB | **rms 0.52** (gain −16.25) | rms 0.94 dB |
+| HF shelf 10 kHz +15 | rms 3.41 dB | no casa (rms 13.7) | — |
+
+Hallazgos:
+
+- **Boost y corte comparten las MISMAS esquinas** (la transición cuelga siempre hacia el
+  lado contrario de la meseta).  El RBJ clásico espeja también las esquinas → curva falsa.
+- Implementado en `setShelf1P()`.  Invariantes nuevas (`probe_eq`): **meseta = ganancia
+  pedida ±0.08 dB en todo el dial**, lado lejano 0.00 dB, `|H(dial)|² = (1+A²)/2` exacto,
+  y boost/cut espejos.  Consecuencia visible: **fc es ahora la esquina −3 dB** de la
+  meseta (antes, con S=1, fc daba media meseta).
+- La **curva HF de referencia no es un estante puro**: no casa con el espejo del LF y su
+  meseta se aplana arriba — coincide con la etapa **«HF FILTER» T13 (C43 68 n + C44 3n3 +
+  doble pote 10 K LIN + conmutador, CIRCUITO §11.2)** que va detrás del EQ.  Trabajo
+  futuro modelar T13; mientras, el estante HF es el espejo exacto del LF.
+- El ajuste de bx pide **16.2–19.8 dB donde el pote dice 15** (su ley de pote).  Como
+  nosotros acotamos a ±15/±18 (memo), la transición sale proporcionalmente más estrecha:
+  por eso las tolerancias `REF … shelf` son 2.5 dB (5 dB en HF) y no 1 dB.
+
+### 10.3 Perillas de A/B de la EQ (sin recompilar)
+
+`XXL_EQ_PLAW=0` (ley pole-Q off) · `XXL_EQ_SHELF_1P=0` (estante RBJ 2º orden) ·
+`XXL_EQ_SHELF_K=<x>` (esquina = K·frecuencia del dial) · `XXL_EQ_BELL_DB`,
+`XXL_EQ_SHELF_DB` (techos) · `XXL_EQ_QGAIN=0` (techo según Q off) · `XXL_EQ_BW=<0..1>`
+(ensancha con la ganancia; **sin base en el memorando**, solo oreja).
+Con las leyes apagadas los checks `REF …` fallan **a propósito**: es la prueba de que la
+ley medida es la otra.
+
+## 11. DRIVE: nivel y perfil armónico medidos (`probe_drive`, secciones G y H)
+
+Nivel del **fundamental** (seno 100 Hz coherente), entrada fija en dBFS:
+
+| entrada | drive 0 | 0.25 | 0.50 | 0.75 | 1.00 |
+|---|---|---|---|---|---|
+| −18 dBFS | −18.00 | −17.01 | −16.23 | −15.86 | −15.96 |
+| −12 dBFS | −12.00 | −11.63 | −11.89 | −12.83 | −14.11 |
+| −6 dBFS | −6.00 | −7.56 | −9.63 | −11.77 | −13.63 |
+
+**A nivel bajo el DRIVE SUBE el nivel** (el estante LF +6 dB·drive antes del clipper
+manda, hasta +2.0 dB aquí); **a nivel alto lo BAJA** (comprime el tanh, −7.6 dB a
+−6 dBFS).  No es un defecto: es el modelo de “grueso de graves y luego saturación”.  Los
+checks: acotado a 3 dB a nivel bajo, caída monótona y > 3 dB a nivel alto.
+
+Perfil armónico (100 Hz, entrada −12 dBFS):
+
+| drive | THD | H2 | H3 | H5 | impares−par |
+|---|---|---|---|---|---|
+| 0.25 | −27.9 dB | −44.6 | −29.8 | −58.0 | +15.1 |
+| 0.50 | −19.4 | −42.9 | −21.3 | −40.6 | +22.5 |
+| 0.75 | −13.8 | −49.9 | −16.2 | −29.9 | +35.4 |
+| 1.00 | −9.9 | −55.0 | −13.2 | −23.4 | +44.2 |
+
+Lectura: **impares dominantes** (H3 ~22 dB por encima del par a drive 0.5) y **THD 4 % ya
+con el pote en 0.25** — para una mesa de línea (THD típico 0.02–0.1 %) el carácter llega
+pronto.  Por eso hay perilla de ley: **`XXL_DRIVE_EXP=<1..4>`** (`k = 1 + K·drive^EXP`;
+con EXP=2: drive 0.25 → THD −37 dB ≈ 1.4 %, drive 0.5 → −25.8 ≈ 5.1 %).  Defecto 1
+(lineal) hasta que el oído elija.  Otras: `XXL_DRIVE_K`, `XXL_DRIVE_C2`, `XXL_DRIVE_LF`,
+y **`XXL_DRIVE_MK=<0..14>`** (make-up proporcional al pote, para A/B honesto de nivel;
+defecto 0 porque en la mesa la caída de nivel es parte del sonido; el SSL 4K E de software
+hace lo contrario — “gain compensation”, ESPEC S9).  Con MK≠0 los checks de nivel fallan
+a propósito (suben ~MK dB).
+
+## 12. Presets del host, probados **sin REAPER** (`clap_host_test`, 15 checks nuevos)
+
+Qué se cubre ya (lo que REAPER hace con `.RPP`/`.fxb`):
+
+- `save → load → save` da el **mismo string** (idempotencia: si no, un preset guardado
+  dos veces cambiaría de sonido).
+- Tag viejo `xxl4ke1`, estado **truncado** y **NaN** en un parámetro → **rechazados**; los
+  parámetros siguen finitos y el audio sigue sonando.  (El clamp de rango **no** basta:
+  NaN no pasa ninguna comparación y envenena el audio para siempre → `ST_load` rechaza.)
+- **Carga en una instancia nueva ANTES de `activate()`** (sr todavía sin saber), activar a
+  44.1 k y procesar: **bit-idéntico** a la instancia ajustada parámetro a parámetro
+  (`err max = 0.00e+00`, 4 bloques).
+
+Dos **bugs reales** cazados por ese test (estado que no se limpiaba al cargar/cargar
+preset, `reset()`):
+
+1. `XxlChannel::hpWet/lpWet` (rampa del crossfade de filtros) quedaba **a medias** → al
+   cargar un preset el filtro “crecía” ~2 ms.  Arreglado con `snapWet` en `setCrossovers`.
+2. `DriveStage::reset()` no limpiaba la memoria de sus biquads (estante LF + anti-alias a
+   tasa OS) → la instancia nueva sonaba **distinta** (`err max` era 1.1e-01 = 11 dB de
+   diferencia).  Ahora `shelf/lpA/lpB.reset()`.
+
+Queda pendiente **en vivo**: preset de REAPER (`.fxr`/`fxb`) y reapertura entre sesiones.
+
+## 13. Puerta con material real (`probe_gate_mat`, nuevo)
+
+Mezcla completa (`mix-billie.wav`), `DYN IN` + **GATE**, THR −30 dBFS, RANGE 24 dB:
+
+| EXP RELEASE | tiempo cerrado | GR media cerrado | aperturas/cierres | chirridos (<30 ms) |
+|---|---|---|---|---|
+| 0.10 s (default anterior) | 12.6 % | 18.7 dB | **148** | **17** |
+| 0.20 s | 7.1 % | 17.3 dB | 50 | 7 |
+| 0.50 s | 1.8 % | 13.4 dB | 18 | 0 |
+
+En `kicks.wav` y `room-tail.wav`: 1–3 transiciones, 0 chirridos a cualquier REL.  **La
+histéresis de 5 dB no es el problema** (probe_gate_hyst): con el pote de RELEASE al
+mínimo la puerta **chirría sobre material de mezcla**, y eso es lo más probable de la
+queja «suena raro».  **Default de `EXP RELEASE` cambiado 0.1 → 0.2 s** (además es el
+default que ya decía ESPEC; el pote sigue cerca de las 7 h: 19 % del recorrido log).
+**HOLD no se añade**: la decisión “E pura” de ESPEC lo descarta y el canal E de la mesa
+no lo trae (lo traen X-Rack/500 §S11).  Si aun así suena raro con 0.2 s, subirse a
+`XXL_GATE_HYST=8` y INCREASE de REL a 0.3–0.5.
