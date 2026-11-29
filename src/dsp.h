@@ -870,10 +870,12 @@ static inline double mkFullDb() {
 // probe_gate_hyst: cierra en el umbral, abre en umbral + 5.00 dB).
 // XXL_GATE_HYST=<0..20> permite A/B de oido sin recompilar, como XXL_MK_FULL.
 // Semántica de la histéresis del gate (lea en cada llamada para poder conmutar en un test).
-//   0 (defecto, aprobado a oído): abre a pote+histéresis y cierra en el pote.
-//   1 (spec SSL): abre en el pote y cierra a pote-histéresis.
+//   1 (DEFECTO desde 29-nov, decisión del usuario): spec SSL — abre en el pote y cierra a
+//     pote-histéresis ("lower close threshold", S2/S3/S4/S5).
+//   0: comportamiento viejo (aprobado a oído en sesión 5-6): abre a pote+histéresis y cierra
+//     en el pote, es decir unos dB menos sensible.  A/B: XXL_GATE_SPEC=0.
 static inline double gateSpec() {
-  double d = 0.0;
+  double d = 1.0;              // defecto = spec (adoptado 29-nov; XXL_GATE_SPEC=0 = viejo)
   if (const char *e = getenv("XXL_GATE_SPEC")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
   return d;
 }
@@ -1063,13 +1065,13 @@ struct Dyn {
     double dE = 0;
     if (dynOn && expIn && expRange > 0) {
       double below = expThr - levelE;
-      if (gateSpec() > 0.5 && expGate) {
+      if (gateSpec() > 0.5 && expGate) {   // defecto: spec
         // HISTÉRESIS TAL COMO LA DEFINE SSL (S2/S3/S4/S5): "For any given 'OPEN' setting, the
         // Exp/Gate will have a LOWER 'CLOSE' threshold.  The hysteresis value is increased as
         // the Threshold is lowered to maintain stable operation".  Es decir: el POTE marca la
         // APERTURA y el cierre queda en pote - histéresis.
-        // (Modo defecto, aprobado a oído en sesión 5-6: abre a pote+histéresis y cierra en el
-        //  pote, o sea unos dB menos sensible; XXL_GATE_SPEC=0 lo trae de vuelta.)
+        // El viejo modo (aprobado a oído en sesión 5-6: abre a pote+histéresis y cierra en el
+        // pote, unos dB menos sensible) queda disponible con XXL_GATE_SPEC=0.
         if (gateClosed) { if (levelE > expThr) gateClosed = false; }
         else if (levelE < expThr - gateHystDb()) gateClosed = true;
         dE = gateClosed ? expRange : 0.0;

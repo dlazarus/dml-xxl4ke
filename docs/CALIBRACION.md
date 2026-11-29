@@ -1073,12 +1073,24 @@ y hay que superar **pote + histéresis** para abrir. La spec dice al revés: el 
 al bajar el pote, `gateHystDb`) es el mismo; lo que cambia es la **sensibilidad** (la spec abre
  unos dB antes).
 
-`XXL_GATE_SPEC=1` activa la semántica de la spec; **defecto 0** = comportamiento aprobado.
+**ADOPTADO COMO DEFECTO el 29‑nov por decisión del usuario** (`gateSpec()` = 1). El modo viejo,
+que fue el aprobado a oído en sesión 5‑6, queda como A/B con **`XXL_GATE_SPEC=0`**.
 
 | XXL_GATE_SPEC | burst pote+2 | burst pote+8 | a pote−2 (abierto antes) |
 |---|---|---|---|
-| 0 (defecto) | cierra | abre | **cierra** (GR 39,9 dB) |
-| 1 (spec) | **abre** | abre | **sigue abierta** (GR 0 dB) hasta pote−hyst |
+| **1 (defecto, spec)** | **abre** | abre | **sigue abierta** (GR 0 dB) hasta pote−hyst |
+| 0 (viejo) | cierra | abre | cierra (GR 39,9 dB) |
 
-`probe_gate_hyst` y `probe_dyn_ar` son ahora **conscientes del modo** (la ventana de 5 dB se
-verifica igual; lo que cambia es dónde caen los dos umbrales) — batería verde con el knob a 0 y a 1.
+Medida de la ventana con el defecto nuevo (`probe_gate_hyst`, pote −24 dBFS): **abre en el propio
+pote** (−24,25 con paso de barrido de 0,25 dB) y **cierra en pote − 5 dB** (−28,75); ventana 4,5 dB
+y 0 oscilaciones en 2 s con nivel fijo dentro de la ventana.
+
+Consecuencia con material real (`probe_gate_mat`, kicks/…): la puerta se cierra **menos** (a
+RELEASE 0,2 s: 4,4 % cerrada / GR media 16,8 dB, frente a 7,1 % / 17,3 dB en el modo viejo) y en
+ese paso **desaparecen los chirridos** (0 frente a 7 en ventana de 30 ms). No hay falsos triggers
+en ninguno de los dos modos.
+
+`probe_gate_hyst` y `probe_dyn_ar` son **conscientes del modo** (la ventana de 5 dB se verifica
+igual; lo que cambia es dónde caen los dos umbrales) — batería **15/15 verde con el knob a 1 (sin
+env) y también con 0**. `probe_gate_atk` además comprueba que **sin variable de entorno** cae en
+la semántica spec (protege el cambio de defecto).

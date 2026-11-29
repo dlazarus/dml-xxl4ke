@@ -112,7 +112,7 @@ int main() {
     // La VENTANA (ancho) es la histéresis en ambos modos; lo que cambia es DÓNDE cae:
     //   defecto (XXL_GATE_SPEC=0): abre en pote+hyst, cierra en el pote.
     //   spec    (XXL_GATE_SPEC=1): abre en el pote, cierra en pote-hyst  (S2/S3/S4/S5).
-    const bool spec = getenv("XXL_GATE_SPEC") && atof(getenv("XXL_GATE_SPEC")) > 0.5;
+    const bool spec = !getenv("XXL_GATE_SPEC") || atof(getenv("XXL_GATE_SPEC")) > 0.5;  // defecto: spec
     if (spec) {
       CHECK(std::fabs(openAt - thr) < 0.5, "SPEC: abre en el propio umbral", openAt, thr, 0.5);
       CHECK(std::fabs((closeAt - thr) + hyst) < 0.6, "SPEC: cierra en umbral - histéresis",

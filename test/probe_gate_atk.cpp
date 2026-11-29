@@ -169,9 +169,9 @@ int main() {
 
   // F) HISTERESIS: la spec dice que el POTE marca la APERTURA y el CIERRE queda mas abajo
   //    ("For any given 'open' setting, the Exp/Gate will have a lower 'close' threshold").
-  //    El modo defecto (aprobado a oido en sesion 5-6) abre a pote+histesis y cierra en el
-  //    pote -> unos dB menos sensible.  XXL_GATE_SPEC=1 pone la semantica de la spec.
-  printf("\n  F) HISTERESIS: que marca el pote (spec vs modo defecto)\n");
+  //    DEFECTO desde 29-nov (decision del usuario) = spec.  XXL_GATE_SPEC=0 trae el modo viejo
+  //    (aprobado a oido en sesion 5-6): abre a pote+histesis y cierra en el pote.
+  printf("\n  F) HISTERESIS: que marca el pote (spec=DEFECTO vs viejo)\n");
   auto openAt = [](double db) { return runGate(false, db).opened; };
   auto holdAfter = [](double fromDb, double toDb) {
     Dyn d; d.reset();
@@ -190,17 +190,22 @@ int main() {
     printf("     XXL_GATE_SPEC=%d : pote+2 %s | pote+8 %s | a pote-2 sigue GR %6.2f dB\n",
            spec, o2 ? "ABRE" : "cierra", o8 ? "ABRE" : "cierra", hold);
     if (spec) {
-      CHECK(o2, "SPEC: el pote marca la APERTURA (con pote+2 abre)", o2 ? 1.0 : 0.0, 1.0, 0.0);
-      CHECK(hold < 1.0, "SPEC: por debajo del pote SIGUE ABIERTA hasta pote-hystesis", hold, 0.0, 1.0);
+      CHECK(o2, "SPEC (defecto): el pote marca la APERTURA (pote+2 abre)", o2 ? 1.0 : 0.0, 1.0, 0.0);
+      CHECK(hold < 1.0, "SPEC (defecto): bajo el pote sigue ABIERTA hasta pote-hystesis",
+            hold, 0.0, 1.0);
     } else {
-      CHECK(!o2, "modo defecto: hay que pasar pote+histesis para abrir", o2 ? 1.0 : 0.0, 0.0, 0.0);
-      CHECK(hold > 20.0, "modo defecto: cierra en cuanto baja del pote", hold, RANGE, 5.0);
-      WARN(true, "DESVIO de spec en el modo defecto: pote=cierre, apertura=pote+hyst (SSL: pote="
-                 "apertura, cierre=pote-hyst).  XXL_GATE_SPEC=1 lo corrige", 5.0, 0.0);
+      CHECK(!o2, "viejo (XXL_GATE_SPEC=0): hay que pasar pote+histesis para abrir",
+            o2 ? 1.0 : 0.0, 0.0, 0.0);
+      CHECK(hold > 20.0, "viejo: cierra en cuanto baja del pote", hold, RANGE, 5.0);
     }
   }
-  setenv("XXL_GATE_SPEC", "0", 1);                        // vuelve al modo defecto
-  CHECK(!openAt(THR + 2.0), "el botador vuelve a modo defecto al ponerlo a 0", 1.0, 1.0, 0.0);
+  // y SIN botador en el entorno tiene que dar la spec (el defecto se adopto el 29-nov)
+  unsetenv("XXL_GATE_SPEC");
+  bool o2 = openAt(THR + 2.0), hold = holdAfter(THR + 8.0, THR - 2.0) < 1.0;
+  printf("     sin env (defecto)  : pote+2 %s | a pote-2 sigue abierta %s\n",
+         o2 ? "ABRE" : "cierra", hold ? "SI" : "NO");
+  CHECK(o2, "DEFECTO sin botador = spec (pote marca la apertura)", o2 ? 1.0 : 0.0, 1.0, 0.0);
+  CHECK(hold, "DEFECTO sin botador = cierre abajo del pote", hold ? 1.0 : 0.0, 1.0, 0.0);
 
   printf("\n  == contra la spec ==\n");
   printf("     normal: rampa medida %.2f dB/ms -> 40 dB en %.3f ms   (spec 1.5 ms/40 dB)\n",

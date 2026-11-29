@@ -153,7 +153,7 @@ int main() {
     //   modo spec  (XXL_GATE_SPEC=1): ABRE en el propio pote y CIERRA en pote - histeresis
     //     (S2/S3/S4/S5: "lower 'close' threshold") -> con el RMS en el pote abre, y solo
     //     sigue cerrado si el RMS baja de pote - histeresis.
-    const bool spec = getenv("XXL_GATE_SPEC") && atof(getenv("XXL_GATE_SPEC")) > 0.5;
+    const bool spec = !getenv("XXL_GATE_SPEC") || atof(getenv("XXL_GATE_SPEC")) > 0.5;  // defecto: spec
     auto gateGr = [&](double peakDb) {
       XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
       for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
