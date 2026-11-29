@@ -47,7 +47,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin.cpp)
 endif()
 
 # --- Probes DSP (header-only, fase 2) ---
-foreach(probe probe_eq probe_filters probe_drive probe_mk probe_dyn_curve probe_dyn_ar probe_route probe_link probe_meter probe_gate_hyst probe_gate_mat probe_eq_pop probe_toggles probe_atk)
+foreach(probe probe_eq probe_filters probe_drive probe_mk probe_dyn_curve probe_dyn_ar probe_route probe_link probe_meter probe_gate_hyst probe_gate_mat probe_eq_pop probe_toggles probe_atk probe_gate_atk)
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/test/${probe}.cpp)
     add_executable(${probe} test/${probe}.cpp)
     target_include_directories(${probe} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

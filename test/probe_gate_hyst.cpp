@@ -17,6 +17,7 @@
 // XXL_MK_FULL con el make-up.
 #include "dsp.h"
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -108,9 +109,19 @@ int main() {
     printf("  CIERRA bajando en     %+.2f dBFS  (= %+.2f sobre el umbral)\n",
            closeAt, closeAt - thr);
     printf("  VENTANA medida        %+.2f dB\n\n", openAt - closeAt);
-    CHECK(std::fabs(closeAt - thr) < 0.5, "cierra en el propio umbral", closeAt, thr, 0.5);
-    CHECK(std::fabs((openAt - thr) - hyst) < 0.5, "abre en umbral + histéresis",
-          openAt - thr, hyst, 0.5);
+    // La VENTANA (ancho) es la histéresis en ambos modos; lo que cambia es DÓNDE cae:
+    //   defecto (XXL_GATE_SPEC=0): abre en pote+hyst, cierra en el pote.
+    //   spec    (XXL_GATE_SPEC=1): abre en el pote, cierra en pote-hyst  (S2/S3/S4/S5).
+    const bool spec = getenv("XXL_GATE_SPEC") && atof(getenv("XXL_GATE_SPEC")) > 0.5;
+    if (spec) {
+      CHECK(std::fabs(openAt - thr) < 0.5, "SPEC: abre en el propio umbral", openAt, thr, 0.5);
+      CHECK(std::fabs((closeAt - thr) + hyst) < 0.6, "SPEC: cierra en umbral - histéresis",
+            closeAt, thr - hyst, 0.6);
+    } else {
+      CHECK(std::fabs(closeAt - thr) < 0.5, "cierra en el propio umbral", closeAt, thr, 0.5);
+      CHECK(std::fabs((openAt - thr) - hyst) < 0.5, "abre en umbral + histéresis",
+            openAt - thr, hyst, 0.5);
+    }
     CHECK(std::fabs((openAt - closeAt) - 5.0) < 0.6, "VENTANA = 5.0 dB", openAt - closeAt, 5.0, 0.6);
   }
 

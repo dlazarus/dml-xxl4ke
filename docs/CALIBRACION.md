@@ -1032,3 +1032,53 @@ nivel** del compresor (y los targets de `probe_dyn_curve`/`mk`), así que queda 
 medido 7,62). Batería completa: **14/14 probes + `clap_host_test` TODO OK** con la ley nueva, y
 `XXL_ATK_LIN=0` reproduce la vieja (FAST t90 14,46 / AUTO 63,94) — o sea los tests siguen
 midiendo de verdad.
+
+---
+
+## 21. ATAQUE del GATE/EXPANDER medido contra la spec + matiz de histéresis (29‑nov, F5.10) — `probe_gate_atk`
+
+### 21.1 Spec (S2/S3/S4/S5, S9; CIRCUITO §11.1/§11.5)
+
+- *"a controlled **LINEAR** attack time of **1.5 ms per 40 dB**"* → **26,67 dB/ms**.
+- Botón **FAST**: *"**100 µs per 40 dB**"* → **400 dB/ms**.
+- El ataque del gate es el **tiempo de apertura** (recuperación) al cruzar el umbral (S4).
+- Histéresis: *"For any given **'open'** setting, the Exp/Gate will have a **lower 'close'
+  threshold**.  The hysteresis value is increased as the Threshold is lowered"* (S2/S3/S5).
+
+### 21.2 Medido (`probe_gate_atk`; gate ∞:1, RANGE 40 dB, pote −20 dBFS, burst 1 kHz, RELEASE 0,2 s)
+
+| caso | lag (detección) | **tasa de la rampa** | **t_rampa** (lo que cifra SSL) | t_abre total |
+|---|---|---|---|---|
+| **normal** | 0,19 ms | **26,67 dB/ms** | **1,458 ms** ✔ spec 1,5 ms | **1,65 ms** |
+| **FAST** | 0,08 ms | **400,00 dB/ms** | **0,083 ms** ✔ spec 100 µs | **0,167 ms** |
+
+Rampa con RANGE 10/20/40 dB: tasa **constante** 26,67 dB/ms y tiempo **proporcional** al RANGE
+(0,354 / 0,729 / 1,458 ms) — exactamente "por 40 dB", no "por RANGE" ✔.
+Expander 2:1 usa la misma rampa (a pote−5 dBFS → GR final 2,33 dB ✔).
+End‑to‑end por el plugin (bloques de 8 muestras = 0,167 ms): 1,33 ms normal, 0,33 ms FAST.
+
+**Veredicto: la ley del gate ya estaba bien** (a diferencia del compresor, que había que
+reescribirla). El tiempo *percibido* (1,65 ms / 0,17 ms) es rampa + **detector propio de 1 ms /
+0,1 ms** (CALIBRACIÓN §8), igual que en la mesa, donde la detección va delante del VCA.
+
+Detalle de medida que hay que respetar: el pre‑asentado tiene que dar **~3 τ del polo de cierre**
+(0,2 s → 0,6 s) o la GR no llega a RANGE y la rampa sale falsamente corta (así salió 0,94 ms la
+primera vez).
+
+### 21.3 Desvío encontrado: hacia dónde mira la histéresis
+
+En el modo implementado (aprobado a oído en sesión 5‑6) el pote funciona como umbral de **cierre**
+y hay que superar **pote + histéresis** para abrir. La spec dice al revés: el pote es el umbral de
+**apertura** y el cierre queda en **pote − histéresis**. El ancho de la ventana (≈5 dB, creciente
+al bajar el pote, `gateHystDb`) es el mismo; lo que cambia es la **sensibilidad** (la spec abre
+ unos dB antes).
+
+`XXL_GATE_SPEC=1` activa la semántica de la spec; **defecto 0** = comportamiento aprobado.
+
+| XXL_GATE_SPEC | burst pote+2 | burst pote+8 | a pote−2 (abierto antes) |
+|---|---|---|---|
+| 0 (defecto) | cierra | abre | **cierra** (GR 39,9 dB) |
+| 1 (spec) | **abre** | abre | **sigue abierta** (GR 0 dB) hasta pote−hyst |
+
+`probe_gate_hyst` y `probe_dyn_ar` son ahora **conscientes del modo** (la ventana de 5 dB se
+verifica igual; lo que cambia es dónde caen los dos umbrales) — batería verde con el knob a 0 y a 1.

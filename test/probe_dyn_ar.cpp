@@ -5,6 +5,7 @@
 #include "dsp.h"
 #include <cstdio>
 #include <cmath>
+#include <cstdlib>
 
 static int fails = 0;
 static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
@@ -146,26 +147,38 @@ int main() {
     CHECK(tOpen >= 0 && tOpen < 1.5, "gate FAST: burst abre en <1.5 ms", tOpen, 0.4, 1.5);
   }
   {
-    // histeresis: desde silencio, senal -17 (por encima del thr pero dentro de
-    // los +5 dB) -> debe PERMANECER cerrado
-    XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
-    for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
-    pv[P_DYN_IN] = 1; pv[P_CMP_THR] = 10;          // solo gate
-    pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;
-    dsp.refresh(pv);
-    static double in[N], oL[N], oR[N];
-    double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
-    for (int k = 0; k < 2000; ++k) {
-      for (int i = 0; i < N; ++i) in[i] = 1e-7;
-      dsp.process(ins, outs, N);
+    // HISTERESIS de la puerta.  Senal -17 dBFS de pico = RMS -20 dBFS = justo el pote.
+    //   modo defecto (XXL_GATE_SPEC=0, aprobado a oido): ABRE en pote + histeresis -> con el
+    //     RMS en el pote tiene que PERMANECER cerrado.
+    //   modo spec  (XXL_GATE_SPEC=1): ABRE en el propio pote y CIERRA en pote - histeresis
+    //     (S2/S3/S4/S5: "lower 'close' threshold") -> con el RMS en el pote abre, y solo
+    //     sigue cerrado si el RMS baja de pote - histeresis.
+    const bool spec = getenv("XXL_GATE_SPEC") && atof(getenv("XXL_GATE_SPEC")) > 0.5;
+    auto gateGr = [&](double peakDb) {
+      XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
+      for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
+      pv[P_DYN_IN] = 1; pv[P_CMP_THR] = 10;          // solo gate
+      pv[P_EXP_THR] = -20; pv[P_EXP_RANGE] = 30; pv[P_EXP_MODE] = 0;
+      dsp.refresh(pv);
+      static double in[N], oL[N], oR[N];
+      double *ins[2] = {in, in}; double *outs[2] = {oL, oR};
+      for (int k = 0; k < 2000; ++k) { for (int i = 0; i < N; ++i) in[i] = 1e-7; dsp.process(ins, outs, N); }
+      double phase = 0, amp = pow(10.0, peakDb / 20.0);
+      for (int k = 0; k < 10000; ++k) {  // 3.6 s al nivel dado
+        for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
+        dsp.process(ins, outs, N);
+      }
+      return dsp.dyn[0].grE;
+    };
+    double g17 = gateGr(-17.0);                        // RMS justo en el pote
+    if (spec) {
+      CHECK(g17 < 1.0, "SPEC: RMS en el pote -> ABRE (el pote marca la apertura)", g17, 0.0, 1.0);
+      CHECK(gateGr(-25.0) > 25.0, "SPEC: RMS por debajo de pote-histeresis sigue CERRADO",
+            gateGr(-25.0), 30.0, 5.0);
+    } else {
+      CHECK(g17 > 25.0, "gate: -17 (dentro de histeresis) sigue cerrado", g17, 30, 5);
+      CHECK(gateGr(-12.0) < 1.0, "por encima de pote+histeresis abre", gateGr(-12.0), 0.0, 1.0);
     }
-    double phase = 0; double amp = pow(10.0, -17.0 / 20.0);
-    for (int k = 0; k < 10000; ++k) {   // 3.6 s con -17 dBFS
-      for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
-      dsp.process(ins, outs, N);
-    }
-    CHECK(dsp.dyn[0].grE > 25.0, "gate: -17 (dentro de histeresis) sigue cerrado",
-          dsp.dyn[0].grE, 30, 5);
   }
 
   // ---- EXPANDER 2:1: con nivel 10 dB bajo el umbral, GR ~ 5 dB ----------------

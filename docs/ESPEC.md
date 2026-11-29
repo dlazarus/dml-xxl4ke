@@ -503,6 +503,16 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
     (average responding, AD536J + R7 36 K), que en la mesa va delante del VCA. La cifra de 3 ms
     es la red de carga, no la respuesta total.
 
+- **Ataque del gate/expander (MEDIDO, CALIBRACIÓN §21, `probe_gate_atk`)**: la spec cifra
+  *"a controlled **linear** attack time of 1.5 ms per 40 dB"* y **100 µs per 40 dB** en FAST.
+  Implementado y medido: **26,67 dB/ms → 40 dB en 1,458 ms** (normal) y **400 dB/ms → 0,083 ms**
+  (FAST). La tasa es constante y el tiempo proporcional al RANGE (se cifra por 40 dB) ✔.
+  El tiempo percibido (1,65 ms / 0,17 ms) añade el detector propio de 1 ms / 0,1 ms (§8).
+- **Histéresis de la puerta**: la spec (S2/S3/S4/S5) dice que el pote marca la **apertura** y el
+  **cierre** queda más abajo (*"lower 'close' threshold"*), con la histéresis creciendo al bajar
+  el pote. El defecto del plugin (aprobado a oído en sesión 5‑6) abre a pote+histéresis y cierra
+  en el pote — unos dB menos sensible. **`XXL_GATE_SPEC=1`** adopta la semántica de la spec.
+
 - **Release**: **logarítmico** (descarga exponencial de una constante de 0.1–4 s, S1 Rev.4).
 - **Gate/Expander**: gate ∞:1 (techo = RANGE) con **histéresis 5 dB** que **aumenta** al bajar
   el umbral; expander **2:1** hacia abajo; release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).
