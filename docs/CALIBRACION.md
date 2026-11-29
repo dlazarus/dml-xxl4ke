@@ -1331,3 +1331,50 @@ Duality Delta:
 
 **18/18 probes** (nuevo `probe_demos`) **+ `clap_host_test` TODO OK**; build sin warnings;
 `.clap` instalado hash único.  Sin cambios en DSP/params: el estado `xxl4ke2` sigue vigente.
+
+---
+
+## 25. Expansor 2:1: la pendiente corregida (sesión 10, 29‑nov — queja de escucha del titular)
+
+**Queja**: con EXP activado, «muchas veces llevo el threshold al máximo y aún así no llega a
+expandir mucho la señal; como si le costara actuar» (con el GATE, en cambio, funciona perfecto).
+
+**Diagnóstico contra la fuente** — S2 Revival p.11, literal: *«The Expander/Gate section can
+act either as a ∞:1 Gate or, when the EXP switch is pressed, a **2:1 Downwards Expander**»* y
+*«RANGE determines the depth of gating or expansion… a range of 40 dB can be obtained»*.
+En un expansor 2:1 la SALIDA cae 2 dB por cada 1 dB que la ENTRADA cae bajo el umbral:
+
+    out = thr − 2·(thr − in)   ⇒   GR = in − out… = (thr − in)·1,0 dB/dB,  tope en RANGE
+
+Nosotros teníamos `dE = below·0.5` — pendiente 0,5 dB/dB, o sea un **1,5:1**: la mitad de
+autoridad.  No era error del umbral (−30…+10 dBu es spec, S2/S3/S4/S5) ni del ruteo: la
+sensación venía de la pendiente.  **Corregido el defecto a 1,0 dB/dB** (`expSpec()=1`);
+`XXL_EXP_SPEC=0` recupera el 0,5 viejo para A/B.  Los probes llevaban el 0,5 embebido como
+«2:1» (`probe_dyn_ar` «GR 5 a −10 dB», `probe_gate_atk` §D «GR ~2.5 a −5 dB», `probe_gate_hyst`
+§4 «mitad de RANGE a −20 dB») — ahora son conscientes del modo y `probe_dyn_curve` añade la
+medida directa de la pendiente.
+
+**Medida tras la corrección** (senoidal 997 Hz, umbral 0 VU = −18 dBFS, RANGE 40, REL 0.05,
+detector normal 1 ms; la GR media dentro de una ventana de 1 s):
+
+| nivel bajo el umbral | GR vieja (0,5) | **GR nueva (spec 2:1)** |
+|---|---|---|
+| −5 dB  | 2,5 dB  | **4,67 dB** (5 − 0,33 ripple) |
+| −10 dB | 5,0 dB  | **9,67 dB** |
+| −15 dB | 7,5 dB  | **14,67 dB** |
+| −20 dB | 10,0 dB | **19,67 dB** |
+| −90 dB | 40 (tope) | **40 (tope RANGE)** |
+
+Pendiente medida por regresión entre −5 y −12 dB: **1,000 dB/dB** (0,500 con `XXL_EXP_SPEC=0`).
+
+**Sesgo del seguidor con detector FAST (hallazgo colateral, sin acción)**: durante la
+depuración se vio que la GR medida con FAST (detector 0,1 ms) baja ~2,1 dB respecto al ideal
+con TONO PURO. No es un bug de umbral ni del tap (el tap verificado idéntico a la entrada):
+con 0,1 ms el detector ondula ±2,1 dB a 2·f, y el seguidor asimétrico del gate/expander
+(sube la GR por release exponencial, la baja por la rampa de apertura de 26,7/400 dB/ms)
+sigue el **valle** de la demanda.  Con balística normal (1 ms) el sesgo es −0,33 dB y con
+material ancho, despreciable.  Es física de un detector rápido (el AD536 real también ondula
+a 2·f); se deja y queda anotado.  Por eso los checks absolutos del expansor se miden en
+balística normal y la pendiente se comprueba por diferencia (inmune al sesgo).
+
+**Batería: 18/18 probes + `clap_host_test` TODO OK sin env y con `XXL_EXP_SPEC=0`.**

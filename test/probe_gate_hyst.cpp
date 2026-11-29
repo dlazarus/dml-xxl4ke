@@ -183,7 +183,10 @@ int main() {
       if (std::fabs(L - (thr - 20.0)) < 0.01) {
         printf("  expansor 2:1 a 20 dB bajo el umbral: atenuacion %.2f dB (RANGE %.0f)\n",
                att, RANGE);
-        CHECK(std::fabs(att - 10.0) < 1.5, "expansor: mitad de RANGE a -20 dB", att, 10.0, 1.5);
+        // spec (defecto): pendiente 1,0 dB/dB -> GR 20 a -20 dB (tope = RANGE aqui);
+        // viejo XXL_EXP_SPEC=0: 0,5 dB/dB -> 10 dB
+        double wantAtt = expSpec() > 0.5 ? std::min(20.0, RANGE) : 10.0;
+        CHECK(std::fabs(att - wantAtt) < 1.5, "expansor: GR 20 (10 legacy) a -20 dB", att, wantAtt, 1.5);
       }
     }
     printf("  salto maximo entre pasos de 1 dB (expansor): %.2f dB\n", maxJump);

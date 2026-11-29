@@ -129,6 +129,50 @@ int main() {
       CHECK(soft < -48.0, "gate 0 VU: senal 17 dB bajo el umbral se cierra (RANGE 20)",
             soft, -55.0, 7.0);
     }
+
+    // ---- EXPANDER 2:1: pendiente de la GR (sesion 9, 29-nov) --------------------
+    // S2: «a 2:1 Downwards Expander» -> bajo el umbral la SALIDA cae 2 dB por cada 1 dB de
+    // ENTRADA => la GR crece 1,0 dB/dB (tope en RANGE).  El viejo XXL_EXP_SPEC=0 (0,5 dB/dB,
+    // 1,5:1) es la mitad de autoridad -> queja del usuario: «cuesta que expanda».
+    {
+      const double sr3 = 44100.0; const int N3 = 256;
+      static double i3[N3], o3a[N3], o3b[N3];
+      double *ins3[2] = { i3, i3 }; double *outs3[2] = { o3a, o3b };
+      XxlDSP x; x.setSampleRate(sr3); x.reset();
+      double pv3[P_NPARAMS];
+      for (int i = 0; i < P_NPARAMS; ++i) pv3[i] = PARAM_DEFS[i].def;
+      pv3[P_DYN_IN] = 1; pv3[P_CMP_THR] = PARAM_DEFS[P_CMP_THR].max;  // comp fuera de juego
+      pv3[P_EXP_MODE] = 1; pv3[P_EXP_THR] = -18.0;                    // EXPANDER, umbral 0 VU
+      // BALISTICA NORMAL (detector 1 ms): con tono puro el ripple del detector es ±0,3 dB y
+      // el seguidor (sube por release, baja por la rampa de apertura) sesga la GR ~ -0,3 dB.
+      // Con FAST (0,1 ms) el ripple sube a ±2,1 dB y el sesgo tambien (miniseco del valle de
+      // dE): es fisica del detector rapido, no error de umbral -> el absolute se mide en normal.
+      pv3[P_EXP_RANGE] = 40.0; pv3[P_EXP_REL] = 0.05; pv3[P_EXP_FATK] = 0;
+      x.refresh(pv3);
+      // senoidal de pico (thr - below): el detector pone levelE = 10log10(RMS^2)+3.01 = pico
+      auto grAt = [&](double below) {
+        double amp = pow(10.0, (-18.0 - below) / 20.0), ph = 0.0;
+        for (int k = 0; k < 400; ++k) {
+          for (int i = 0; i < N3; ++i) i3[i] = amp * sin(2 * M_PI * 997.0 * (ph++) / sr3);
+          x.process(ins3, outs3, N3);
+        }
+        return x.dyn[0].grExp();
+      };
+      double slopeWant = expSpec() > 0.5 ? 1.0 : 0.5;
+      double g5 = grAt(5.0), g12 = grAt(12.0);
+      double slope = (g12 - g5) / 7.0;
+      printf("  expansor: GR(-5)=%.2f GR(-12)=%.2f -> pendiente %.3f dB/dB (want %.1f)\n",
+             g5, g12, slope, slopeWant);
+      CHECK(std::fabs(slope - slopeWant) < 0.15, "expansor 2:1: pendiente GR 1,0 dB/dB (0,5 legacy)",
+            slope, slopeWant, 0.15);
+      double g10 = grAt(10.0);
+      CHECK(std::fabs(g10 - 10.0 * slopeWant) < 1.5, "expansor: 10 dB bajo thr -> GR 10 (5 legacy)",
+            g10, 10.0 * slopeWant, 1.5);
+      // tope a -90 dB: con pendiente 1,0 daria 90 y con la legacy 45 -> ambas quedan
+      // aplastadas en RANGE=40 (a -50 la legacy solo llegaria a 25, no es prueba de tope)
+      double gCap = grAt(90.0);
+      CHECK(std::fabs(gCap - 40.0) < 1.0, "expansor: tope de la GR en RANGE (40 dB)", gCap, 40.0, 1.0);
+    }
   }
 
   printf(fails ? "\nprobe_dyn_curve: HAY FALLOS\n" : "\nprobe_dyn_curve: TODO OK\n");

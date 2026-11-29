@@ -188,7 +188,7 @@ int main() {
     }
   }
 
-  // ---- EXPANDER 2:1: con nivel 10 dB bajo el umbral, GR ~ 5 dB ----------------
+  // ---- EXPANDER 2:1: con nivel 10 dB bajo el umbral, GR 10 dB (spec; 5 legacy) ------
   {
     XxlDSP dsp; dsp.setSampleRate(sr); dsp.reset();
     for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
@@ -202,8 +202,9 @@ int main() {
       for (int i = 0; i < N; ++i) in[i] = amp * sin(2 * M_PI * 1000.0 * (phase++) / sr);
       dsp.process(ins, outs, N);
     }
-    CHECK(std::fabs(dsp.dyn[0].grE - 5.0) < 1.2, "expander 2:1: 10 dB bajo thr -> GR 5",
-          dsp.dyn[0].grE, 5, 1.2);
+    double want = expSpec() > 0.5 ? 10.0 : 5.0;  // 2:1 spec: pendiente GR 1,0 dB/dB; viejo 0,5
+    CHECK(std::fabs(dsp.dyn[0].grE - want) < 1.2, "expander 2:1: 10 dB bajo thr -> GR 10 (5 legacy)",
+          dsp.dyn[0].grE, want, 1.2);
   }
 
   printf(fails ? "\nprobe_dyn_ar: HAY FALLOS\n" : "\nprobe_dyn_ar: TODO OK\n");

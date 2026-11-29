@@ -153,12 +153,15 @@ int main() {
   }
 
   // D) EXPANDER 2:1: misma rampa de apertura, objetivo menor
+  //    spec (XXL_EXP_SPEC=1, defecto): GR = bajo·1,0 dB/dB -> 5 dB bajo umbral = GR 5 dB;
+  //    viejo (XXL_EXP_SPEC=0): 0,5 dB/dB -> 2,5 dB
+  double wD = expSpec() > 0.5 ? 5.0 : 2.5;
   printf("\n  D) EXPANDER 2:1 usa la MISMA rampa de apertura\n");
-  { G e1 = runGate(false, THR - 5.0, false);  // burst 5 dB por DEBAJO del umbral -> GR 2.5 dB
+  { G e1 = runGate(false, THR - 5.0, false);  // burst 5 dB por DEBAJO del umbral -> GR wD
     printf("     expander umbral-5 dB   lag %6.3f  tasa %8.2f dB/ms  GR final %6.2f dB\n",
            e1.lag, e1.rate, e1.grEnd);
-    CHECK(e1.grEnd > 1.5 && e1.grEnd < 3.5, "expander 2:1: 5 dB bajo umbral -> GR ~2.5 dB",
-          e1.grEnd, 2.5, 1.0); }
+    CHECK(e1.grEnd > wD - 1.0 && e1.grEnd < wD + 1.0, "expander 2:1: 5 dB bajo umbral -> GR 5 (2.5 legacy)",
+          e1.grEnd, wD, 1.0); }
 
   // E) cotejo end-to-end por el plugin
   printf("\n  E) end-to-end por el plugin (resolucion = tamano de bloque)\n");

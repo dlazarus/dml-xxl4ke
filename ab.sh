@@ -13,6 +13,8 @@
 #   ./ab.sh XXL_DRIVE_EXP=2                   # DRIVE más fino abajo (1.4 % THD en 0.25)
 #   ./ab.sh XXL_DRIVE_MK=4                    # make-up ~4 dB para oír carácter a nivel igualado
 #   ./ab.sh XXL_GATE_HYST=8                   # puerta más perezosa
+#   ./ab.sh XXL_EXP_SPEC=0                    # EXPANSOR con la ley vieja 1,5:1 (GR 0,5 dB/dB);
+#                                             #  defecto 1 = spec 2:1 (GR 1,0 dB/dB, sesión 9)
 #   ./ab.sh XXL_DRIVE_MAP=phys                # DRIVE: circuito crudo (ganancia + limitación)
 #   ./ab.sh XXL_DRIVE_MODEL=tanh              # DRIVE: modelo VIEJO (tanh + c2 + estante LF)
 #   ./ab.sh XXL_DRIVE_ZG=36                   # DRIVE: engancha antes (más gain antes del zener)

@@ -117,6 +117,18 @@ umbral −24.00 dBFS) y sin parpadeo con nivel fijo dentro de la ventana.  Solo 
 al **GATE**; el expansor 2:1 va continuo, sin histéresis.  Tiempos: abre en ~1 bloque
 de audio y cierra con exponencial `tau = EXP RELEASE` (233 ms al 90 % con REL 0.1 s).
 
+**Ley del expansor 2:1 (corregida sesión 10, 29‑nov)**: S2 p.11 — «a **2:1 Downwards
+Expander**»: bajo el umbral la SALIDA cae 2 dB por cada 1 dB de ENTRADA ⇒ la GR crece con
+pendiente **1,0 dB/dB** (`GR = min(thr − nivel, RANGE)`).  Hasta 29‑nov usábamos `GR =
+below·0,5` (interpretación inicial: un **1,5:1**, la mitad de autoridad — queja del titular:
+«con el umbral al máximo apenas expande»).  Defecto nuevo = spec; **`XXL_EXP_SPEC=0`**
+recupera el 0,5 viejo para A/B.  El umbral sigue en spec (−30…+10 dBu) y NO se rebaja:
+la dificultad de ajuste venía de la pendiente, no de la escala.  Nota de balística (medido,
+CALIBRACIÓN §25): con tono puro y detector FAST (0,1 ms) el ripple del detector es ±2,1 dB
+y el seguidor asimétrico sesga la GR hacia el valle (−2 dB); en balística normal (1 ms) el
+sesgo es −0,3 dB y con material ancho es despreciable — física del detector rápido, no error
+de umbral.
+
 ### 2.0.1 Leyes de la EQ '242 (sesión 5, MEDIDAS contra curvas trazadas)
 
 Evidencia y tablas en `docs/CALIBRACION.md` §10 y `test/ref/README.md`.  Reglas del modelo:

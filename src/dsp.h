@@ -879,6 +879,18 @@ static inline double gateSpec() {
   if (const char *e = getenv("XXL_GATE_SPEC")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
   return d;
 }
+// Pendiente del EXPANSOR 2:1 (sesion 9, 29-nov): S2 Revival p.11, «The Expander/Gate section
+//   can act either as a ∞:1 Gate or, when the EXP switch is pressed, a 2:1 Downwards
+//   Expander».  En un expansor 2:1 la SALIDA cae 2 dB por cada 1 dB que la ENTRADA cae bajo
+//   el umbral -> la GR crece con pendiente 1,0 dB/dB (GR = thr − nivel, tope en RANGE; con
+//   pendiente 0,5 seria un 1,5:1, la mitad de autoridad - queja del usuario al oirlo).
+//   El viejo 0,5 (interpretacion inicial, embebida en los probes hasta 29-nov) queda como
+//   A/B: XXL_EXP_SPEC=0.
+static inline double expSpec() {
+  double d = 1.0;              // defecto = spec 2:1 (pendiente GR 1,0 dB/dB)
+  if (const char *e = getenv("XXL_EXP_SPEC")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
+  return d;
+}
 static inline double gateHystDb() {
   static const double v = [] {
     double d = 5.0;
@@ -1100,7 +1112,9 @@ struct Dyn {
         else if (levelE < expThr - gateHystDb()) gateClosed = true;
         dE = gateClosed ? expRange : 0.0;
       } else if (below > 0) {
-        dE = expGate ? expRange : below * 0.5;    // ∞:1 todo el RANGE; 2:1 half
+        // ∞:1: todo el RANGE; 2:1: GR = (thr−nivel)·1,0 dB/dB con tope en RANGE (spec S2;
+        // con XXL_EXP_SPEC=0 vuelve el viejo 0,5 = 1,5:1)
+        dE = expGate ? expRange : below * (expSpec() > 0.5 ? 1.0 : 0.5);
         if (dE > expRange) dE = expRange;
         gateClosed = true;
       } else if (gateClosed && expGate && levelE < expThr + gateHystDb()) {
