@@ -117,7 +117,7 @@ umbral −24.00 dBFS) y sin parpadeo con nivel fijo dentro de la ventana.  Solo 
 al **GATE**; el expansor 2:1 va continuo, sin histéresis.  Tiempos: abre en ~1 bloque
 de audio y cierra con exponencial `tau = EXP RELEASE` (233 ms al 90 % con REL 0.1 s).
 
-**Ley del expansor 2:1 (corregida sesión 10, 29‑nov)**: S2 p.11 — «a **2:1 Downwards
+**Ley del expansor 2:1 (corregida sesión 9, 29‑nov)**: S2 p.11 — «a **2:1 Downwards
 Expander**»: bajo el umbral la SALIDA cae 2 dB por cada 1 dB de ENTRADA ⇒ la GR crece con
 pendiente **1,0 dB/dB** (`GR = min(thr − nivel, RANGE)`).  Hasta 29‑nov usábamos `GR =
 below·0,5` (interpretación inicial: un **1,5:1**, la mitad de autoridad — queja del titular:

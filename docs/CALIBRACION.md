@@ -1334,7 +1334,7 @@ Duality Delta:
 
 ---
 
-## 25. Expansor 2:1: la pendiente corregida (sesión 10, 29‑nov — queja de escucha del titular)
+## 25. Expansor 2:1: la pendiente corregida (sesión 9, 29‑nov — queja de escucha del titular)
 
 **Queja**: con EXP activado, «muchas veces llevo el threshold al máximo y aún así no llega a
 expandir mucho la señal; como si le costara actuar» (con el GATE, en cambio, funciona perfecto).

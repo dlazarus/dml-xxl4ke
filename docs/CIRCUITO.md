@@ -210,7 +210,7 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
 
 **Gate / Expander (specs)**
 - Modo normal: **gate ∞:1** (S4/S5/S11); el módulo 500 dice **20:1** (S3) — mismo
-  comportamiento práctico. `EXP` → **expander 2:1** (S2/S3/S4/S11).  **Ley (sesión 10,
+  comportamiento práctico. `EXP` → **expander 2:1** (S2/S3/S4/S11).  **Ley (sesión 9,
   29‑nov)**: 2:1 = la salida cae 2 dB por cada 1 dB de entrada bajo el umbral ⇒ **GR con
   pendiente 1,0 dB/dB**, tope en RANGE (antes hacíamos 0,5 = 1,5:1; A/B `XXL_EXP_SPEC=0`;
   CALIBRACIÓN §25).  UAD (S8) documenta
