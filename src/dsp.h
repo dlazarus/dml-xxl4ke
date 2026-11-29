@@ -106,21 +106,214 @@ static inline void setHighShelf(Biquad &b, double f, double sr, double gainDb, d
   b.a2 = ((A + 1) - (A - 1) * c - sa) / den;
 }
 
+// ---- techos de ganancia de la EQ (sesión 5: queja «EQ demasiado agresiva") ---
+// Memorando 82E242 Rev.4 (CIRCUITO §11.1, cita literal):
+//   HMF/IMF: "±15 dB (lowest Q) / ±18 dB (highest Q)"
+//   HF/LF  : "±15 dB shelf / ±18 dB bell"
+// O sea el tope de la CAMPANA depende de la Q: con la banda ancha (Q mínima) la
+// mesa no da más de ±15 dB; ±18 dB solo con la Q más alta.  Nosotros dábamos los
+// ±18 a cualquier Q -> más agresivo que la mesa en campanas anchas.  Esta ley se
+// aplica SOLO a las bandas con Q variable (LMF/HMF); LF/HF bell tienen Q fija
+// (1.7 / 1.0) y mantienen ±18.
+//
+// A/B por oído sin recompilar (igual que XXL_MK_FULL / XXL_GATE_HYST):
+//   XXL_EQ_BELL_DB=<6..24>   techo de las campanas   (def 18)
+//   XXL_EQ_SHELF_DB=<6..24>  techo de los estantes   (def 15)
+//   XXL_EQ_QGAIN=0|1         ley techo-vs-Q del Rev.4 (def 1 = activada)
+//   XXL_EQ_BW=<0..1>         ensancha la banda con la ganancia (def 0 = off).
+//                            SIN base en el memorando: solo perilla de ajuste fino
+//                            por escucha (análogo lo que hacen varias emulaciones).
+static inline double eqBellCeilDb() {
+  static const double v = [] {
+    double d = 18.0;
+    if (const char *e = getenv("XXL_EQ_BELL_DB")) { double x = atof(e); if (x >= 6 && x <= 24) d = x; }
+    return d;
+  }();
+  return v;
+}
+static inline double eqShelfCeilDb() {
+  static const double v = [] {
+    double d = 15.0;
+    if (const char *e = getenv("XXL_EQ_SHELF_DB")) { double x = atof(e); if (x >= 6 && x <= 24) d = x; }
+    return d;
+  }();
+  return v;
+}
+// ---- LEY DE Q de las campanas: POLE-Q CONSTANTE (sesión 5) --------------------
+// Medido, no leído. Se trazaron las curvas públicas del módulo '242 (bx_console
+// SSL 4000 E, analisis con Bertom EQ Curve Analyzer en midi-audio-expert.com) y se
+// ajusto un biquad RBJ a cada curva (test/ref/bx242_fit.py).  El Q_RBJ que reproduce
+// la curva real NO es el numero de la serigrafia: es  Q_silk / A  con
+// A = 10^(|gain|/40).  O sea la mesa mantiene el POLE-Q constant e con la ganancia.
+//   curva medida              Q_fit   Q_fit*A  (=Q_silk implicado)
+//   HMF 1 kHz +6 dB  (Q 0.5)   0.36     0.51   <- serigrafia 0.5  ✔
+//   HMF 1 kHz +16 dB (Q 0.5)   0.20     0.50   <- serigrafia 0.5  ✔
+//   LMF 250 Hz -16 dB (medio)  0.43     1.09   <- serigrafia ~1.1 ✔
+//   HMF 1 kHz -18 dB (sharp)   1.52     4.35   <- memo Rev.4: Q max 4.5 ✔
+//   LF  bell 100 Hz +19 dB     0.68     2.06   <- memo Rev.4: bell LF 1.7 ~✔
+// Con nuestra ley anterior (Q_rbj = Q_silk) el POLE-Q valia A*Q_silk: al subir la
+// ganancia la campana se ESTRECHABA (+16 dB a Q 0.5 daban 1.24 oct de ancho;  la mesa
+// da 2.43).  Eso es exactamente la queja «EQ demasiado agresiva»: picos altos y
+// punzantes.  Con pole-Q constante el ancho cae solo un poco con la ganancia, como
+// en las curvas trazadas.  Error RMS contra las 6 curvas: 21.6 -> 11.6 dB total.
+//
+// XXL_EQ_PLAW=0|1  ley pole-Q constante (def 1 = activada; 0 = ley vieja Q_rbj=Q_silk)
+static inline bool eqPoleQLaw() {
+  static const bool v = [] {
+    const char *e = getenv("XXL_EQ_PLAW");
+    return !(e && atof(e) < 0.5);
+  }();
+  return v;
+}
+// ---- ESTANTE de 1er orden (1 polo + 1 cero) — modelo vigente ----------------
+// Medido sobre las curvas trazadas del '242 (test/ref/bx242_fit.py).  Ajustando un
+// estante RBJ de 2º orden salia rms 3.1-3.4 dB; ajustando un estante de 1er orden
+// (un polo + un cero, con las dos esquinas separadas en la proporcion EXACTA de la
+// ganancia: wz = A*wp, A = 10^(g/20), y la esquina de referencia en la frecuencia del
+// dial) sale:
+//     LF shelf 100 Hz +15 dB dial : rms 0.10 dB  (gain ajustado 16.75, esquina 0.85x)
+//     LF shelf 100 Hz -15 dB dial : rms 1.92 dB
+//     HF shelf 10 kHz +15 dB dial : rms 1.45 dB
+// Es decir: el estante del '242 es de PRIMER ORDEN y su esquina esta en la frecuencia
+// que marca el dial (no en el centro geometrico del relevo).  El ajuste de bx pide mas
+// ganancia que el dial (16.7-18 dB con el pote a 15); eso es LA LEY DE SU POTE, no la
+// forma: la forma se normaliza sola.  Nosotros mantenemos el techo del memorando Rev.4
+// (shelf +-15), que es la fuente primaria.
+//   XXL_EQ_SHELF_1P=0   -> vuelve al estante RBJ de 2º orden (A/B de oido sin recompilar)
+//   XXL_EQ_SHELF_K=<x>  -> esquina = K * frecuencia del dial (def 1.0)
+static inline bool eqShelf1Pole() {
+  static const bool v = [] {
+    const char *e = getenv("XXL_EQ_SHELF_1P");
+    return !(e && atof(e) < 0.5);
+  }();
+  return v;
+}
+static inline double eqShelfK() {
+  static const double v = [] {
+    double d = 1.0;
+    if (const char *e = getenv("XXL_EQ_SHELF_K")) { double x = atof(e); if (x >= 0.1 && x <= 10.0) d = x; }
+    return d;
+  }();
+  return v;
+}
+// Coeficiente digital de una esquina de 1er orden en f (BLT con prewarp en esa f).
+// H = (z + p)/(z + p) trivial; p(f) = (tan(pi f/sr) - 1)/(tan(pi f/sr) + 1), creciente en f.
+static inline double shelfCornerPole(double f, double sr) {
+  double c = tan(M_PI * std::max(5.0, std::min(f, 0.49 * sr)) / sr);
+  return (c - 1.0) / (c + 1.0);
+}
+// Estante de 1er orden UNIFICADO, ley sacada de las curvas trazadas (boost Y corte):
+//   LF  -> meseta por DEBAJO del dial; esquinas en fc y B*fc   (B = 10^(|g|/20))
+//   HF  -> meseta por ENCIMA  del dial; esquinas en fc/B y fc
+// Es decir: la TRANSICION SIEMPRE cuelga del dial hacia el lado de la meseta contraria;
+// boost y corte son ESPEJOS en ganancia pero con las MISMAS esquinas (un estante RBJ
+// clasico espeja tambien las esquinas, y por eso su curva no casa con la mesa).
+// Polo/cero se reparten segun el signo para que la meseta valga el ganancia pedida.
+static inline void setShelf1P(Biquad &b, double fc, double sr, double gainDb, bool low) {
+  double A = pow(10.0, gainDb / 20.0);      // >1 boost, <1 corte
+  double pp = shelfCornerPole(fc, sr);      // la esquina del dial, EXACTA en fc
+  double z1, p1, K;
+  if (low) {                                // meseta en DC, transicion cuelga hacia arriba
+    if (A >= 1.0) {                         // boost: polo en el dial, cero se despeja
+      p1 = pp;
+      z1 = (A * (1.0 + p1) - (1.0 - p1)) / ((1.0 - p1) + A * (1.0 + p1));
+    } else {                                // corte: cero en el dial, polo se despeja
+      z1 = pp;
+      p1 = ((1.0 + z1) - A * (1.0 - z1)) / ((1.0 + z1) + A * (1.0 - z1));
+    }
+    K = A * (1.0 + p1) / (1.0 + z1);        // DC = A y HF = 1 EXACTOS (sin warping)
+  } else {                                  // meseta en HF, transicion cuelga hacia abajo
+    if (A >= 1.0) {                         // boost: polo en el dial, cero abajo despejado
+      p1 = pp;
+      z1 = ((1.0 + p1) - A * (1.0 - p1)) / ((1.0 + p1) + A * (1.0 - p1));
+    } else {                                // corte: cero en el dial, polo abajo despejado
+      z1 = pp;
+      p1 = (A * (1.0 + z1) - (1.0 - z1)) / ((1.0 - z1) + A * (1.0 + z1));
+    }
+    K = A * (1.0 - p1) / (1.0 - z1);        // HF = A y DC = 1 EXACTOS
+  }
+  b.b0 = K; b.b1 = K * z1; b.b2 = 0;
+  b.a1 = p1;  b.a2 = 0;
+}
+// ---- pendiente del estante de 2º orden (por si XXL_EQ_SHELF_1P=0) ---------------
+// El estante del '242 es mucho MAS SUAVE que el estante RBJ clasico (S=1).  Ajuste
+// sobre las curvas trazadas (100 Hz boost/cut y 10 kHz boost, dial a 15 dB):
+//   LF 100 Hz +15 : S=1 rms 3.46 dB  ->  S=0.38 rms 0.66 dB
+//   LF 100 Hz -15 : S=1 rms 3.40 dB  ->  S=0.40 rms 0.52 dB
+//   HF 10 kHz +15 : S=1 rms 4.36 dB  ->  S=0.26 rms 1.04 dB
+// S<1 ademas produce el leve overshoot cerca de la esquina que el ESPEC §10 pidia
+// modelar aparte: sale solo, sin cero/polo extra.  OJO: el ajuste de bx daba tambien
+// mas ganancia que el dial (+19 dB con el pote a 15); el techo SEGUIMOS poniendolo en
+// ±15/±18 por el memorando Rev.4 (fuente primaria) y no por la emulacion.
+// Limitacion medida y admitida: la transicion del estante real es ASIMETRICA (llega a
+// la meseta rapida por debajo de fc y baja despacio por encima); un estante RBJ con un
+// solo S es simetrico en log-f, asi que con S bajito el LF no alcanza los 15 dB exactos
+// en 20 Hz (queda ~13) a cambio de una caida mucho mas parecida arriba.  Si el oido lo
+// pide: cero/polo extra por banda (lo que ESPEC §10 ya anticipaba).  Ver CALIBRACION.
+// XXL_EQ_SHELF_S=<0.05..2>  (sustituye el S de las dos bandas)
+static inline double eqShelfS(bool low) {
+  auto pick = [](double def) {
+    double d = def;
+    if (const char *e = getenv("XXL_EQ_SHELF_S")) { double x = atof(e); if (x >= 0.05 && x <= 2.0) d = x; }
+    return d;
+  };
+  static const double vLo = pick(0.25);   // LF
+  static const double vHi = pick(0.15);   // HF
+  return low ? vLo : vHi;
+}
+static inline bool eqQGainLaw() {
+  static const bool v = [] {
+    const char *e = getenv("XXL_EQ_QGAIN");
+    return !(e && atof(e) < 0.5);
+  }();
+  return v;
+}
+static inline double eqBwLaw() {
+  static const double v = [] {
+    double d = 0.0;
+    if (const char *e = getenv("XXL_EQ_BW")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
+    return d;
+  }();
+  return v;
+}
+// Techo de campana según Q (Rev.4): 15 dB en la Q mínima -> full en la Q máxima.
+// Con qVar=false (LF/HF bell, Q fija) o ley apagada, techo plano = full.
+static inline double eqBellCeilForQ(double q, bool qVar, double full = eqBellCeilDb()) {
+  if (!qVar || !eqQGainLaw()) return full;
+  double qmin = PARAM_DEFS[P_HMF_Q].min, qmax = PARAM_DEFS[P_HMF_Q].max;
+  double t = (q - qmin) / (qmax - qmin);
+  if (t < 0) t = 0; if (t > 1) t = 1;
+  double lo = std::min(15.0, full);      // "±15 dB (lowest Q)"
+  return lo + (full - lo) * t;
+}
+
 // ---- EQ por banda -----------------------------------------------------------
 struct EqBand {
   Biquad bq;
   double gain = 0, freq = 1000, q = 1.4;
   bool bell = false;
   bool lowShelf = false;      // en modo shelf: LF=low, HF=high
+  bool qVar = false;          // LMF/HMF: Q del usuario -> techo según Q (Rev.4)
 
-  // shelf: techo ±15 dB (Rev.4); bell: ±18 dB
   void update(double sr) {
+    double ceil = bell ? eqBellCeilForQ(q, qVar) : eqShelfCeilDb();
     double g = gain;
-    if (!bell && g > 15.0) g = 15.0;
-    if (!bell && g < -15.0) g = -15.0;
-    if (bell) setBell(bq, freq, sr, g, q);
-    else if (lowShelf) setLowShelf(bq, freq, sr, g, 1.0);
-    else setHighShelf(bq, freq, sr, g, 1.0);
+    if (g > ceil) g = ceil;
+    if (g < -ceil) g = -ceil;
+    // ensanchamiento con la ganancia (solo si XXL_EQ_BW > 0)
+    double qe = q;
+    if (bell) {
+      if (eqPoleQLaw()) qe = q / pow(10.0, std::fabs(g) / 40.0);   // pole-Q constant e (medido)
+      const double bw = eqBwLaw();
+      if (bw > 0) qe /= (1.0 + bw * std::fabs(g) / 18.0);
+    }
+    if (bell) setBell(bq, freq, sr, g, qe);
+    else if (eqShelf1Pole()) {
+      double fc = std::max(10.0, std::min(freq * eqShelfK(), 0.45 * sr));
+      setShelf1P(bq, fc, sr, g, lowShelf);
+    }
+    else if (lowShelf) setLowShelf(bq, freq, sr, g, eqShelfS(true));
+    else setHighShelf(bq, freq, sr, g, eqShelfS(false));
   }
 };
 
@@ -452,9 +645,9 @@ struct XxlDSP {
       x.lf.bell = v[P_LF_BELL] > 0.5; x.lf.lowShelf = true;
       x.lf.q = x.lf.bell ? 1.7 : 1.0;
       x.lmf.gain = v[P_LMF_GAIN]; x.lmf.freq = v[P_LMF_FREQ]; x.lmf.q = v[P_LMF_Q];
-      x.lmf.bell = true;
+      x.lmf.bell = true;  x.lmf.qVar = true;   // Q variable -> techo 15..18 (Rev.4)
       x.hmf.gain = v[P_HMF_GAIN]; x.hmf.freq = v[P_HMF_FREQ]; x.hmf.q = v[P_HMF_Q];
-      x.hmf.bell = true;
+      x.hmf.bell = true;  x.hmf.qVar = true;
       x.hf.gain = v[P_HF_GAIN];  x.hf.freq = v[P_HF_FREQ];
       x.hf.bell = v[P_HF_BELL] > 0.5; x.hf.lowShelf = false;
       x.hf.q = 1.0;

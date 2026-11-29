@@ -20,3 +20,6 @@ Backups/
 # renders del mini-host
 gui_default.png
 gui_preview.png
+
+# capturas de terceros (se descargan, no van al repo)
+test/ref/img/
