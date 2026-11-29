@@ -21,7 +21,7 @@
 #   ./ab.sh XXL_DRIVE_EXP=2 XXL_DRIVE_MK=4    # varias a la vez
 #
 # Tablas de referencia: docs/CALIBRACION.md §10 (EQ) §11 (DRIVE viejo) §13 (puerta)
-# §17 (clicks de botones) §18 (DRIVE zener 82E149, el de ahora).
+# §17 (clicks de botones) §18 (DRIVE zener 82E149) §19-20 (ataque del compresor).
 cd "$(dirname "$0")" || exit 1
 
 # -x reaper = solo el binario "reaper"; no mata este script ni a su shell.
