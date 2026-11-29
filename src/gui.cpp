@@ -236,9 +236,10 @@ static double btnWidthEst(const KnobUI &k, const char *buf) {
 
 // boton tipo balancin SSL (bx): rectangulo crema cuando ON / gris cuando OFF,
 // texto dentro, LED de estado debajo (color opcional por parametro)
-// Plaqueta vertical "F.A/T/K" (steps == 4): el indicador/tecla de ataque rapido
-// que en la mesa y en UAD va impreso en el canto izquierdo, pegado a la perilla de
-// RELEASE.  Se pulsa para conmutar (0/1) y la plaquita se aclara cuando esta ON.
+// FAST (steps == 4): el indicador/tecla de ataque rapido del canto izquierdo,
+// pegado a la perilla de RELEASE.  F6.2 paso 3 (30-nov, OK del titular): fuera la
+// plaqueta vertical "F.A/T/K" (en la UAD eso es solo serigrafia del canto); queda
+// el LED conmutador en el canto y debajo una etiqueta sencilla "F".
 // LED de estado de una TECLA (el puntito debajo del balancin).
 // APAGADO, antes era un punto gris (0.16,0.17,0.16) sobre un frontal de 0.10:
 // practicamente invisible, no se veia ni donde estaba el LED (queja del usuario en
@@ -272,23 +273,17 @@ void drawStatusLed(cairo_t *cr, double x, double y, bool on,
 }
 
 void drawFastPlate(cairo_t *cr, const KnobUI &k, double v) {
-  double cx = k.cx, cy = k.cy, w = k.bw > 0 ? k.bw : 11.0, h = 26.0;
+  double cx = k.cx, cy = k.cy;
   bool on = v > 0.5;
-  roundRect(cr, cx - w / 2 - 1.6, cy - h / 2 - 1.6, w + 3.2, h + 3.2, 2.5);
-  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
-  cairo_fill(cr);
-  roundRect(cr, cx - w / 2, cy - h / 2 + (on ? 1.0 : 0), w, h, 2);
-  cairo_set_source_rgb(cr, on ? 0.769 : 0.40, on ? 0.773 : 0.41, on ? 0.749 : 0.42);
-  cairo_fill(cr);
-  const double dk = on ? 0.06 : 0.85;
-  txt(cr, cx, cy - 9.0, "F", 4.8, true, dk, dk, dk);
-  txt(cr, cx, cy - 3.0, "A", 4.8, true, dk, dk, dk);
-  txt(cr, cx, cy + 3.0, "T", 4.8, true, dk, dk, dk);
-  txt(cr, cx, cy + 9.0, "K", 4.8, true, dk, dk, dk);
-  double ly = cy + h / 2 + 7.0;                     // LED de estado debajo
-  double lr = 0.30, lg = 0.75, lb = 0.30;
-  if (k.color == KC_GREEN) { lr = 0.20; lg = 0.80; lb = 0.28; }
-  drawStatusLed(cr, cx, ly, on, lr, lg, lb, 2.1);
+  // LED conmutador en el canto (donde estaba la plaqueta) + etiqueta "F" debajo.
+  // El area util de clic no cambia: hitButton sigue usa la caja de steps==4
+  // (bw+8 x 38 centrada en cy+2), que envuelve LED + etiqueta.
+  // Bajados a la altura del ".1" del RELEASE (el tick n=0 cae en cy + (r+12.5)*
+  // cos30 ≈ cy+21): el hueco a la altura del eje (cy) lo ocuparán en el paso 4
+  // los números de las 9h/10h30 (ok del titular, 30-nov).
+  double lr = 0.20, lg = 0.80, lb = 0.28;           // verde SSL (ambos FAST)
+  drawStatusLed(cr, cx, cy + 11.5, on, lr, lg, lb, 2.1);
+  txt(cr, cx, cy + 21.0, "F", 5.4, true, 0.72, 0.72, 0.72);
 }
 
 void drawButton(cairo_t *cr, const KnobUI &k, double v) {
@@ -626,8 +621,11 @@ struct Editor::Impl {
       char b2[24];
       btnLabel(KNOBS[i], val(KNOBS[i].param), b2, sizeof b2);
       double w = btnWidthEst(KNOBS[i], b2) + 10.0, h = BTN_H + 10.0;
-      if (KNOBS[i].steps == 4) { w = KNOBS[i].bw + 8.0; h = 26.0 + 12.0; }
-      double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + 2.0);
+      double oy = 2.0;
+      // FAST (steps==4): LED+F bajados a la altura del ".1" (F6.2 paso 3) => la
+      // caja de clic sigue envolviendo el conjunto (cy+1..cy+25 → centro cy+10)
+      if (KNOBS[i].steps == 4) { w = KNOBS[i].bw + 8.0; h = 26.0 + 12.0; oy = 11.0; }
+      double ddx = x - KNOBS[i].cx, ddy = y - (KNOBS[i].cy + oy);
       if (std::fabs(ddx) <= w / 2 && std::fabs(ddy) <= h / 2) {
         double d = ddx * ddx + ddy * ddy;
         if (d < bd) { bd = d; best = i; }

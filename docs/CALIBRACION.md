@@ -1440,3 +1440,19 @@ La legibilidad de los LEDs apagados sobre gris la sigue dando el bisel de la ses
 `gui_default.png`, `gui_preview.png` (medidores −6/−12 GR, OVL, pico −16 dBFS) con el
 nuevo botador reutilizable **`test/render_gui.py [png] [--meters comp,gate,ovl,pkdB]`**
 (ctypes → `apolo_xxl4ke_render_png`, params por defecto si no se pasan).
+
+## 28. F6.2 paso 3 — FAST: fuera plaqueta, LED + «F» en el canto (30-nov, GUI pura)
+
+`drawFastPlate` (toggle `steps==4` de `P_CMP_FATK`/`P_EXP_FATK`): fuera la plaqueta
+vertical (caja negra + tecla clara + letras F/A/T/K); queda **LED conmutador verde +
+«F»** en el canto izquierdo de cada RELEASE.  **Ajuste pedido en vivo (30-nov):** el
+conjunto **bajado** -- LED a `cy+11.5`, «F» a `cy+21`, es decir **la «F» a la altura
+del «.1»** del RELEASE (tick n=0: `cy+(r+12.5)·cos30° ≈ cy+21`); así el hueco a la
+altura del eje (`cy`) queda libre para los números de las 9h/10h30 que traerá el paso 4.
+Caja de clic `hitButton` `steps==4` re-centrada con el conjunto (offset `cy+11`, 19×38).
+**OK final pendiente**: repasar con la numeración del paso 4 puesta (paso 3 al último).
+
+**Verificación** (sin tocar DSP): `build.sh` sin warnings; 17 probes + `probe_fast` =
+18 × «TODO OK» (con `probe_toggles`, que ejerce los FAST); `clap_host_test` TODO OK;
+`roundtrip.sh` TODO OK; `install` hash único; renders `gui_default.png`/`gui_preview.png`
+y zoom de los cantos (`/tmp/fa1.png`, `/tmp/fa2.png`) confirmando la alineación con «.1».

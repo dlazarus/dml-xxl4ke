@@ -471,6 +471,18 @@ en la misma posición `n` se pintan una encima de otra, hay que deduplicar.
   (`color*0.10 + 0.012`) con un **filete claro** alrededor (`rgba(1,1,1,0.30)` a
   r+1), que dibuja la posición de los LEDs que no llegan.  Encendido, el filete baja
   a 0.16 para no perder el brillo.
+### 3.5 FAST «F.A/T/K» → LED + «F» en el canto (F6.2 paso 3, 30-nov; OK FINAL pendiente)
+
+- Fuera la plaqueta vertical «F.A/T/K» (en la UAD eso es solo serigrafía del canto).
+  En el canto izquierdo de cada RELEASE queda **LED conmutador verde + etiqueta «F»**
+  (`drawFastPlate`; sigue siendo el toggle `steps==4` de `P_CMP_FATK`/`P_EXP_FATK`).
+- **Altura pedida en vivo**: el conjunto se baja hasta que la «F» queda **a la altura
+  del «.1»** del RELEASE (LED a `cy+11.5`, «F» a `cy+21`; el tick n=0 cae en
+  `cy+(r+12.5)·cos 30° ≈ cy+21`).  El hueco a la altura del eje (`cy`) queda **reservado
+  para los números de las 9h/10h30 del paso 4**.  La caja de clic (`hitButton`,
+  `steps==4`) se movió con el conjunto (centro `cy+11`).
+- **Pendiente de OK final**: repasar el conjunto cuando el paso 4 ponga la numeración
+  (decisión del titular: el paso 3 se cierra al último, verificado contra los números).
 - `UiSink::meters(double m[4])`: `m[0]` comp, `m[1]` gate, `m[2]` OVL, `m[3]`
   peak de salida en dB. El lazo X11 redibuja cuando cambia alguna tira (>0,02 dB)
   o el nivel (>0,5 dB), como mucho cada 38 ms.
