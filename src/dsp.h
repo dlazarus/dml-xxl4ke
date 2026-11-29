@@ -278,6 +278,16 @@ static inline double eqBwLaw() {
 }
 // Techo de campana según Q (Rev.4): 15 dB en la Q mínima -> full en la Q máxima.
 // Con qVar=false (LF/HF bell, Q fija) o ley apagada, techo plano = full.
+// Duracion del CROSSFADE DE COEFICIENTES de la EQ (bug de la sesion 6: conmutar BELL
+// con ganancia alta en GRAVES hacia POP de +20 dB -> saltaba la proteccion antipico de
+// REAPER y muteaba la pista; en AGUDOS +2 dB, se notas pero no saltaba).  0 = sin
+// crossfade (comportamiento viejo, para A/B de oido con XXL_EQ_XFADE=0).
+static inline double eqXfadeMs() {
+  double d = 6.0;
+  if (const char *e = getenv("XXL_EQ_XFADE")) { double x = atof(e); if (x >= 0 && x <= 100) d = x; }
+  return d;
+}
+
 static inline double eqBellCeilForQ(double q, bool qVar, double full = eqBellCeilDb()) {
   if (!qVar || !eqQGainLaw()) return full;
   double qmin = PARAM_DEFS[P_HMF_Q].min, qmax = PARAM_DEFS[P_HMF_Q].max;
@@ -296,6 +306,7 @@ struct EqBand {
   bool qVar = false;          // LMF/HMF: Q del usuario -> techo según Q (Rev.4)
 
   void update(double sr) {
+    if (!(q >= 0.05)) q = 0.5;      // NaN/0/inf de un host -> Q de fabrica (evita division por cero)
     double ceil = bell ? eqBellCeilForQ(q, qVar) : eqShelfCeilDb();
     double g = gain;
     if (g > ceil) g = ceil;
@@ -390,26 +401,60 @@ static inline double driveMkDb() {
   return v;
 }
 
+// Duracion de la RAMPA DEL POTE DE DRIVE (sesion 6).  El pote reconfigura el estante LF
+// y la pendiente del tanh; hacerlo de golpe soltaba la energia del estante y al APAGAR el
+// drive se median +5.6 dB de transitorio (test/probe_eq_pop.cpp).  Con rampa el pote
+// nunca salta.  0 = comportamiento viejo (A/B con XXL_DRIVE_XF=0).
+static inline double driveXfadeMs() {
+  double d = 6.0;
+  if (const char *e = getenv("XXL_DRIVE_XF")) { double x = atof(e); if (x >= 0 && x <= 100) d = x; }
+  return d;
+}
+
 struct DriveStage {
   Biquad shelf;              // a tasa OS
   Biquad lpA, lpB;           // anti-alias post-clipper, a tasa OS
   double xPrev = 0;
   double dcL = 0;            // bloqueador DC (un polo, ~8 Hz): LP del offset
   double k = 1, c2 = 0, mkLin = 1;
-  void reset() { xPrev = 0; dcL = 0;
+  // valor de pote SUAVIZADO: el pote pedido (driveTgt) se persigue a ~XXL_DRIVE_XF ms.
+  // La etapa NO se saca del camino hasta que el valor suavizado llega a 0 (por eso
+  // apagar el drive dejaba de dar golpe).
+  double driveSm = 0, driveTgt = 0, driveRamp = 0;
+  bool driveKnown = false;
+
+  void applyDrive(double d, double sr) {     // NO toca el estado de los filtros
+    double osr = 4.0 * sr;
+    double dEff = driveExp() == 1.0 ? d : pow(d, driveExp());
+    k = 1.0 + driveK() * dEff;
+    c2 = driveC2() * dEff;
+    mkLin = pow(10.0, driveMkDb() * d / 20.0);
+    setLowShelf(shelf, 150.0, osr, driveLfDb() * d);
+  }
+  // Avanza la rampa (a tasa base, una vez por muestra).  Devuelve si la etapa debe
+  // seguir en el camino de audio.
+  bool advance(double sr) {
+    if (driveSm == driveTgt) return driveSm > 1e-9;
+    if (driveSm < driveTgt) { driveSm += driveRamp; if (driveSm > driveTgt) driveSm = driveTgt; }
+    else { driveSm -= driveRamp; if (driveSm < driveTgt) driveSm = driveTgt; }
+    applyDrive(driveSm, sr);
+    return driveSm > 1e-9;
+  }
+
+  void reset() { xPrev = 0; dcL = 0; driveSm = 0; driveKnown = false;
     // (cazado por el test de preset de la sesion 5) la memoria de los biquads del
     // drive (estante LF + anti-alias a tasa OS) NO se limpiaba: al cargar un preset
     // o re-activar quedaba memoria vieja y la instancia nueva sonaba DISTINTA.
     shelf.reset(); lpA.reset(); lpB.reset(); }
   void configure(double drive, double sr) {
     double osr = 4.0 * sr;
-    double dEff = driveExp() == 1.0 ? drive : pow(drive, driveExp());
-    k = 1.0 + driveK() * dEff;
-    c2 = driveC2() * dEff;
-    mkLin = pow(10.0, driveMkDb() * drive / 20.0);   // make-up tambien proporcional al pote
-    setLowShelf(shelf, 150.0, osr, driveLfDb() * drive);
-    setLpf2(lpA, 20000.0, osr);
+    setLpf2(lpA, 20000.0, osr);          // anti-alias fijos a 20 kHz (no dependen del pote)
     setLpf2(lpB, 20000.0, osr);
+    driveTgt = drive;
+    driveRamp = 1.0 / (driveXfadeMs() * 1e-3 * sr);
+    if (!driveKnown || driveXfadeMs() <= 0.0) {   // arranque / A/B sin rampa: valor fijo
+      driveKnown = true; driveSm = drive; applyDrive(drive, sr);
+    }
   }
   double step(double x, double &yOut) {   // sub-paso a tasa OS
     double y = shelf.process(x);
@@ -446,11 +491,25 @@ struct XxlChannel {
   bool snapWet = true;
   EqBand lf, lmf, hmf, hf;
 
+  // ---- CROSSFADE DE COEFICIENTES DE LA EQ (sesion 6) ------------------------
+  // Cambiar los coeficientes de un biquad en caliente suelta la energia almacenada en
+  // sus z1/z2: conmutar BELL con el estante LF a +15 dB daba picos de +20 dB sobre el
+  // regimen estacionario (medido en test/probe_eq_pop.cpp) -> REAPER muteaba la pista
+  // por su proteccion antipico.  Solucion, la misma tecnica de los filtros: al cambiar
+  // la configuracion guardamos el juego de biquads ANTERIOR (con su estado), el nuevo
+  // arranca SIN estado y se cruzan en XXL_EQ_XFADE ms (6 ms de defecto).
+  Biquad lfX, lmfX, hmfX, hfX;
+  double eqWet = 1.0, eqRamp = 0.0;      // 1 = solo camino nuevo (nada cruzando)
+  bool eqCfgKnown = false;
+  double eqCfg[4][5] = {{0}};            // gain, freq, q, bell, sr aplicados
+
   void reset() {
     hp1.reset(); hp2.reset(); lp.reset();
     hp1s.reset(); hp2s.reset(); lps.reset();
     lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
+    lfX.reset(); lmfX.reset(); hmfX.reset(); hfX.reset();
+    eqWet = 1.0; eqRamp = 0.0; eqCfgKnown = false;
     drive.reset();
     snapWet = true;
   }
@@ -466,14 +525,51 @@ struct XxlChannel {
                   setLpf2(lps, fl > 20000 ? 20000 : fl, sr); }
   }
   void setEq(double sr) {
+    double want[4][5] = {
+      { lf.gain,  lf.freq,  lf.q,  lf.bell ? 1.0 : 0.0, sr },
+      { lmf.gain, lmf.freq, lmf.q, 1.0,                 sr },
+      { hmf.gain, hmf.freq, hmf.q, 1.0,                 sr },
+      { hf.gain,  hf.freq,  hf.q,  hf.bell ? 1.0 : 0.0, sr },
+    };
+    bool changed = !eqCfgKnown;
+    if (eqCfgKnown)
+      for (int b = 0; b < 4; ++b)
+        for (int k = 0; k < 5; ++k)
+          if (want[b][k] != eqCfg[b][k]) changed = true;
+    eqCfgKnown = true;
+    for (int b = 0; b < 4; ++b)
+      for (int k = 0; k < 5; ++k) eqCfg[b][k] = want[b][k];
+
+    if (changed) {
+      double ms = eqXfadeMs();
+      if (ms > 0.0) {
+        lfX = lf.bq; lmfX = lmf.bq; hmfX = hmf.bq; hfX = hf.bq;   // camino viejo, CON su estado
+        eqRamp = 1.0 / (ms * 1e-3 * sr);
+        eqWet = 0.0;
+      } else { eqWet = 1.0; eqRamp = 0.0; }   // XXL_EQ_XFADE=0 -> salto duro (el viejo)
+    }
     lf.update(sr); lmf.update(sr); hmf.update(sr); hf.update(sr);
+    if (changed && eqWet < 1.0) {
+      // el camino nuevo arranca SIN energia almacenada: el golpe lo absorbe la rampa
+      lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
+    }
     slf = lf; slmf = lmf; shmf = hmf; shf = hf;
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
   }
   // EQ/audio y EQ/SC (unidades por separado)
   inline double eqA(double v) {
-    v = lf.bq.process(v); v = lmf.bq.process(v);
-    v = hmf.bq.process(v); v = hf.bq.process(v); return v;
+    double a = v;
+    a = lf.bq.process(a); a = lmf.bq.process(a);
+    a = hmf.bq.process(a); a = hf.bq.process(a);
+    if (eqWet < 1.0) {
+      double b = v;
+      b = lfX.process(b); b = lmfX.process(b); b = hmfX.process(b); b = hfX.process(b);
+      double w = eqWet;
+      eqWet = eqWet + eqRamp >= 1.0 ? 1.0 : eqWet + eqRamp;
+      double s = w * w * (3.0 - 2.0 * w);        // smoothstep: sin rodilla en la pendiente
+      return b + (a - b) * s;
+    }
+    return a;
   }
   inline double eqS(double v) {
     v = slf.bq.process(v); v = slmf.bq.process(v);
@@ -736,6 +832,9 @@ struct XxlDSP {
   void process(double *const *in, double *const *out, int n) {
     bool act = dyn[0].dynOn;          // DYN_IN = compresor + gate/expander
     bool eqAud = eqIn && !eqSc;
+    // Con la EQ fuera no debe quedar ninguna rampa cruzando: el estado del camino viejo
+    // ya no se alimenta y al re-activar EQ IN soltarlo producia un golpe.
+    if (!eqAud) { ch[0].eqWet = 1.0; ch[1].eqWet = 1.0; }
     bool fltAud = !fltSc;                       // FLT al SC los quita del audio
     double tg0 = pow(10.0, ch[0].trimDb / 20.0), tg1 = pow(10.0, ch[1].trimDb / 20.0);
     double og0 = ch[0].outDb <= -79.5 ? 0.0 : pow(10.0, ch[0].outDb / 20.0);
@@ -756,7 +855,10 @@ struct XxlDSP {
 
     for (int i = 0; i < n; ++i) {
       double v0 = i0[i] * tg0, v1 = i1[i] * tg1;
-      if (driveOn) {
+      // El pote de DRIVE va con rampa (advance): la etapa se queda en el camino mientras
+      // el valor suavizado no llega a 0, que es lo que quita el golpe al encender/apagar.
+      bool dOn = ch[0].drive.advance(sr) || ch[1].drive.advance(sr);
+      if (dOn) {
         double y0, y1, xp = ch[0].drive.xPrev;
         for (int jj = 0; jj < 4; ++jj)
           ch[0].drive.step(xp + (v0 - xp) * 0.25 * (jj + 1), y0);

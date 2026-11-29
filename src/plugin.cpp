@@ -345,8 +345,18 @@ static bool ST_load(const clap_plugin_t *p, const clap_istream_t *st) {
     m->values[i].store(v[i]);
     m->snap[i] = v[i];
   }
+  // OJO con el orden (sesion 6): ANTES se hacian refreshCoeffs() + dsp.reset(), y el
+  // reset cancelaba la rampa anti-pop que el propio refresh acaba de armar (y tiraba a
+  // cero la energia del camino viejo) -> cargar un preset con audio sonando CLICKABA.
+  // Ahora solo se refresca la configuracion:
+  //  · instancia NUEVA (REAPER carga el state antes de activate): los estados internos ya
+  //    estan a cero y eqCfgKnown=false, asi que la config se aplica DIRECTA y SIN rampas
+  //    -> bit-identica a una instancia ajustada a mano (check en test/host.cpp).
+  //  · instancia EN CALIENTE (cambio de preset con la pista sonando): el refresh detecta
+  //    el cambio y cruza la EQ en XXL_EQ_XFADE y el pote de DRIVE en XXL_DRIVE_XF -> sin
+  //    pop.  El estado interno (envolventes, memoria de filtros) NO se tira: es lo que
+  //    hace falta para un A/B de presets sin golpe, y no forma parte del state.
   m->refreshCoeffs();
-  m->dsp.reset();
   if (m->editor) m->editor->wake();
   return true;
 }

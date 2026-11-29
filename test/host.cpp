@@ -459,8 +459,13 @@ int main(int argc, char **argv) {
       static float bL[N], bR[N];
       float *bD[2] = {bL, bR};
       clap_audio_buffer_t outBB = {bD, nullptr, 2, 0, 0};
-      tryLoad(moA.s);   // p acaba de procesar un bloque de la prueba anterior: se
-                        // recarga para que las dos instancias arranquen del MISMO estado
+      // Las dos instancias tienen que llegar a la comparacion EN FREO (sin rampas ni
+      // memoria de una prueba anterior).  q nace limpia; p pasa por deactivate/activate,
+      // que es justo lo que hace REAPER al reabrir el proyecto.
+      p->stop_processing(p); p->deactivate(p);
+      CHECK(p->activate(p, 44100.0, 16, 512), "preset: re-activate de p (arranque en frio)");
+      CHECK(p->start_processing(p), "preset: re-start de p");
+      tryLoad(moA.s);       // config identica a la de q, ahora sin nada pendiente dentro
       double maxErr = 0;
       for (int blk = 0; blk < 4; ++blk) {
         clap_process_t p1 = mkProc(&EMPTYQ);
@@ -485,6 +490,67 @@ int main(int argc, char **argv) {
       CHECK(maxErr < 1e-9, "preset: la instancia nueva suena IDENTICA (4 bloques)");
       q->stop_processing(q); q->deactivate(q); q->destroy(q);
     }
+  }
+
+  // ---- CARGA DE PRESET EN CALIENTE (A/B de presets con la pista sonando) -----------
+  // REAPER permite cambiar de preset con el proyecto reproduciendo: eso es un load() en
+  // una instancia que YA esta procesando.  No debe hacer POP.  (Sesion 6: el pop del
+  // boton BELL venia de ahi, y el load() ademas se comia la rampa anti-pop con un reset().)
+  {
+    auto stateOf = [](const std::vector<double> &v) {
+      std::string os = "xxl4ke2";
+      char buf[64];
+      for (double x : v) { snprintf(buf, sizeof buf, " %.17g", x); os += buf; }
+      return os;
+    };
+    std::vector<double> v1(P_NPARAMS), v2(P_NPARAMS);
+    for (int i2 = 0; i2 < P_NPARAMS; ++i2) { v1[i2] = PARAM_DEFS[i2].def; }
+    v1[P_EQ_IN] = 1; v1[P_LF_GAIN] = 15; v1[P_LF_FREQ] = 116; v1[P_LF_BELL] = 0;  // estante LF +15
+    v2 = v1; v2[P_LF_BELL] = 1;                        // ... y su campana: el cambio violento
+    std::string sA = stateOf(v1), sB = stateOf(v2);
+
+    // senal GRAVE y continua (60+110+220 Hz): es la que excita el estante/campana LF
+    for (uint32_t i2 = 0; i2 < N; ++i2) {
+      double a = i2 / 44100.0;
+      double sg = 0.45 * sin(2 * M_PI * 60 * a) + 0.40 * sin(2 * M_PI * 110 * a)
+                + 0.30 * sin(2 * M_PI * 220 * a);
+      inL[i2] = (float)sg; inR[i2] = (float)sg;
+    }
+    auto feed = [&](double &pk, int blocks) {
+      for (int b = 0; b < blocks; ++b) {
+        clap_process_t pr = mkProc(&EMPTYQ);
+        p->process(p, &pr);
+        for (uint32_t i2 = 0; i2 < N; ++i2) pk = std::max(pk, (double)std::fabs(outL[i2]));
+      }
+    };
+    auto loadSt = [&](const std::string &st) {
+      MemIn m{st.data(), st.size(), 0}; clap_istream_t is{&m, mi_read};
+      return stx->load(p, &is);
+    };
+    double pkA = 0, pkSw = 0, pkB = 0;
+    CHECK(loadSt(sA), "preset caliente: config A (estante LF +15 dB) cargada");
+    feed(pkA, 8);                       // regimen estacionario con A
+    CHECK(loadSt(sB), "preset caliente: config B (campana LF) cargada CON audio sonando");
+    feed(pkSw, 2);                      // la ventana de la conmutacion
+    feed(pkB, 8);                       // regimen estacionario con B
+    double ref = std::max(pkA, pkB);
+    double ovDb = 20 * std::log10(std::max(pkSw, 1e-12) / std::max(ref, 1e-12));
+    printf("       preset en caliente: regimen A=%.4f  regimen B=%.4f  al cargar=%.4f  (%+.1f dB)\n",
+           pkA, pkB, pkSw, ovDb);
+    if (ovDb > 6.0) printf("       (transitorio de %+0.1f dB sobre el regimen: POP)\n", ovDb);
+    CHECK(ovDb <= 6.0, "cargar un preset con audio sonando no hace POP (>6 dB)");
+
+    // El audio tiene que seguir finito y la config B tiene que haber quedado aplicada
+    CHECK(finiteBuf(outL, N) && finiteBuf(outR, N), "preset caliente: audio finito tras el cambio");
+    double vb = 0; prm->get_value(p, P_LF_BELL, &vb);
+    CHECK(vb > 0.5, "preset caliente: el boton BELL queda en el valor del preset B");
+    // y el round-trip sigue siendo idempotente despues del cambio en caliente
+    MemOut moC; clap_ostream_t osC = {&moC, mo_write};
+    CHECK(stx->save(p, &osC), "preset caliente: save tras el cambio");
+    CHECK(loadSt(moC.s), "preset caliente: re-carga del save");
+    MemOut moD; clap_ostream_t osD = {&moD, mo_write};
+    CHECK(stx->save(p, &osD), "preset caliente: save #2");
+    CHECK(moC.s == moD.s, "preset caliente: save/load/save sigue idempotente");
   }
 
   // GUI PNG offscreen
