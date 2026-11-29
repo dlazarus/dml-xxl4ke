@@ -23,3 +23,9 @@ gui_preview.png
 
 # capturas de terceros (se descargan, no van al repo)
 test/ref/img/
+
+# artefactos del round-trip/demos (generados)
+test/rt/rt*.rpp
+test/rt/rt_vals.txt
+test/rt/demos_scenes.txt
+test/ref/__pycache__/
