@@ -958,3 +958,77 @@ aislado (±2 ms).
 3. **Dejarlo** y corregir solo la documentación/etiqueta: "AUTO ≈ 30 ms, FAST ≈ 6,5 ms
    (t90 14 ms)". Si el usuario oye el compresor "lento/perezoso" respecto a una SSL real, esto
    es lo que está oyendo.
+
+---
+
+## 20. ATAQUE del compresor corregido a la spec real (29‑nov, F5.9) — `probe_atk`
+
+### 20.1 Qué decía la fuente (y qué estábamos haciendo mal)
+
+- **S6 (consola)**: *"programme controlled (3 ms–30 ms)… a steep wavefront is met with a
+  correspondingly fast attack; attack time decreases to meet gentler level changes"*.
+- **S2/S3/S4/S5/S9**: **FAST = 3 ms por 20 dB de GR**; el rack/Revival normal = 30 ms por 20 dB
+  fijo, y el program‑dependent de la mesa se recupera con el link **LK1 "Auto Attack"** (S5).
+- **CIRCUITO §11.3**: C5 3µ3 se carga por **R19 300R (FAST)** o **R22 1K (SLOW)**, y en AUTO
+  **T4 BC212 inyecta una corriente proporcional a la pendiente** → *seguidor de pendiente*, no τ fijo.
+- Fíjate en la forma de cifrarlo: SSL da **tiempo por bloque de 20 dB de GR** (en el gate dice
+  literalmente *"a controlled **linear** attack time of 1.5 ms per 40 dB"*). O sea: **rampa
+  lineal en dB**, no constante de tiempo exponencial.
+
+El modelo viejo (CALIBRACIÓN §19) usaba **un polo exponencial** y además tomaba la pendiente de
+la **salida del detector RMS de 10 ms**, que decae a ~0 en 1 ms → el AUTO se clavaba en el techo
+de 30 ms (solo 1 ms de diferencia entre un frente suave y uno brutal).
+
+### 20.2 Implementación nueva (`src/dsp.h`, `Dyn::update`)
+
+```
+seguidor:  envolvente RMS RAPIDA (tau XXL_ATK_DET = 1 ms) y pendiente sobre VENTANA de 1 ms
+           s = (levelF(t) - levelF(t-1ms)) / 1ms        en dB/ms, solo subidas, suavizada 1 ms
+rampa:     rateA = 20/30 dB/ms .. 20/3 dB/ms  segun  t = (s - SLO)/(SHI - SLO)   [0..1]
+           FAST  = 20/3 dB/ms fijo
+           grC += rateA·1000/sr   (se para al tocar el objetivo)      <- RAMPA LINEAL en dB
+release:   sigue exponencial (0,1–4 s), como la descarga del circuito  <- sin tocar
+```
+`XXL_ATK_SLO = 2 dB/ms` (frente suave → 30 ms) y `XXL_ATK_SHI = 20 dB/ms` (frente empinado → 3 ms).
+**`XXL_ATK_LIN=0`** recupera la ley vieja para A/B; `XXL_ATK_FAST_MS`, `XXL_ATK_SLOW_MS`,
+`XXL_ATK_DET`, `XXL_ATK_SLO`, `XXL_ATK_SHI` son regulables sin recompilar.
+
+### 20.3 Medido (sonde 1 kHz, umbral −30 dBFS, RATIO 4, RELEASE 0,5 s)
+
+Escalón brusco de **+20 dB** sobre el umbral:
+
+| modo | 10 % | 50 % | 90 % | **tasa aplicada** | **ms por 20 dB** | retardo |
+|---|---|---|---|---|---|---|
+| **FAST nuevo** | 0,35 ms | 1,25 ms | **9,88 ms** | 6,40 dB/ms | **3,12 ms** ✔ spec 3 ms | 3,27 dB |
+| **AUTO nuevo** | 0,62 ms | 1,54 ms | **9,88 ms** | 6,40 dB/ms | **3,12 ms** ✔ | 4,45 dB |
+| FAST viejo | 1,08 | 4,40 | 14,46 | 1,99 dB/ms | 10,04 ms ✘ | 6,40 dB |
+| AUTO viejo | 1,31 | 16,52 | 63,94 | 1,40 dB/ms | 14,27 ms ✘ | 7,98 dB |
+
+Ley program‑dependent — salida **asentada** en umbral+2 y subiendo +20 dB (RATIO 10 para que la
+demanda sea más empinada que la rampa y el ataque sea el cuello):
+
+| frente (subida de +20 dB en…) | tasa AUTO | **ms/20 dB** | AUTO t90 |
+|---|---|---|---|
+| 1 ms | 5,68 dB/ms | **3,52** | 9,9 ms |
+| 2 ms | 5,57 | 3,59 | 10,8 |
+| 5 ms | 4,45 | 4,50 | 13,3 |
+| 10 ms | 1,69 | **11,85** | 17,3 |
+| 20 ms | 0,86 | **23,26** | 25,8 |
+
+→ barre **3,5 → 23 ms por 20 dB** según la empinadura (spec 3…30 ms), monótono, sin pasarse del
+techo rápido ni bajar del suelo lento. Antes: 30 ms clavados con cualquier frente.
+
+### 20.4 Lo que NO se puede arreglar (y no hace falta)
+
+El **90 %** de la GR sigue tardando ~10 ms incluso en FAST: eso lo pone el **detector RMS de
+10 ms** (average responding: AD536J + R7 36 K + C en la mesa real), que va **delante** del VCA.
+La cifra de 3 ms de SSL es la **red de carga** del VCA, no el tiempo total de respuesta; la sonda
+lo deja como `AVISO` informativo. Bajar el detector de 10 ms cambiaría la **sensibilidad/ley de
+nivel** del compresor (y los targets de `probe_dyn_curve`/`mk`), así que queda como está.
+
+### 20.5 Tests
+
+`probe_atk` (nuevo) + `probe_dyn_ar` actualizado (el 63 % en FAST pasa de 8–16 ms a **5–10 ms**,
+medido 7,62). Batería completa: **14/14 probes + `clap_host_test` TODO OK** con la ley nueva, y
+`XXL_ATK_LIN=0` reproduce la vieja (FAST t90 14,46 / AUTO 63,94) — o sea los tests siguen
+midiendo de verdad.

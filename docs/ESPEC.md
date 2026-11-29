@@ -489,14 +489,20 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 
 - **Compresor**: `GR = (1 − 1/R) · softknee(level_det − thr_ctrl)` con rodilla "over-easy"
   (suave; curvatura mayor con ratios bajos). `thr_ctrl` = thr + offset de make-up según §6.
-- **Attack**: modo normal program-dependent **3…30 ms** (S1/S6/S10): la constante de carga se
-  acorta con la pendiente del frente de onda (implementación: medir `d|x|/dt` normalizado y
-  mapear a tau entre 3 y 30 ms; documentar la ley en CALIBRACION). FAST = **3 ms por 20 dB**.
-  **Medido (CALIBRACIÓN §19, `probe_atk`)**: FAST tau dominante **6,6 ms** (50 % en 4,4 ms,
-  90 % en 14,5 ms) y AUTO clavado en **29…30 ms** (90 % en 64 ms), porque la pendiente se mide
-  sobre la salida del detector RMS de 10 ms y decae a ~0 en 1 ms: **la ley program‑dependent
-  no llega a abrir**. Los 3 ms son la constante del integrador, no el tiempo real de ataque.
-  Opciones de arreglo en CALIBRACIÓN §19.5 — decisión pendiente del usuario.
+- **Attack**: **rampa LINEAL en dB**, que es como lo cifra SSL (en el gate dice literalmente
+  *"a controlled **linear** attack time of 1.5 ms per 40 dB"*):
+  - **FAST = 3 ms por 20 dB de GR** (S2/S3/S4/S5/S9) → 6,67 dB/ms fijos.
+  - **Normal = program‑dependent 3…30 ms** (S1/S6/S10): *"a steep wavefront is met with a
+    correspondingly fast attack"*. Implementación: **seguidor de pendiente** como el del
+    circuito (T4 BC212, CIRCUITO §11.3) — envolvente RMS rápida (`XXL_ATK_DET` 1 ms) y
+    pendiente sobre ventana de 1 ms, mapeada a la tasa entre 20 dB/30 ms (`XXL_ATK_SLO` = 2 dB/ms)
+    y 20 dB/3 ms (`XXL_ATK_SHI` = 20 dB/ms). `XXL_ATK_LIN=0` recupera el polo exponencial viejo.
+  - **Medido (`probe_atk`, CALIBRACIÓN §20)**: FAST **3,12 ms por 20 dB** ✔; AUTO barre
+    **3,5 → 23 ms/20 dB** según la empinadura del frente ✔ (antes: 30 ms clavados siempre).
+  - El **90 % de la GR tarda ~10 ms** incluso en FAST: lo pone el detector RMS de 10 ms
+    (average responding, AD536J + R7 36 K), que en la mesa va delante del VCA. La cifra de 3 ms
+    es la red de carga, no la respuesta total.
+
 - **Release**: **logarítmico** (descarga exponencial de una constante de 0.1–4 s, S1 Rev.4).
 - **Gate/Expander**: gate ∞:1 (techo = RANGE) con **histéresis 5 dB** que **aumenta** al bajar
   el umbral; expander **2:1** hacia abajo; release 0.1–4 s con interacción RANGE↔RELEASE (S2/S3/S5).

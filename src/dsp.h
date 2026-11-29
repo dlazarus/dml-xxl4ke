@@ -903,6 +903,55 @@ static inline double makeupFromThr(double thr) {
 //     40 dB» (S2/S3/S4/S5; fast 100 µs/40 dB) → la apertura se implementa como
 //     RAMPA LINEAL en dB (26.7 dB/ms; FAST 400 dB/ms), no como un polo.
 // Cierre = RELEASE exponencial (0.1–4 s), como antes.
+// ================= ATAQUE del compresor: RAMPA LINEAL en dB (29-nov, F5.9) =================
+// SSL no cifra el ataque como un tau: lo cifra como TIEMPO POR BLOQUE DE GANANCIA REDUCIDA.
+//   FAST   = 3 ms por 20 dB de GR  (S2/S3/S4/S5/S9)                      -> 6.667 dB/ms
+//   normal = program-dependent 3..30 ms: "a steep wavefront is met with a correspondingly
+//            fast attack; attack time decreases to meet gentler level changes" (S6)
+// El circuito (CIRCUITO 11.3): C5 3u3 se carga por R19 300R (FAST) o R22 1K (SLOW), y en AUTO
+// T4 BC212 inyecta una corriente PROPORCIONAL A LA PENDIENTE => seguidor de pendiente, no tau
+// fijo.  El modelo anterior (polo exponencial + pendiente tomada de la SALIDA del detector RMS
+// de 10 ms) se clavaba en el techo de 30 ms (CALIBRACION 19).  Ahora: la pendiente se mide
+// sobre una envolvente RAPIDA (lo que ve el seguidor del circuito: la senal rectificada, no la
+// media de 10 ms) y la GR sube en RAMPA LINEAL entre 20 dB/30 ms y 20 dB/3 ms.
+// A/B con la ley vieja: XXL_ATK_LIN=0.
+static inline double atkLin() {
+  static const double v = [] { double d = 1.0;
+    if (const char *e = getenv("XXL_ATK_LIN")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
+    return d; }();
+  return v;
+}
+static inline double atkFastMs() {   // FAST: ms por cada 20 dB de GR (spec SSL = 3)
+  static const double v = [] { double d = 3.0;
+    if (const char *e = getenv("XXL_ATK_FAST_MS")) { double x = atof(e); if (x >= 0.2 && x <= 20) d = x; }
+    return d; }();
+  return v;
+}
+static inline double atkSlowMs() {   // tope del modo normal: ms por 20 dB (spec = 30)
+  static const double v = [] { double d = 30.0;
+    if (const char *e = getenv("XXL_ATK_SLOW_MS")) { double x = atof(e); if (x >= 3 && x <= 120) d = x; }
+    return d; }();
+  return v;
+}
+static inline double atkDetMs() {    // envolvente rapida del seguidor de pendiente (ms)
+  static const double v = [] { double d = 1.0;
+    if (const char *e = getenv("XXL_ATK_DET")) { double x = atof(e); if (x >= 0.05 && x <= 10) d = x; }
+    return d; }();
+  return v;
+}
+static inline double atkSlo() {      // pendiente (dB/ms) que vale por ataque LENTO
+  static const double v = [] { double d = 2.0;
+    if (const char *e = getenv("XXL_ATK_SLO")) { double x = atof(e); if (x >= 0.1 && x <= 50) d = x; }
+    return d; }();
+  return v;
+}
+static inline double atkShi() {      // pendiente (dB/ms) que vale por ataque RAPIDO
+  static const double v = [] { double d = 20.0;
+    if (const char *e = getenv("XXL_ATK_SHI")) { double x = atof(e); if (x >= 1 && x <= 400) d = x; }
+    return d; }();
+  return v;
+}
+
 static const double EXP_RATE_SLOW = 40.0 / 0.0015;   // 26.67 dB/ms
 static const double EXP_RATE_FAST = 40.0 / 0.0001;   // 400 dB/ms
 
@@ -916,10 +965,18 @@ struct Dyn {
 
   // estado
   double rmsP = 0, rmsPE = 0, levelPrev = -200;
+  // seguidor de pendiente: envolvente rapida + pendiente sobre VENTANA (no muestra a muestra,
+  // que en el dominio dB se dispara con cualquier salto).  Anillo de 1 ms de levelF.
+  static const int SLOPK = 1024;
+  double sloBuf[SLOPK];
+  int sloIdx = 0, sloFill = 0;
+  double rmsF = 0, slpF = 0;
   double grC = 0, grE = 0;
   bool gateClosed = false;
 
   void reset() { rmsP = 0; rmsPE = 0; levelPrev = -200; grC = 0; grE = 0;
+                 rmsF = 0; slpF = 0; sloIdx = 0; sloFill = 0;
+                 for (int i = 0; i < SLOPK; ++i) sloBuf[i] = -200.0;
                  gateClosed = false; }
 
   // una muestra del sidechain; actualiza envoltorios y devuelve GR total (dB)
@@ -942,18 +999,51 @@ struct Dyn {
       double R = ratio; if (R < 1) R = 1; if (R > 20) R = 20;
       dC = (1.0 - 1.0 / R) * f;
     }
-    double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms
+    double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms (solo modo exponencial)
     levelPrev = level;
 
-    double tauA = 0.003;
+    // ---- seguidor de pendiente (T4 BC212): envolvente RAPIDA, no la media de 10 ms ----
+    // Pendiente = (levelF(t) - levelF(t - W)) / W con W = XXL_ATK_DET (defecto 1 ms).  Es la
+    // "empinadura del frente" que S6 pide: 20 dB en 1 ms = frente empinado; 20 dB en 10 ms =
+    // frente suave.  Medirla muestra a muestra dispararia en dB cualquier salto minimo.
+    const double kF = 1.0 - exp(-1.0 / (atkDetMs() * 1e-3 * sr));
+    rmsF += kF * (x * x - rmsF);
+    double levelF = 10.0 * log10(rmsF + 1e-12) + 3.0103;
+    int W = (int)(atkDetMs() * 1e-3 * sr); if (W < 1) W = 1; if (W > SLOPK) W = SLOPK;
+    double sIns = 0;
+    if (sloFill >= W) {
+      sIns = (levelF - sloBuf[sloIdx]) * (sr / 1000.0) / (double)W;   // dB por ms
+      if (!(sIns > 0)) sIns = 0;                                       // solo frentes de SUBIDA
+    } else ++sloFill;
+    sloBuf[sloIdx] = levelF; sloIdx = (sloIdx + 1) % SLOPK;
+    const double kSl = 1.0 - exp(-1.0 / (atkDetMs() * 1e-3 * sr));   // suavizado de la pendiente
+    slpF += kSl * (sIns - slpF);
+
+    // RAMPA LINEAL en dB (lo que SSL cifra como "3 ms por 20 dB") o polo exponencial (A/B)
+    const double rateFast = 20.0 / atkFastMs();           // dB/ms
+    const double rateSlow = 20.0 / atkSlowMs();           // dB/ms
+    double rateA = rateSlow;
+    if (cmpFast) rateA = rateFast;
+    else {
+      double lo = atkSlo(), hi = atkShi(); if (hi <= lo) hi = lo + 1.0;
+      double t = (slpF - lo) / (hi - lo); if (t < 0) t = 0; if (t > 1) t = 1;
+      rateA = rateSlow + (rateFast - rateSlow) * t;       // 20/30 -> 20/3 dB/ms
+    }
+
+    double tauA = 0.003;                                  // modo viejo (XXL_ATK_LIN=0)
     if (!cmpFast) {
-      // program-dependent 3..30 ms: pendiente >=3 dB/ms -> 3 ms; ~0 -> 30 ms
       double s = dLms > 0 ? dLms : 0;
       double t = s / 3.0; if (t > 1) t = 1;
       tauA = 0.030 - 0.027 * t;
     }
-    if (dC > grC) grC += (dC - grC) * (1.0 - exp(-1.0 / (tauA * sr)));
-    else          grC += (dC - grC) * (1.0 - exp(-1.0 / (cmpRel * sr)));
+    if (dC > grC) {
+      if (atkLin() > 0.5) {
+        double st = rateA * 1000.0 / sr;                  // dB por muestra
+        grC += st; if (grC > dC) grC = dC;                // la rampa se para al llegar al obj.
+      } else {
+        grC += (dC - grC) * (1.0 - exp(-1.0 / (tauA * sr)));
+      }
+    } else          grC += (dC - grC) * (1.0 - exp(-1.0 / (cmpRel * sr)));
 
     // ---- gate / expander ------------------------------------------------------
     // Detector propio rápido (ver cabecera de esta sección)

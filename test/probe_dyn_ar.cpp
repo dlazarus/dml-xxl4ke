@@ -37,10 +37,12 @@ int main() {
       dsp.process(ins, outs, N);
       if (dsp.dyn[0].grC >= 0.63 * steady) t63 = (k * N) / sr * 1000.0;
     }
-    // El 63% del GR total incluye la balistica RMS (~10 ms, el AD536 real
-    // tambien integra); el ataque VCA de 3 ms va EN SERIE. Target: 8..16 ms.
-    CHECK(t63 > 8.0 && t63 < 16.0, "FAST: 63% GR en 8..16 ms (RMS 10 + ata 3)",
-          t63, 11.6, 4.0);
+    // El 63% del GR total incluye la balistica RMS (~10 ms: AD536J + R7 36K en la
+    // mesa real, igual que aqui) y la RAMPA de ataque (20 dB / 3 ms, spec SSL).
+    // Con la rampa lineal (F5.9) esto salio 7.6 ms; con el polo exponencial viejo
+    // salia ~11.6 ms (CALIBRACION 19 y 20).  Target: 5..10 ms.
+    CHECK(t63 > 5.0 && t63 < 10.0, "FAST: 63% GR en 5..10 ms (RMS 10 + rampa 3 ms/20 dB)",
+          t63, 7.6, 2.5);
   }
 
   // ---- AUTO (normal): frente empinado ~3 ms; rampa lenta -> GR mucho menor ---

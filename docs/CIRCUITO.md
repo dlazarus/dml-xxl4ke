@@ -412,8 +412,11 @@ Notas del dibujo: *"ALL IC's 5534N"* (NE5534), *"ALL DIODES 1S44"*, resistencias
    lineal/log simétrica C¹) y es el modelo por defecto → ESPEC §8 y CALIBRACIÓN §18. El
    peso en graves sigue siendo del trafo MIC (fuera de alcance), por eso el clon **no**
    lleva estante LF. El modelo viejo queda para A/B con `XXL_DRIVE_MODEL=tanh`.
-4. **Resuelto** (11.3): la red AUTO (T4 BC212) carga el condensador de ataque con corriente
-   proporcional a la pendiente → ley 3…30 ms por d|x|/dt de ESPEC §7.
+4. **Resuelto e IMPLEMENTADO** (11.3): la red AUTO (T4 BC212) carga el condensador de ataque
+   con corriente proporcional a la pendiente → **seguidor de pendiente**. Desde el 29‑nov el
+   plugin lo clona: envolvente rápida de 1 ms + pendiente sobre ventana + **rampa LINEAL en dB**
+   entre 20 dB/30 ms y 20 dB/3 ms (ESPEC §7, CALIBRACIÓN §20, `probe_atk`). El FAST es
+   3 ms/20 dB fijos, como C5 cargando por R19 300R.
 5. **Pendiente (GUI, F4)**: la ley de los pots Alog reales no es lineal; en CLAP el valor del
    parámetro ya es Hz/dB reales — solo afecta a la sensación del drag (curva de arrastre),
    se ajusta en F4.
