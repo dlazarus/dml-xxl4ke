@@ -506,7 +506,13 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
     **`XXL_CMP_DET_FAST`** (solo con el botón FAST): a 1 ms el FAST llega a **t90 = 2,1 ms** con
     la misma GR final, limitado ya por la rampa de 20 dB/3 ms. En la mesa hay UN solo detector
     (el conmutador ATTACK solo cambia la red de carga de C5), así que esto es un ajuste de
-    **balística**, no una topología nueva. **Defecto pendiente de oído.**
+    **balística**, no una topología nueva.
+  - **ADOPTADO COMO DEFECTO (29‑nov, decisión del usuario): `cmpDetFastMs()` = 1 ms**, verificado
+    **por el `.clap` de verdad** (`probe_fast`: dlopen + eventos de CLAP + medida de la SALIDA).
+    Con el botón FAST: **t_clamp 2,67 ms** (limitado ya por la rampa de 20 dB/3 ms) frente a
+    **16,00 ms del NORMAL**, y en `kicks.wav` se come **2,25 dB más de pico** (−5,15 dB frente a
+    −2,90 dB). El nivel final apenas cambia (−15,53 → −15,79 dB): la ley es la misma.
+    **`XXL_CMP_DET_FAST=0`** vuelve a la balística larga de 10 ms (comportamiento legado).
 
 - **Ataque del gate/expander (MEDIDO, CALIBRACIÓN §21, `probe_gate_atk`)**: la spec cifra
   *"a controlled **linear** attack time of 1.5 ms per 40 dB"* y **100 µs per 40 dB** en FAST.
