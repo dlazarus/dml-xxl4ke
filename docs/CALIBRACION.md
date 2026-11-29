@@ -1468,7 +1468,7 @@ se mantiene la **regla sin rótulo**, como el pie de ruteo del panel 1.
 **Tornillos fuera por defecto** (petición del titular: «los tornillos molestan un
 poco»; en la UAD de referencia no se ven): los 4 `drawScrew` de las esquinas de la
 ventana se dibujan solo con **`XXL_GUI_SCREWS=1`** (lectura única al arrancar el GUI;
-A/B con `./ab.sh XXL_GUI_SCREWS=1`).  OK en vivo pendiente.
+A/B con `./ab.sh XXL_GUI_SCREWS=1`).  OK del titular en vivo (30-nov): «me convence, lo puedes dar por cerrado».
 
 Verificación de ambos (sin tocar DSP): `build.sh` sin warnings; 17 probes +
 `probe_fast` = 18 × «TODO OK»; host TODO OK; round-trip TODO OK; `install` hash único;
