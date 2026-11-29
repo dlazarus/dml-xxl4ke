@@ -13,9 +13,15 @@
 #   ./ab.sh XXL_DRIVE_EXP=2                   # DRIVE más fino abajo (1.4 % THD en 0.25)
 #   ./ab.sh XXL_DRIVE_MK=4                    # make-up ~4 dB para oír carácter a nivel igualado
 #   ./ab.sh XXL_GATE_HYST=8                   # puerta más perezosa
+#   ./ab.sh XXL_DRIVE_MAP=phys                # DRIVE: circuito crudo (ganancia + limitación)
+#   ./ab.sh XXL_DRIVE_MODEL=tanh              # DRIVE: modelo VIEJO (tanh + c2 + estante LF)
+#   ./ab.sh XXL_DRIVE_ZG=36                   # DRIVE: engancha antes (más gain antes del zener)
+#   ./ab.sh XXL_DRIVE_ZW=0.03                 # DRIVE: recorte más duro (menos log post-codo)
+#   ./ab.sh XXL_DRIVE_LP=3                    # DRIVE: más pendiente anti-alias (menos alias)
 #   ./ab.sh XXL_DRIVE_EXP=2 XXL_DRIVE_MK=4    # varias a la vez
 #
-# Tablas de referencia de cada knob: docs/CALIBRACION.md §10 (EQ) §11 (DRIVE) §13 (puerta).
+# Tablas de referencia: docs/CALIBRACION.md §10 (EQ) §11 (DRIVE viejo) §13 (puerta)
+# §17 (clicks de botones) §18 (DRIVE zener 82E149, el de ahora).
 cd "$(dirname "$0")" || exit 1
 
 # -x reaper = solo el binario "reaper"; no mata este script ni a su shell.
