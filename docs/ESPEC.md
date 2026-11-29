@@ -144,7 +144,35 @@ Evidencia y tablas en `docs/CALIBRACION.md` §10 y `test/ref/README.md`.  Reglas
 5. El **techo** de ganancia lo sigue mandando el **memorando Rev.4** (shelf ±15 / bell
    ±18), **no** la ley del pote de bx (que pasa el dial 1.2–4.8 dB por encima).
 
-### 2.0.2 Puerta: default de EXP RELEASE 0.2 s (sesión 5)
+### 2.0.2 Puerta: default de EXP RELEASE **0.1 s (pote al mínimo)**
+
+*(Sesión 5 lo subió a 0.2 s por la medición de chirridos; **sesión 6: el usuario lo
+devuelve a 0.1 s** — el pote al mínimo es el punto de partida de una mezcla normal.)*
+La medición queda como **guía** (`probe_gate_mat`): con 0.1 s la puerta hace 148
+aperturas/cierres y 17 chirridos en 30 s de mezcla completa; con 0.2 s, 50/7; con 0.5 s,
+18/0. Si en una mezcla concreta chirría, **se sube el pote** (0.2–0.5) o se ensancha la
+ventana (`XXL_GATE_HYST=8`). **Sin HOLD**: la decisión «E pura» lo descarta y el canal E de
+la mesa no lo trae (lo traen X‑Rack/500, S11).
+
+### 2.0.3 Anti‑pop: crossfade de coeficientes de la EQ y rampa del DRIVE (sesión 6)
+
+Queja medida: activar **BELL** con ganancia alta en graves hacía un **pop de +20…+29 dB**
+que disparaba la **protección antipico de REAPER** (muteaba la pista). Causa: los
+coeficientes de los biquads se recalculaban en caliente y soltaban la energía de `z1/z2`;
+solo en la dirección estante→campana. Reglas del modelo:
+
+1. **Cambio de EQ real** (ganancia, frecuencia, Q, BELL o sr distintos a los aplicados) →
+   el juego de biquads anterior se conserva **con su estado** y el nuevo arranca a cero;
+   se cruzan en **6 ms** con peso smoothstep. `XXL_EQ_XFADE=<ms>`, 0 = comportamiento viejo.
+2. La rampa **no** se dispara con automatización continua (solo si la config cambia de
+   verdad) y se fuerza terminada mientras la EQ esté fuera (`EQ IN` off).
+3. **Pote de DRIVE con rampa de 6 ms** (`XXL_DRIVE_XF`): la etapa sigue en el camino hasta
+   que el valor suavizado llega a 0 (por eso apagar el drive ya no golpea).
+4. **`ST_load` no resetea el DSP**: solo refresca la configuración. Instancia nueva →
+   config directa y bit‑idéntica a la ajustada a mano; instancia en caliente → cruzado sin
+   golpe. (`refreshCoeffs()` + `dsp.reset()` se comía la rampa anti‑pop → click.)
+5. HPF/LPF ya tenían su crossfade de 2 ms para OUT↔puesto; el cambio de cutoff en caliente
+   se midió sin transitorio (0.0 dB), así que no se le añadió rampa adicional.
 
 Medido con material real (`probe_gate_mat`): con el pote al mínimo (0.1 s) la puerta hace
 **148 aperturas/cierres y 17 chirridos** en 30 s de mezcla; con 0.2 s, 50/7; con 0.5 s,

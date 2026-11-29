@@ -576,3 +576,83 @@ default que ya decía ESPEC; el pote sigue cerca de las 7 h: 19 % del recorrido 
 **HOLD no se añade**: la decisión “E pura” de ESPEC lo descarta y el canal E de la mesa
 no lo trae (lo traen X-Rack/500 §S11).  Si aun así suena raro con 0.2 s, subirse a
 `XXL_GATE_HYST=8` y INCREASE de REL a 0.3–0.5.
+
+---
+
+# Sesión 6 (29-nov) — audición aprobada + el POP del botón BELL
+
+## 14. Audición de la sesión 5 (usuario)
+
+> «A nivel de sonido lo veo todo genial, gran avance en esta sesión.»
+
+Aprobado de oído: la **EQ nueva** (pole‑Q + estante de 1er orden), el **DRIVE** con su ley
+actual (`XXL_DRIVE_EXP=1`, sin make‑up) y la **puerta**. Se compró en REAPER 7.84 con la
+UMC1820 (había estado apagada → REAPER no abría `hw:UMC1820` y no salía sonido; con la
+interfaz encendida, 0 errores ALSA). Helper nuevo para el A/B: **`./ab.sh XXL_VAR=...`**
+(relanza REAPER y comprueba `/proc/<pid>/environ`).
+
+**Decisión del usuario revirtiendo la sesión 5**: `EXP RELEASE` vuelve a **0.1 s (pote al
+mínimo)** — es el punto de partida de una mezcla normal. La tabla de chirridos de §13 se
+queda como **guía** (si en una mezcla concreta la puerta chirría: subir el pote a
+0.2–0.5 o `XXL_GATE_HYST=8`), no como default.
+
+## 15. El POP al activar BELL con ganancia alta en graves (`test/probe_eq_pop.cpp`)
+
+**Queja**: con ganancia positiva generosa en GRAVES, activar/desactivar repetidamente el
+botón **BELL** produce un pop que hace **saltar la protección antipico de REAPER** (mutea
+la pista). En AGUDOS se nota algo pero no llega a saltar.
+
+**Causa**: `refresh()` recalculaba los coeficientes de los 4 biquads de la EQ **al
+instante**. Un cambio de coeficientes suelta la energía almacenada en `z1/z2` del filtro.
+Solo pasa en la dirección **estante → campana** (el estante LF guarda mucha energía: su
+ganancia en DC es la ganancia del pote), que es exactamente «activar BELL». HPF/LPF sí
+tenían crossfade de 2 ms; la EQ no tenía ninguno.
+
+**Medido** (ruido rosa determinista, 48 k; referencia = el mayor de los dos regímenes
+estacionarios, que es lo que oye el oído y ve el medidor del host). Con
+`XXL_EQ_XFADE=0` (comportamiento viejo) vs default (6 ms):
+
+| cambio | antes (sin rampa) | ahora (6 ms) |
+|---|---|---|
+| LF estante +15 a 116 Hz → activar BELL | **+20.1 dB** | **−0.2 dB** |
+| LF estante +18 a 116 Hz → activar BELL | **+19.5 dB** | **0.0 dB** |
+| LF estante +15 a 30 Hz → activar BELL | **+28.5 dB** | **−0.4 dB** |
+| LF campana +15 → desactivar BELL (shelf) | −0.1 dB | −0.4 dB |
+| HF estante +15 a 10 kHz → activar BELL | 0.0 dB (por eso solo «se notaba») | −0.4 dB |
+| LMF +18, Q 0.5 → Q 3.0 | 0.0 dB | 0.0 dB |
+| HPF 200 → 500 Hz (cutoff en caliente) | 0.0 dB | 0.0 dB |
+| LPF 10 k → 5 kHz | 0.0 dB | 0.0 dB |
+| DRIVE 0 → 0.75 / 0.75 → 0 | −0.8 dB | −1.6 dB |
+| barrido de ganancia LF 0..+15 (arrastrar el pote) | −1.7 dB | −2.5 dB |
+
+**Arreglo** (`XxlChannel`): al cambiar la configuración de cualquier banda se guarda el
+juego de biquads **anterior con su estado** (`lfX/lmfX/hmfX/hfX`) y el nuevo arranca **sin
+energía almacenada**; los dos caminos se cruzan en `XXL_EQ_XFADE` ms (defecto **6 ms**)
+con peso *smoothstep*. La EQ solo cruza si el cambio es **real** (se compara la config
+pedida con la aplicada: ganancia, frecuencia, Q, BELL y sr), así que la automatización
+suave no dispara rampas inútiles. Con la EQ fuera (`EQ IN` off) la rampa se fuerza a
+terminada para que el estado viejo no suelte nada al re‑activar.
+
+**Extra, mismo familia**: el pote de **DRIVE** ahora va con **rampa de 6 ms**
+(`XXL_DRIVE_XF`): persigue el valor pedido muestra a muestra y la etapa no sale del camino
+hasta que el valor suavizado llega a 0. No era un pop de coeficientes (el tanh no tiene
+memoria) pero al apagar el drive se soltaba el estante LF (+4.8 dB de transitorio). Ojo:
+gran parte de esa subida de nivel al apagar DRIVE es **legítima** (la saturación comprimía
+los picos) — de ahí que la métrica compare contra el mejor de los dos regímenes.
+
+**Tercer bug de la familia (presets)**: `ST_load` hacía `refreshCoeffs()` + `dsp.reset()`,
+y el **reset se comía la rampa** que el propio refresh acababa de armar (y tiraba a cero
+la energía del camino viejo) → cargar un preset con audio sonando **clickaba**. Ahora
+`ST_load` solo refresca la configuración. Consecuencias medidas (`clap_host_test`):
+
+```
+preset en caliente (load con audio sonando):  regimen A=3.9092  regimen B=3.7695
+    al cargar=3.8062  (-0.2 dB)          <- con la rampa
+    al cargar=82.8895 (+26.5 dB)         <- con XXL_EQ_XFADE=0   => FALLO
+cross-instancia (load antes de activate): err max = 0.00e+00 (bit-identico)
+```
+
+Es decir: **instancia nueva** (REAPER carga el state antes de `activate()`) = config
+aplicada directa y determinista, bit‑idéntica a ajustarla a mano; **cambio de preset en
+caliente** = cruzado sin golpe. El estado interno (envolventes, memoria de filtros) ya no
+se tira al cargar: no forma parte del state y es lo que hace falta para un A/B sin pop.
