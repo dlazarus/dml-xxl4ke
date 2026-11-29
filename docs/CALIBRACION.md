@@ -1378,3 +1378,47 @@ a 2·f); se deja y queda anotado.  Por eso los checks absolutos del expansor se 
 balística normal y la pendiente se comprueba por diferencia (inmune al sesgo).
 
 **Batería: 18/18 probes + `clap_host_test` TODO OK sin env y con `XXL_EXP_SPEC=0`.**
+
+## 26. x3 // ÷3 de los filtros (sesión 10, 29‑nov — F6.2 paso 1, último cambio DSP) — `probe_filters`
+
+Decisión del titular: teclas **x3 bajo el HPF** (×3 su frecuencia) y **/3 bajo el LPF**
+(÷3), como en la mesa pero cada botón SOLO con su filtro; el dial es serigrafía fija (no
+se re‑escala); dial en OUT ⇒ filtro OFF con el botón pulsado o sin él.  Referencia del
+frontal: **UAD** (ya no PA/bx).  Aprobado en vivo a la primera («funciona perfectamente»).
+
+**Mapeos** (`hpfHzFromKnob`/`lpfHzFromKnob` × ÷3 en `setCrossovers`):
+
+| dial | sin botón | con botón |
+|---|---|---|
+| HPF 0.5 | 100.0 Hz | **300.0 Hz** (x3) |
+| LPF 0.75 | 4935.6 Hz | **1645.6 Hz** (/3) |
+| OUT | OFF | OFF |
+
+**Atenuación medida por el DSP completo** (tono a régimen, RMS del último bloque; el
+esperado sale de la **respuesta digital de los propios biquads**, no de la fórmula
+analógica — a 10 kHz con sr=44.1k la BLT se desvía ~2.5 dB de la analógica):
+
+| caso | medido | esperado (biquads) |
+|---|---|---|
+| 100 Hz, HPF 100, x3 OFF | −2.54 dB | −3.01 |
+| 100 Hz, HPF x3 (fc 300) | **−29.17 dB** | **−28.64** |
+| aporte del x3 a 100 Hz | **−26.6 dB** | ~−25.6 |
+| 10 kHz, LPF 4935, /3 OFF | −15.01 dB | −15.01 |
+| 10 kHz, LPF /3 (fc 1645) | **−34.62 dB** | **−34.61** |
+
+**Anti‑clic del conmutado (ESPEC 2.0.4 punto 8)**: bucear el wet a seco es UN click
+(se midió 0.60 de pendiente: la señal sin filtro entra a full).  El modelo correcto es el
+crossfade viejo→nuevo de la EQ: copiar los biquads viejos CON estado (SIEMPRE los dos
+caminos; si solo salta uno, el otro mezcla viejo==nuevo), el nuevo arranca a cero,
+smoothstep en `XXL_FLT_XFADE` (6 ms).  Medida de clic **relativa**: un tono de 10 kHz tiene
+por sí mismo pendiente por muestra ~0.12 — un umbral absoluto (0.05) no vale; se compara
+la pendiente post‑conmutado contra la del régimen pre‑conmutado (+0.02).  Con crossfade:
+post ≤ regime + 0.02 en ambos botones.  `XXL_FLT_XFADE=0` = salto duro legado (INFO en el
+probe; los clicks del modo legado en `probe_toggles` son previos y documentados, §17).
+
+**Estado**: ids nuevos **37/38 AL FINAL** de `PARAM_DEFS` (el array va en orden de id —
+insertar en mitad desplaza todo: cazado y corregido, daba salida de 3·10⁵ y volcados);
+`xxl4ke2` guarda 39 y **carga los 37 viejos** (faltantes = defectos; rechazado <37).
+Round‑trip REAPER: **RT1/RT2 EXACTOS 39/39 y byte‑idéntico**; `probe_demos` (estados
+viejos de 37 del .rpp) TODO OK.  Regla de `make_rt_rpp.py`: los ids con dígitos
+(`P_HPF_X3`) exigen `[A-Z0-9_]+` en el regex.

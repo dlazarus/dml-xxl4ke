@@ -20,6 +20,8 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | DRIVE | OFF … 1 (**OFF = tope izquierdo** del pote) | 0 (OFF) | **roja** | sin botón aparte: pote a 0 = limpio |
 | HPF | OUT … 20 → 500 Hz (continuo, OUT al tope antihorario) | OUT | gris | **18 dB/oct** (1.º+2.º orden) |
 | LPF | **invertido**: OUT (22 kHz) al tope antihorario → 3 kHz al horario | OUT | gris | **12 dB/oct** (2.º orden). OFF→22 kHz = salto mínimo, no OFF→3 kHz |
+| **x3** (bajo HPF, sesión 10) | 0/1 conmuta con LED verde | off | tecla | **×3 la frecuencia del dial SOLO en el HPF** (dial = serigrafía fija; 500→1500). OUT sigue OFF. Display del host = frecuencia real. Anti-clic: crossfade fc 6 ms (ESPEC 2.0.4) |
+| **/3** (bajo LPF, sesión 10) | 0/1 conmuta con LED verde | off | tecla | **÷3 la frecuencia del dial SOLO en el LPF** (3 k→1 k). OUT sigue OFF. Mismo anti-clic |
 | DYN IN | 0/1 | off | botón | mete **compresor y puerta/expander a la vez** (como en la mesa; no hay botones sueltos) |
 | RATIO | 1 … ∞ (continuo; 1 = inactivo) | 2 | gris | a ∞ = limitador |
 | THRESHOLD | +10 … −20 dB (clockwise = más compresión) | 0 | gris | **aporta el make-up** |
@@ -107,6 +109,14 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 34 | Link | 0/1 | 1 |
 | 35 | Power (bypass) | 0/1 | 1 |
 | 36 | Oversample ×4 (decorativo) | 0/1 | 0 |
+| 37 | **HPF x3** (sesión 10, F6.2 paso 1) | 0/1; ×3 la frecuencia del HPF | 0 |
+| 38 | **LPF /3** (sesión 10) | 0/1; ÷3 la frecuencia del LPF | 0 |
+
+**Compatibilidad de `clap.state` (`xxl4ke2`, sesión 10)**: el estado guarda SIEMPRE los 39
+valores; al cargar acepta también los **37 valores** de los proyectos anteriores a x3//÷3
+(lo que falta = defectos: botones OFF).  Menos de 37 o valores NaN/inf = estado rechazado
+(como antes).  Comprobado: `probe_demos` (estados viejos del .rpp) y `roundtrip.sh` 39/39
+byte‑idéntico.
 
 ### 2.0 Histéresis de la puerta
 
@@ -219,6 +229,14 @@ hard‑switch de etapa hace click** — fase +40 dB, `TO INPUT` +44 dB, `POWER` 
 7. **`reset()` arma `snapRoute`**: el siguiente `refresh()` fija ruteos y presencias **sin
    rampa** (arranque/activate).  Con audio sonando, todo lo anterior cruza; una instancia
    nueva sigue siendo bit‑idéntica a la ajustada a mano.
+8. **Salto de fc por x3 // ÷3 (sesión 10)**: conmutar el botón con el filtro puesto cambia
+   la cutoff un factor 3 — NO se bucea a seco (eso ES un click: la señal sin filtro entra a
+   full; medido 0.60 de pendiente).  Se hace **crossfade viejo→nuevo como la EQ**: los
+   biquads viejos se copian CON su estado (`hp1X/hp2X/lpX`), el camino nuevo arranca a cero
+   y se cruzan en `XXL_FLT_XFADE` (6 ms, smoothstep).  Se copian SIEMPRE los dos caminos
+   (si solo salta uno, el otro mezcla viejo==nuevo → sin efecto; copiar solo el que salta
+   corromperia el otro durante el cruce).  Barrido continuo del dial y OUT↔ON NO cruzan por
+   aquí (saltos pequeños / su propio wet).  `XXL_FLT_XFADE=0` = salto duro (legado, A/B).
 
 ### 2.1 Alineación de niveles: 0 dB VU = −18 dBFS (sesión 4)
 
@@ -335,8 +353,15 @@ Dos detalles copiados de la mesa/UAD:
   aclara cuando está ON (`steps == 4` en la tabla, `drawFastPlate`).
 - **COMPRESS / EXPAND** van impresos como serigrafía de grupo **entre mandos**
   (bajo RATIO y bajo RANGE, a la izquierda), como en la mesa; el panel lleva una
-  sola cabecera con filete, **DYNAMICS** (y=150). La fila del pie (regla a 460,
-  sin rótulo) es **DYN TO · DYN IN · LINK**.
+  sola cabecera con filete, **DYNAMICS** (y=**157** desde la sesión 10 — era 150: se
+  bajó para que quepan debajo de los filtros las teclas x3//÷3 y sus LEDs sin tocar la
+  cabecera; el bloque de dinámica debajo no se mueve, RATIO sigue en 200). La fila del
+  pie (regla a 460, sin rótulo) es **DYN TO · DYN IN · LINK**.
+- **Teclas x3 y /3 (sesión 10, F6.2 paso 1)**: teclas pequeñas (`"x3"`, `"/3"`, ancho
+  auto‑ajustado) centradas bajo el HPF y el LPF respectivamente (`PC_L/PC_R(0)`,
+  cy=133.5), con su LED verde debajo como el resto de teclas.  Serigrafía de los
+  filtros sin cambios: los números del dial NO reflejan el botón (el dial es pintura;
+  el botón es circuito).  Aprobado por el titular en vivo (29‑nov).
 
 ### 3.2 Teclas
 
