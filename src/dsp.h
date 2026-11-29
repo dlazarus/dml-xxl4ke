@@ -611,9 +611,14 @@ struct XxlChannel {
   double trimDb = 0, outDb = 0;
   bool invert = false;
   Biquad hp1, hp2, lp;
+  Biquad hp1X, hp2X, lpX;              // camino VIEJO del crossfade de fc (x3//3)
+  double fltXw = 1.0, fltXr = 0.0;      // blend viejo->nuevo (como eqWet/eqRamp de la EQ)
   Biquad hp1s, hp2s, lps;            // filtros dedicados al sidechain
   EqBand slf, slmf, shmf, shf;       // EQ dedicado al sidechain (mismos coef.)
   double hpfKnob = 0, lpfKnob = 0;
+  bool hpfX3 = false, lpfD3 = false;   // botones x3//3 (F6.2 paso 1): x3 de la
+                                       // frecuencia del HPF; /3 de la del LPF
+  double lastFh = -1, lastFl = -1;     // ultimas fc aplicadas (anti-clic del boton)
   double hpWet = 0, lpWet = 0;          // crossfade OUT (2 ms)
   double hpWetT = 0, lpWetT = 0;
   // (bug cazado en sesion 5) tras un reset()/carga de preset la rampa de crossfade
@@ -724,13 +729,36 @@ struct XxlChannel {
     fltSite = 0; driveW = 0.0; driveWasOn = false;
     drive.reset();
     snapWet = true;
+    fltXw = 1.0; fltXr = 0.0; lastFh = -1; lastFl = -1;
   }
 
   void setCrossovers(double sr) {
     double fh = hpfHzFromKnob(hpfKnob), fl = lpfHzFromKnob(lpfKnob);
+    // x3 // /3 (F6.2 paso 1): el dial es fijo (serigrafía); el botón multiplica
+    // o divide POR 3 la frecuencia resultante.  OUT (fh=0) sigue siendo OFF.
+    if (hpfX3 && fh > 0) fh *= 3.0;
+    if (lpfD3 && fl > 0) fl /= 3.0;
     hpWetT = fh > 0 ? 1 : 0;
     lpWetT = fl > 0 ? 1 : 0;
     if (snapWet) { hpWet = hpWetT; lpWet = lpWetT; snapWet = false; }
+    // x3 // /3 conmutado CON el filtro puesto (ESPEC 2.0.4: ninguna etapa cambia
+    // de golpe): la fc salta un factor 3.  No se bucea a seco (eso ES un click:
+    // la señal sin filtro entra a full) -- se hace CROSSFADE viejo->nuevo como la
+    // EQ: el camino viejo conserva su estado y el nuevo arranca limpio.
+    // Sin crossfade: OUT->ON (su propio wet) y barrido continuo del dial (saltos
+    // pequenos).  XXL_FLT_XFADE=0 = salto duro, para A/B.
+    bool hpJump = fh > 0 && lastFh > 0 && (fh > 2.0 * lastFh || lastFh > 2.0 * fh);
+    bool lpJump = fl > 0 && lastFl > 0 && (fl > 2.0 * lastFl || lastFl > 2.0 * fl);
+    lastFh = fh; lastFl = fl;
+    if (!snapWet && fltXfadeMs() > 0 && (hpJump || lpJump)) {
+      // SE COPIAN SIEMPRE LOS DOS caminos (aunque solo salte uno): el camino que
+      // no salta mezcla viejo==nuevo -> sin efecto.  Si se copiara solo el que
+      // salta, el otro mezclaria con una copia ANTIGUA y quedaria corrupto.
+      hp1X = hp1; hp2X = hp2; lpX = lp;           // coeficientes + estado actuales
+      fltXw = 0.0; fltXr = 1.0 / (fltXfadeMs() * 1e-3 * sr);
+    }
+    if (hpJump) { hp1.reset(); hp2.reset(); }     // el nuevo arranca SIN energia
+    if (lpJump) lp.reset();
     if (fh > 0) { setHpf1(hp1, fh, sr); setHpf2(hp2, fh, sr);
                  setHpf1(hp1s, fh, sr); setHpf2(hp2s, fh, sr); }
     if (fl > 0) { setLpf2(lp, fl > 20000 ? 20000 : fl, sr);
@@ -814,12 +842,24 @@ struct XxlChannel {
     double hw = hpWet;
     if (hw < hpWetT) hpWet = std::min(hw + ramp, hpWetT);
     else if (hw > hpWetT) { hpWet = std::max(hw - ramp, hpWetT); hw = hpWet; }
+    // HPF; si hay crossfade de fc en curso (x3//3), mezclar camino viejo/nuevo
     double fw = hp1.process(v); fw = hp2.process(fw);
+    bool xf = fltXw < 1.0;
+    double w = fltXw, s = w * w * (3.0 - 2.0 * w);     // smoothstep, como la EQ
+    if (xf) {
+      double o = hp1X.process(v); o = hp2X.process(o);
+      fw = o + (fw - o) * s;
+      fltXw = std::min(w + fltXr, 1.0);
+    }
     v = v * (1 - hw) + fw * hw;
     double lw = lpWet;
     if (lw < lpWetT) lpWet = std::min(lw + ramp, lpWetT);
     else if (lw > lpWetT) { lpWet = std::max(lw - ramp, lpWetT); lw = lpWet; }
     double gw = lp.process(v);
+    if (xf) {
+      double o = lpX.process(v);
+      gw = o + (gw - o) * s;
+    }
     return v * (1 - lw) + gw * lw;
   }
   inline double fltS(double v) {
@@ -1224,6 +1264,7 @@ struct XxlDSP {
       XxlChannel &x = ch[c];
       x.trimDb = v[P_TRIM]; x.outDb = v[P_OUT_FADER]; x.invert = v[P_POLARITY] > 0.5;
       x.hpfKnob = v[P_HPF]; x.lpfKnob = v[P_LPF];
+      x.hpfX3 = v[P_HPF_X3] > 0.5; x.lpfD3 = v[P_LPF_D3] > 0.5;
       x.lf.gain = v[P_LF_GAIN];  x.lf.freq = v[P_LF_FREQ];
       x.lf.bell = v[P_LF_BELL] > 0.5; x.lf.lowShelf = true;
       x.lf.q = x.lf.bell ? 1.7 : 1.0;

@@ -3,11 +3,11 @@
 #
 #   ./test/rt/roundtrip.sh
 #
-# 1) genera test/rt/rt.rpp (1 pista, 36 valores no-default)
+# 1) genera test/rt/rt.rpp (1 pista, 38 valores no-default)
 # 2) REAPER lo abre (el plugin hace clap.state LOAD) y lo guarda con -saveas  -> rt_out1.rpp
 # 3) REAPER abre rt_out1 y vuelve a guardar                              -> rt_out2.rpp
 # 4) decodifica los <STATE> y compara contra rt_vals.txt
-#    Exito: RT1 y RT2 EXACTOS 37/37 y RT2 == RT1 byte a byte.
+#    Exito: RT1 y RT2 EXACTOS 39/39 y RT2 == RT1 byte a byte.
 cd "$(dirname "$0")/../.." || exit 1
 RT="$PWD/test/rt"
 python3 test/make_rt_rpp.py || exit 1
@@ -35,8 +35,8 @@ ok = True
 for name, b in (("RT1", b1), ("RT2", b2)):
     g = b.split()[1:]
     bad = [(i, a, c) for i, (a, c) in enumerate(zip(ref, g)) if float(a) != float(c)]
-    good = not bad and len(g) == 37 and b.startswith('xxl4ke2')
-    print(f"{name}: {'EXACTO 37/37' if good else ('FALLO ' + str(bad))}")
+    good = not bad and len(g) == 39 and b.startswith('xxl4ke2')
+    print(f"{name}: {'EXACTO 39/39' if good else ('FALLO ' + str(bad))}")
     ok &= good
 same = b1 == b2
 print("RT2 == RT1 (bytes del state):", same)

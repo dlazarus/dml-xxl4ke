@@ -110,6 +110,113 @@ int main() {
   double att = 20 * log10(rmsOut / rmsIn);
   CHECK(std::fabs(att + 13.5) < 1.5, "60 Hz con HPF 100: atenu -13.5 dB", att, -13.5, 1.5);
 
+  // ---- x3 // /3 (F6.2 paso 1): x3 x3 la frecuencia del HPF; /3 /3 la del LPF ----
+  // El dial es serigrafia fija; el boton es circuito.  Medida por el DSP completo
+  // (tono senoidal a regimen + RMS sobre el ULTIMO bloque procesado -- ojo: tras
+  // el bucle, outL contiene el bloque N-1, no hay region 5N..6N), con salto de
+  // conmutacion vigilado (clic).  El ESPERADO sale de los propios biquads (resp.
+  // digital BLT): a 10 kHz con sr=44.1k la formula analogica se desvia ~2.5 dB.
+  auto hpfMagDb = [&](double fc) {        // cascada 1.º + 2.º Q=1 a 100 Hz
+    Biquad a, b; setHpf1(a, fc, sr); setHpf2(b, fc, sr, 1.0);
+    double m = 0, d; a.response(100.0, sr, &d, nullptr); m += d;
+    b.response(100.0, sr, &d, nullptr); m += d; return m;
+  };
+  auto lpfMagDb = [&](double fc) {        // 2.º Butterworth a 10 kHz
+    Biquad l; setLpf2(l, fc, sr);
+    double d; l.response(10000.0, sr, &d, nullptr); return d;
+  };
+  // mapeos con boton
+  CHECK(std::fabs(hpfHzFromKnob(0.5) * 3.0 - 300.0) < 1.0,
+        "x3: dial HPF 0.5 (100 Hz) -> 300 Hz", hpfHzFromKnob(0.5) * 3.0, 300.0, 1.0);
+  CHECK(std::fabs(lpfHzFromKnob(0.75) / 3.0 - 1644.9) < 2.0,
+        "/3: dial LPF 0.75 (4935 Hz) -> 1645 Hz", lpfHzFromKnob(0.75) / 3.0, 1644.9, 2.0);
+
+  double phase2 = 0;
+  // deja sonar `blocks` bloques con tono de `freq` (fase continua) y mide RMS
+  // del ultimo bloque en dB relativos a la entrada
+  // El tono de 10 kHz tiene POR SÍ MISMO una pendiente por muestra de
+  // 2*A*sin(pi*f/sr) ~= 0.12 -- un umbral ABSOLUTO de "salto" no vale para
+  // detectar clics a esa frecuencia.  Lo que se mide es el EXCESO: la pendiente
+  // máxima después de conmutar el botón no debe superar la pendiente que el
+  // propio tono ya tenía antes de conmutar (más un margen corto).
+  double slope0 = 0;   // pendiente máxima en régimen ANTES de conmutar
+  auto runAt = [&](double freq, int blocks, bool trackSlope = false) {
+    for (int k = 0; k < blocks; ++k) {
+      for (int i = 0; i < N; ++i) in[i] = 0.5 * sin(2 * M_PI * freq * (phase2++) / sr);
+      dsp.process(ins, outs, N);
+      if (trackSlope && k >= blocks - 2)          // regimen: ultimos 2 bloques
+        for (int i = 1; i < N; ++i)
+          slope0 = std::max(slope0, std::fabs(outL[i] - outL[i - 1]));
+    }
+    double ss = 0;
+    for (int i = 0; i < N; ++i) ss += outL[i] * outL[i];
+    return 20 * log10(sqrt(ss / N) / (0.5 / sqrt(2.0)));
+  };
+
+  // HPF: dial 0.5 (fc=100), tono 100 Hz.  Sin x3: -3.0 dB; con x3 (fc=300): -28.6
+  phase2 = 0;   // senal CONTINUA entre las dos mediciones (mismo phase2)
+  pv[P_HPF] = 0.5; pv[P_HPF_X3] = 0;   // fc = 100 Hz
+  dsp.refresh(pv);
+  double aNoX3 = runAt(100.0, 6, true);
+  CHECK(std::fabs(aNoX3 - hpfMagDb(100.0)) < 1.5, "100 Hz, HPF 100, x3 OFF",
+        aNoX3, hpfMagDb(100.0), 1.5);
+  pv[P_HPF_X3] = 1;
+  dsp.refresh(pv);
+  double jumpX3 = 0;
+  prev = outL[N - 1];
+  for (int k = 0; k < 6; ++k) {
+    for (int i = 0; i < N; ++i) in[i] = 0.5 * sin(2 * M_PI * 100.0 * (phase2++) / sr);
+    dsp.process(ins, outs, N);
+    for (int i = 0; i < N; ++i) { jumpX3 = std::max(jumpX3, std::fabs(outL[i] - prev)); prev = outL[i]; }
+  }
+  double sX3 = 0;
+  for (int i = 0; i < N; ++i) sX3 += outL[i] * outL[i];   // ultimo bloque procesado
+  double aX3 = 20 * log10(sqrt(sX3 / N) / (0.5 / sqrt(2.0)));
+  CHECK(std::fabs(aX3 - hpfMagDb(300.0)) < 1.5, "100 Hz, x3 ON -> fc 300 (-28.6 dB)",
+        aX3, hpfMagDb(300.0), 1.5);
+  CHECK(aX3 - aNoX3 < -20.0, "x3 APORTA >= 20 dB mas de corte a 100 Hz", aX3 - aNoX3, -25.6, 5.0);
+  if (fltXfadeMs() > 0)
+    CHECK(jumpX3 <= slope0 + 0.02, "x3 con HPF activo: pendiente <= regime + 0.02",
+          jumpX3, slope0, 0.02);
+  else
+    printf("  INFO : LEGADO XXL_FLT_XFADE=0 (salto duro, click por diseño): x3 post=%.3f vs regime=%.3f\n",
+           jumpX3, slope0);
+
+  // LPF: dial 0.75 (fc=4935), tono 10 kHz.  Sin /3: -12.5; con /3 (fc=1645): -31.2
+  pv[P_HPF_X3] = 0; pv[P_HPF] = 0; pv[P_LPF] = 0.75; pv[P_LPF_D3] = 0;
+  dsp.refresh(pv);
+  phase2 = 0;
+  slope0 = 0;
+  double aNoD3 = runAt(10000.0, 6, true);
+  CHECK(std::fabs(aNoD3 - lpfMagDb(lpfHzFromKnob(0.75))) < 1.5,
+        "10 kHz, LPF 4935, /3 OFF", aNoD3, lpfMagDb(lpfHzFromKnob(0.75)), 1.5);
+  pv[P_LPF_D3] = 1;
+  dsp.refresh(pv);
+  double jumpD3 = 0; prev = outL[N - 1];
+  for (int k = 0; k < 6; ++k) {
+    for (int i = 0; i < N; ++i) in[i] = 0.5 * sin(2 * M_PI * 10000.0 * (phase2++) / sr);
+    dsp.process(ins, outs, N);
+    for (int i = 0; i < N; ++i) { jumpD3 = std::max(jumpD3, std::fabs(outL[i] - prev)); prev = outL[i]; }
+  }
+  double sD3 = 0;
+  for (int i = 0; i < N; ++i) sD3 += outL[i] * outL[i];   // ultimo bloque procesado
+  double aD3 = 20 * log10(sqrt(sD3 / N) / (0.5 / sqrt(2.0)));
+  CHECK(std::fabs(aD3 - lpfMagDb(lpfHzFromKnob(0.75) / 3.0)) < 1.5,
+        "10 kHz, /3 ON -> fc 1645", aD3, lpfMagDb(lpfHzFromKnob(0.75) / 3.0), 1.5);
+  if (fltXfadeMs() > 0)
+    CHECK(jumpD3 <= slope0 + 0.02, "/3 con LPF activo: pendiente <= regime + 0.02",
+          jumpD3, slope0, 0.02);
+  else
+    printf("  INFO : LEGADO XXL_FLT_XFADE=0 (salto duro, click por diseño): /3 post=%.3f vs regime=%.3f\n",
+           jumpD3, slope0);
+
+  // OUT + boton = sigue OFF (plano): dial 0 con ambos botones ON
+  pv[P_LPF_D3] = 1; pv[P_HPF] = 0; pv[P_LPF] = 0; pv[P_HPF_X3] = 1;
+  dsp.refresh(pv);
+  phase2 = 0;
+  double aOut = runAt(1000.0, 4, false);
+  CHECK(std::fabs(aOut) < 0.1, "OUT + x3 + /3 = plano (filtros OFF)", aOut, 0.0, 0.1);
+
   printf(fails ? "\nprobe_filters: HAY FALLOS\n" : "\nprobe_filters: TODO OK\n");
   return fails;
 }

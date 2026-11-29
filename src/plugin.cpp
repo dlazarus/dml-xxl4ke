@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Apolo XXL 4k E — channel strip estéreo SSL 4000 E ('242 Black EQ) en CLAP.
-// 37 parámetros (ids 0..36, ver params.h), state "xxl4ke2", GUI X11 y render PNG.
+// 39 parámetros (ids 0..38, ver params.h), state "xxl4ke2", GUI X11 y render PNG.
 // Estructura CLAP/X11 calcada de ../ssl-bus-comp y ../1073 (probado en REAPER).
 // ---------------------------------------------------------------------------
 #include <clap/entry.h>
@@ -306,8 +306,20 @@ static bool PR_getValue(const clap_plugin_t *p, clap_id id, double *out) {
   return true;
 }
 
-static bool PR_valueToText(const clap_plugin_t *, clap_id id, double v, char *buf, uint32_t cap) {
+static bool PR_valueToText(const clap_plugin_t *p, clap_id id, double v, char *buf, uint32_t cap) {
   if (id >= P_NPARAMS) return false;
+  // HPF/LPF: el display del host da la frecuencia REAL del circuito, contando
+  // los botones x3 // /3 (el dial de papel es fijo; el botón es el circuito).
+  if (p && (id == P_HPF || id == P_LPF)) {
+    MyPlugin *m = (MyPlugin *)p->plugin_data;
+    double f = (id == P_HPF) ? hpfHzFromKnob(v) : lpfHzFromKnob(v);
+    if (f > 0) {
+      if (id == P_HPF && m->values[P_HPF_X3].load() > 0.5) f *= 3.0;
+      if (id == P_LPF && m->values[P_LPF_D3].load() > 0.5) f /= 3.0;
+      snprintf(buf, cap, "%.0f Hz", f);
+      return true;
+    }
+  }
   if (paramToText((int)id, v, buf, cap)) return true;
   snprintf(buf, cap, "%.3f", v);
   return true;
@@ -366,7 +378,10 @@ static bool ST_load(const clap_plugin_t *p, const clap_istream_t *st) {
     v[got++] = d;
     s = end;
   }
-  if (got < P_NPARAMS) return false;   // fichero viejo/incompleto: fuera
+  // Compat (F6.2 paso 1): los estados grabados con 37 params (pre-x3//3) son
+  // validos; lo que falta (ids 37-38) se queda en su defecto (botones OFF).
+  // Guardar guarda siempre los 39.  Menos de 37 = fichero viejo/incompleto: fuera.
+  if (got < 37) return false;
   for (int i = 0; i < P_NPARAMS; ++i) {
     // basura/NaN/inf: el clamp NO protege (NaN no pasa ninguna comparacion) y un NaN
     // en un param envenena todo el audio y no vuelve.  Se RECHAZA el estado entero.

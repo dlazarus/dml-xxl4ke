@@ -1,5 +1,5 @@
 #pragma once
-// Parámetros del Apolo XXL 4k E (CLAP ids 0..36) — ver docs/ESPEC.md §2.
+// Parámetros del Apolo XXL 4k E (CLAP ids 0..38) — ver docs/ESPEC.md §2.
 //
 // Sesión 3 (F5, decisiones del usuario):
 //  · fuera P_CMP_IN / P_EXP_IN: DYN_IN mete SÉLAMENTE compresor y gate/expander
@@ -58,7 +58,9 @@ enum ParamID {
   P_POLARITY    = 34,  // 0/1
   P_POWER       = 35,  // 0/1 bypass global (defecto on)
   P_OS          = 36,  // oversampling x4 (clic en "Apolo")
-  P_NPARAMS     = 37
+  P_HPF_X3      = 37,  // x3 del HPF: la frecuencia del dial x3 (F6.2, paso 1)
+  P_LPF_D3      = 38,  // /3 del LPF: la frecuencia del dial /3 (F6.2, paso 1)
+  P_NPARAMS     = 39
 };
 
 struct ParamDef {
@@ -119,6 +121,14 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Polarity",          0.0,    1.0,   0.0, true  },
   { "Power (IN)",        0.0,    1.0,   1.0, true  },
   { "Oversample x4",     0.0,    1.0,   0.0, true  },
+  // x3 // /3 (F6.2 paso 1, decisión del usuario 30-nov) AL FINAL del array: el
+  // orden de PARAM_DEFS es por ID y los ids nuevos van tras "Oversample x4" (36).
+  // Como en la mesa, amplían el rango MULTIPLICANDO/DIVIDENDO por 3 la frecuencia
+  // del dial.  El dial es serigrafía FIJA (pintura en el acero); la multiplicación
+  // es del circuito.  x3 solo afecta al HPF; /3 solo al LPF.  Dial en OUT =>
+  // filtro OFF con el botón pulsado o sin él.
+  { "HPF x3",              0.0,    1.0,   0.0, true  },   // id 37
+  { "LPF /3",              0.0,    1.0,   0.0, true  },   // id 38
 };
 
 // Texto legible por parámetro (dB / Hz / ms-s / OFF-ON / OUT / LIMIT).
@@ -163,6 +173,8 @@ static inline bool paramToText(int id, double v, char *buf, unsigned cap) {
     case P_EQ_PRE:    onoff(v > 0.5); return true;
     case P_FLT_IN:    onoff(v > 0.5); return true;
     case P_FLT_SC:    onoff(v > 0.5); return true;
+    case P_HPF_X3:    onoff(v > 0.5); return true;
+    case P_LPF_D3:    onoff(v > 0.5); return true;
     case P_HF_GAIN: case P_HMF_GAIN: case P_LMF_GAIN: case P_LF_GAIN:
                       snprintf(buf, cap, "%+.1f dB", v); return true;
     case P_HF_FREQ: case P_HMF_FREQ: case P_LMF_FREQ: case P_LF_FREQ:

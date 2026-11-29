@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Genera test/rt/rt.rpp — round-trip de presets (F5.7.1).
 
-Una pista con el XXL 4k E y valores DISTINTIVOS (36 no-default de 37) para
+Una pista con el XXL 4k E y valores DISTINTIVOS (38 no-default de 39) para
 poder seguir cada param en el round-trip REAPER -> ST_load -> ST_save.
 
   python3 test/make_rt_rpp.py          # escribe test/rt/rt.rpp (+ rt_vals.txt)
@@ -23,7 +23,7 @@ OUT = os.path.join(ROOT, 'test', 'rt')
 def _cargar_params(ruta):
     txt = io.open(ruta, encoding='utf-8').read()
     enum = txt[txt.index('enum ParamID'):txt.index('P_NPARAMS')]
-    ids = re.findall(r'^\s*(P_[A-Z_]+)\s*=\s*(\d+)', enum, re.M)
+    ids = re.findall(r'^\s*(P_[A-Z0-9_]+)\s*=\s*(\d+)', enum, re.M)
     por_id = {int(v): n for n, v in ids}
     n = int(re.search(r'P_NPARAMS\s*=\s*(\d+)', txt).group(1))
     assert sorted(por_id) == list(range(n)), 'ids no contiguos en params.h'
@@ -49,12 +49,13 @@ def _cargar_params(ruta):
 
 
 NAMES, DEF, DISPLAY = _cargar_params(os.path.join(ROOT, 'src', 'params.h'))
-assert len(NAMES) == 37, f'se esperaban 37 parametros, hay {len(NAMES)}'
+assert len(NAMES) == 39, f'se esperaban 39 parametros, hay {len(NAMES)}'
 
 # Valores distintivos: no-default, memorables, dentro de rango (ver params.h)
 VALS = {
     'P_TRIM': 1.75, 'P_DRIVE': 0.37, 'P_POWER': 1, 'P_OS': 1, 'P_POLARITY': 1,
     'P_FLT_IN': 1, 'P_HPF': 0.25, 'P_LPF': 0.75, 'P_FLT_SC': 1,
+    'P_HPF_X3': 1, 'P_LPF_D3': 1,
     'P_DYN_IN': 1, 'P_RATIO': 6.5, 'P_CMP_THR': -17.25, 'P_CMP_REL': 1.25,
     'P_CMP_FATK': 1, 'P_LINK': 1,
     'P_EXP_MODE': 1, 'P_EXP_THR': -27.5, 'P_EXP_RANGE': 22.5, 'P_EXP_REL': 0.75,

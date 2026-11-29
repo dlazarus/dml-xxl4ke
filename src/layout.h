@@ -217,7 +217,9 @@ static const DialTick D_OUT[] = {                                     {"-20", 0.
 
 // cabeceras de sección (y del texto; el filete blanco va 8.5 px más abajo)
 static const double Y_FILTERS  = 17.0,                    // regla a 25.5
-                    Y_DYN      = 150.0;                   // cabecera DINAMICA, regla 158.5
+                    Y_DYN      = 157.0;                   // cabecera DYNAMICS, regla 165.5
+// (F6.2 paso 1: 150 -> 157 para que quepan debajo del LPF la tecla /3 y su LED
+//  sin tocar la cabecera; el bloque de dinámica debajo no se mueve: RATIO 200.)
 static const double Y_EQ       = 17.0, Y_EQ_ROUTING = 470.0;   // regla a 460
 static const double Y_DYN_ROUTING = 470.0;                    // regla a 460 (fila DYN TO / DYN IN / LINK)
 static const double Y_INPUT    = 68.0, Y_OUTPUT = 170.0;
@@ -244,6 +246,11 @@ static const KnobUI KNOBS[] = {
   // que en la mesa: aqui manda la mano que arrastra, no el silk).
   { P_HPF,      PC_L(0), 90.0,  12, "HPF",      KC_WHITE, -1, 0, TAP_LIN, D_HPF, 6 },
   { P_LPF,      PC_R(0), 90.0,  12, "LPF",      KC_WHITE, -1, 0, TAP_LIN, D_LPF, 6 },
+  // x3 // /3 (F6.2 paso 1, decisión del usuario): debajo de su filtro, teclas
+  // pequeñas con LED verde como el resto.  El dial de papel es FIJO; el botón
+  // x3 multiplica por 3 la frecuencia del HPF; /3 la divide por 3 en el LPF.
+  { P_HPF_X3,   PC_L(0), 133.5, 10, "x3",       KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
+  { P_LPF_D3,   PC_R(0), 133.5, 10, "/3",       KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
   { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 6 },
