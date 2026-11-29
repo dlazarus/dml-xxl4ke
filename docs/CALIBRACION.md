@@ -881,6 +881,8 @@ en `norm`; = ganancia del previo en `phys`), G (caída monótona en `norm` / tec
 Verde en las **cuatro** combinaciones (`zener+norm` defecto, `zener+phys`, `tanh`, `tanh+phys`);
 `XXL_DRIVE_LP` y `XXL_DRIVE_OS` probadas arriba.
 
-**Decisión pendiente del usuario**: mapa `norm` (defecto, nivel comparable al modelo viejo,
-cae ~10 dB al final del recorrido) vs `phys` (circuito crudo: el pote sube el nivel hasta el
-techo del zener). Se escucha con `./ab.sh XXL_DRIVE_MAP=phys`.
+**Decisión del usuario (29‑nov, aprobada por escucha): se deja como está** — modelo `zener`
+con mapa `norm` y `MK=0`. Es decir: el pote = cantidad de recorte, ganancia de señal pequeña
+unity, y **la caída de nivel forma parte del sonido** (coherente con la decisión de no hacer
+"gain compensation" del plugin SSL, ESPEC S9). `phys`, `MK`, `ZG`, `ZW`, `LP` y `OS` quedan
+documentados arriba como knobs de A/B, no como defaults.

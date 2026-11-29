@@ -505,7 +505,8 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 
 ## 8. Previo / DRIVE — clon del limitador zener del 82E149
 
-**Desde el 29‑nov el DRIVE es un clon del limitador de la tarjeta 82E149** (previo activo de
+**Desde el 29‑nov el DRIVE es un clon del limitador de la tarjeta 82E149** (aprobado por
+escucha el mismo día: se queda `zener` + mapa `norm`, sin make‑up) (previo activo de
 línea; `docs/CIRCUITO.md` §11.4: par de zener **D1–D4 6V8 en antiparalelo** tras **R15/R16
 15 K**, recorte duro simétrico ~±6.8 V antes del buffer). El modelo anterior
 (tanh + `c2` asimétrico + estante LF) sigue disponible para A/B con `XXL_DRIVE_MODEL=tanh`.
