@@ -19,6 +19,7 @@
 #include <cmath>
 #include <vector>
 #include <algorithm>
+#include <cstdlib>
 
 static int fails = 0;
 static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
@@ -286,6 +287,39 @@ int main() {
     CHECK(fabs(t.msPer20 - fa.msPer20) < 0.6, "la RAMPA es independiente del RATIO",
           t.msPer20, fa.msPer20, 0.6);
   }
+
+  // G) BALISTICA del DETECTOR y FAST real.  Con la media de 10 ms (supuesto nuestro, no un
+  //    valor trazado: en el AD536 la media la fija solo CAV, "time constant = 25 ms per uF")
+  //    la rampa de 3 ms queda TAPADA por la deteccion y FAST suena igual que NORMAL.
+  //    XXL_CMP_DET_FAST acorta la balistica SOLO con el boton FAST: la rampa manda de verdad.
+  printf("\n  G) BALISTICA del detector y FAST real (XXL_CMP_DET_FAST)\n");
+  printf("   det. FAST      FAST t90  FAST ms/20  FAST retardo  AUTO t90 (10 ms)\n");
+  const char *detWas = getenv("XXL_CMP_DET_FAST");          // se restaura al terminar (E usa
+  char detSave[64]; if (detWas) snprintf(detSave, sizeof detSave, "%s", detWas);  // el mismo modo)
+  double t90f1 = 0;
+  for (int k = 0; k < 5; ++k) {
+    const char *d = (const char*[]){"", "4", "2", "1", "0.3"}[k];
+    if (d[0]) setenv("XXL_CMP_DET_FAST", d, 1); else unsetenv("XXL_CMP_DET_FAST");
+    Trace fs = run(true, 20.0, 4.0), au = run(false, 20.0, 4.0);
+    printf("  %-13s %9.2f %11.2f %13.2f %13.2f\n",
+           d[0] ? d : "10 (defecto)", fs.t90, fs.msPer20, fs.maxLag, au.t90);
+    CHECK(fs.msPer20 > 2.5 && fs.msPer20 < 3.8, "la RAMPA sigue en 3 ms/20 dB (eso no cambia)",
+          fs.msPer20, 3.1, 0.7);
+    if (k == 3) { t90f1 = fs.t90;
+      CHECK(fs.t90 < 5.0, "con detector de 1 ms el FAST llega al 90%% en < 5 ms", fs.t90, 3.6, 1.4);
+      // El retardo maximo ante un ESCALON no puede ser 0: la rampa de 6,67 dB/ms tarda
+      // 15 dB / 6,67 = 2,25 ms en alcanzar el objetivo, y eso son ~2,7 dB de cola.  Lo que
+      // cambia con el detector es CUANDO llega (t90), no ese deficit de la rampa.
+      CHECK(fs.maxLag < 3.0, "cola de la rampa ante escalon < 3 dB (es la rampa el cuello)",
+            fs.maxLag, 2.7, 0.6);
+      CHECK(au.t90 > 8.0, "NORMAL conserva su media de 10 ms", au.t90, 9.9, 2.0);
+    }
+  }
+  if (detWas) setenv("XXL_CMP_DET_FAST", detSave, 1); else unsetenv("XXL_CMP_DET_FAST");
+  printf("   NORMAL (media 10 ms) t90 %.2f ms  ->  FAST con detector 1 ms t90 %.2f ms\n",
+         run(false, 20.0, 4.0).t90, t90f1);
+  printf("   la GR FINAL no cambia con la balistica (es la misma ley en regimen permanente);\n");
+  printf("   lo que cambia es CUANDO llega: por eso es un botador de escucha, no de spec.\n");
 
   // E) cotejo end-to-end por XxlDSP::process()
   printf("\n  E) end-to-end por el plugin (bloques de 16 muestras = 0.33 ms)\n");

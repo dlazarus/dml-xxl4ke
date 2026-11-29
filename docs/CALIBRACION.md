@@ -1094,3 +1094,64 @@ en ninguno de los dos modos.
 igual; lo que cambia es dónde caen los dos umbrales) — batería **15/15 verde con el knob a 1 (sin
 env) y también con 0**. `probe_gate_atk` además comprueba que **sin variable de entorno** cae en
 la semántica spec (protege el cambio de defecto).
+
+---
+
+## 22. FAST del compresor: la **balística del detector** tapaba los 3 ms (29‑nov, F5.11)
+
+### 22.1 El síntoma y la causa
+
+El usuario oye el **FAST demasiado lento** y, con compresión agresiva, **NORMAL y FAST suenan
+igual**. Medido antes de tocar nada (`probe_atk` §A): **FAST t90 = 9,88 ms y AUTO t90 = 9,88 ms**
+— idénticos. La rampa sí iba a 3 ms/20 dB; lo que faltaba era que **la demanda llegara tarde**:
+el detector RMS (`kRms`) estaba **hardcodeado a 10 ms** y es el que alimenta la ley. Con 10 ms de
+media, antes de ~5 ms el objetivo de GR todavía no existe, y una rampa de 6,67 dB/ms no puede
+recuperar ese retardo.
+
+### 22.2 Qué dice el circuito (y qué era supuesto nuestro)
+
+- **Esquema 82E10 (CIRCUITO §11.3)**: hay **UN solo detector** (AD536J true‑RMS) antes de la red
+  de ataque; el conmutador ATTACK (pin 21) **solo** cambia la carga de C5 (R19 300R FAST /
+  R22 1K SLOW / T4 AUTO). O sea: **en la mesa el FAST comparte el detector** — no existe un
+  "detector rápido" para FAST como sí lo hay en la puerta (que ahí la spec de 100 µs lo exige).
+- **Pero la balística no está trazada**: lo que dice el dibujo es *"R7 36K + C2 3n3 fijan la
+  balística del AD536"*, y el **datasheet del AD536A** fija la regla: la media la pone solo el
+  condensador CAV, **"time constant = 25 ms per µF"**. Con 3n3 serían **0,08 ms** (improbable como
+  CAV: será una capacidad de compensación, y la CAV real no es legible a esta resolución).
+  **Los 10 ms que usábamos eran suposición nuestra**, nunca un valor sacado del esquema.
+  Para 1 ms de balística haría falta CAV ≈ 40 nF; para 10 ms, ≈ 0,4 µF.
+- Spec de la mesa (SSL 500‑Series E Dynamics, ficha): *"Attack **30 ms for 20 dB gain reduction;
+  3 ms with FAST ATT**"*. El 3 ms es una cifra **total percibida**, no "de red de carga" — así
+  que una media de 10 ms delante la incumple en la práctica.
+
+### 22.3 Experimento: `XXL_CMP_DET_FAST` (solo con el botón FAST; `XXL_CMP_DET` para el global)
+
+`probe_atk` §G, escalón brusco +20 dB sobre el umbral, RATIO 4 (la **GR final no cambia** en
+ningún caso: 15,03 dB — la ley en régimen permanente es la misma, solo cambia *cuándo* llega):
+
+| balística con FAST | **FAST t90** | FAST ms/20 dB | FAST retardo | AUTO t90 (sin tocar) |
+|---|---|---|---|---|
+| **10 ms (defecto actual)** | **9,88 ms** | 3,12 | 3,27 dB | 9,88 ms |
+| 4 ms | 4,21 ms | 3,12 | 3,02 | 9,88 |
+| 2 ms | 2,21 ms | 3,12 | 2,88 | 9,88 |
+| **1 ms** | **2,10 ms** | 3,12 | 2,74 | 9,88 |
+| 0,3 ms | 2,15 ms | 3,12 | 2,60 | 9,88 |
+
+A 1 ms el FAST ya está **limitado por la rampa** (de 0,3 a 1 ms no mejora: 2,15 → 2,10 ms) — que
+es exactamente lo que significa "3 ms por 20 dB". **El NORMAL conserva sus 10 ms** (el modo
+"average responding" de la mesa no se toca). El retardo máximo ~2,7 dB es el déficit propio de una
+rampa de 6,67 dB/ms ante un escalón, no un fallo.
+
+End‑to‑end por el plugin (bloques de 16 muestras): con `XXL_CMP_DET_FAST=1` la GR llega al 90 %
+en **~2,2 ms** (antes 10 ms), con la misma GR final 15,03 dB.
+
+### 22.4 Efecto secundario honesto
+
+Acortar el detector **no cambia la ley en régimen permanente** pero sí en señales moduladas: con
+`XXL_CMP_DET_FAST=1` la GR media sube ~2 dB en material con cresta (por eso `probe_route` informa
+en vez de fallar esos chequeos de nivel bajo el knob). Con `XXL_CMP_DET` (global) se desplazan
+también los targets de `dyn_curve`/`dyn_ar`/`route`: ese es un botón de experimento, la batería
+está anclada en el defecto.
+
+**Batería: 15/15 + `clap_host_test` TODO OK sin env y con `XXL_CMP_DET_FAST=1`.**
+**Decisión pendiente: el valor de defecto, a oído (bombo/caja con RATIO alto).**

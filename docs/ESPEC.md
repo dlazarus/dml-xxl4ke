@@ -499,9 +499,14 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
     y 20 dB/3 ms (`XXL_ATK_SHI` = 20 dB/ms). `XXL_ATK_LIN=0` recupera el polo exponencial viejo.
   - **Medido (`probe_atk`, CALIBRACIÓN §20)**: FAST **3,12 ms por 20 dB** ✔; AUTO barre
     **3,5 → 23 ms/20 dB** según la empinadura del frente ✔ (antes: 30 ms clavados siempre).
-  - El **90 % de la GR tarda ~10 ms** incluso en FAST: lo pone el detector RMS de 10 ms
-    (average responding, AD536J + R7 36 K), que en la mesa va delante del VCA. La cifra de 3 ms
-    es la red de carga, no la respuesta total.
+  - **Balística del detector (F5.11, CALIBRACIÓN §22)**: los 10 ms de RMS eran **supuesto
+    nuestro**, no un dato del esquema (en el AD536 la media la fija solo CAV, *"time constant =
+    25 ms per µF"*). Con 10 ms delante, el FAST quedaba a **t90 = 9,9 ms** y sonaba igual que el
+    NORMAL (el síntoma que oyó el usuario). Botadores **`XXL_CMP_DET`** (global) y
+    **`XXL_CMP_DET_FAST`** (solo con el botón FAST): a 1 ms el FAST llega a **t90 = 2,1 ms** con
+    la misma GR final, limitado ya por la rampa de 20 dB/3 ms. En la mesa hay UN solo detector
+    (el conmutador ATTACK solo cambia la red de carga de C5), así que esto es un ajuste de
+    **balística**, no una topología nueva. **Defecto pendiente de oído.**
 
 - **Ataque del gate/expander (MEDIDO, CALIBRACIÓN §21, `probe_gate_atk`)**: la spec cifra
   *"a controlled **linear** attack time of 1.5 ms per 40 dB"* y **100 µs per 40 dB** en FAST.

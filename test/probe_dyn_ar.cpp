@@ -42,8 +42,15 @@ int main() {
     // mesa real, igual que aqui) y la RAMPA de ataque (20 dB / 3 ms, spec SSL).
     // Con la rampa lineal (F5.9) esto salio 7.6 ms; con el polo exponencial viejo
     // salia ~11.6 ms (CALIBRACION 19 y 20).  Target: 5..10 ms.
-    CHECK(t63 > 5.0 && t63 < 10.0, "FAST: 63% GR en 5..10 ms (RMS 10 + rampa 3 ms/20 dB)",
-          t63, 7.6, 2.5);
+    // Con XXL_CMP_DET_FAST la media de 10 ms se acorta con el boton FAST y el 63% cae a
+    // ~1-2 ms (la rampa de 3 ms/20 dB manda).  El chequeo es consciente del modo.
+    const bool fastDet = getenv("XXL_CMP_DET_FAST") && atof(getenv("XXL_CMP_DET_FAST")) > 0.02;
+    if (fastDet)
+      CHECK(t63 > 0.3 && t63 < 5.0, "FAST con detector corto: 63% GR en 0.3..5 ms (rampa manda)",
+            t63, 1.0, 2.0);
+    else
+      CHECK(t63 > 5.0 && t63 < 10.0, "FAST: 63% GR en 5..10 ms (RMS 10 + rampa 3 ms/20 dB)",
+            t63, 7.6, 2.5);
   }
 
   // ---- AUTO (normal): frente empinado ~3 ms; rampa lenta -> GR mucho menor ---

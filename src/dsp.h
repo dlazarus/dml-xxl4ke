@@ -931,6 +931,25 @@ static inline double atkLin() {
     return d; }();
   return v;
 }
+// Balistica del DETECTOR del compresor (el AD536J true-RMS del 82E10).
+// OJO: los 10 ms de siempre eran SUPUESTO nuestro, no un valor trazado del esquema: en el
+// AD536A la media la fija solo el condensador CAV ("time constant = 25 ms per uF", datasheet),
+// y en el 82E10 lo trazado dice "R7 36K + C2 3n3 fijan la balistica", valor no confirmable a
+// esta resolucion.  El ATTACK switch del esquema (pin 21) SOLO cambia la red de carga de C5
+// (R19 300R FAST / R22 1K SLOW / T4 AUTO) - no hay detector separado para FAST.  Aun asi, con
+// 10 ms de media la rampa de 3 ms queda tapada por la propia deteccion (t90 ~10 ms) y FAST
+// suena igual que NORMAL; por eso se expone XXL_CMP_DET_FAST para audicion (29-nov, oido del
+// usuario: el FAST original aplastaba mas bombo/caja).
+static inline double cmpDetMs() {        // tau del detector, modo NORMAL (defecto 10 ms)
+  double d = 10.0;
+  if (const char *e = getenv("XXL_CMP_DET")) { double x = atof(e); if (x >= 0.05 && x <= 50) d = x; }
+  return d;
+}
+static inline double cmpDetFastMs() {    // tau del detector CON EL BOTON FAST (0 = igual)
+  double d = 0.0;
+  if (const char *e = getenv("XXL_CMP_DET_FAST")) { double x = atof(e); if (x >= 0 && x <= 50) d = x; }
+  return d;
+}
 static inline double atkFastMs() {   // FAST: ms por cada 20 dB de GR (spec SSL = 3)
   static const double v = [] { double d = 3.0;
     if (const char *e = getenv("XXL_ATK_FAST_MS")) { double x = atof(e); if (x >= 0.2 && x <= 20) d = x; }
@@ -991,9 +1010,13 @@ struct Dyn {
 
   // una muestra del sidechain; actualiza envoltorios y devuelve GR total (dB)
   void update(double x, double sr) {
-    // RMS one-pole sobre la potencia (tau 10 ms); con senoide pura converge a
-    // level = 20log10(A) dBFS (10log10(A^2/2)+3.0103)
-    const double kRms = 1.0 - exp(-1.0 / (0.010 * sr));
+    // RMS one-pole sobre la potencia; con senoide pura converge a level = 20log10(A) dBFS
+    // (10log10(A^2/2)+3.0103) - la tau NO cambia la ley en regimen permanente, solo la
+    // transitoria.  tau: XXL_CMP_DET (defecto 10 ms) y XXL_CMP_DET_FAST con el boton FAST.
+    double detMs = cmpDetMs();
+    if (cmpFast) { double f = cmpDetFastMs(); if (f > 0.02) detMs = f; }
+    if (detMs < 0.05) detMs = 0.05;
+    const double kRms = 1.0 - exp(-1.0 / (detMs * 1e-3 * sr));
     rmsP += kRms * (x * x - rmsP);
     double level = 10.0 * log10(rmsP + 1e-12) + 3.0103;
 
