@@ -1422,3 +1422,21 @@ insertar en mitad desplaza todo: cazado y corregido, daba salida de 3·10⁵ y v
 Round‑trip REAPER: **RT1/RT2 EXACTOS 39/39 y byte‑idéntico**; `probe_demos` (estados
 viejos de 37 del .rpp) TODO OK.  Regla de `make_rt_rpp.py`: los ids con dígitos
 (`P_HPF_X3`) exigen `[A-Z0-9_]+` en el regex.
+
+## 27. F6.2 paso 2 — fuera el recuadro oscuro de los medidores (30-nov, GUI pura)
+
+Cambio **solo estético** (`src/gui.cpp`, sin tocar DSP ni layout de LEDs): eliminado
+el `roundRect` de fondo negro `rgb(0.05,0.05,0.055)` + filete `rgba(1,1,1,0.18)` que
+desde F4 enmarcaba `drawMeterDouble` (tiras GATE|COMP, panel 1) y `drawMeterLevel`
+(LEVEL|dBFS, panel 3).  En la referencia UAD (`docs/ref/uad.webp`) las tiras EX/G1/G2
+y la columna 10…8 del OUTPUT van serigrafiadas sobre el gris del panel, sin caja.
+La legibilidad de los LEDs apagados sobre gris la sigue dando el bisel de la sesión 4
+(cuerpo casi negro + filete claro).  **OK del titular en vivo** (REAPER, 30-nov:
+«está perfecto, me vale»).
+
+**Verificación** (sin cambios de código DSP, batería íntegra): `build.sh` sin warnings;
+17 probes + `probe_fast` = 18 × «TODO OK»; `clap_host_test` TODO OK;
+`roundtrip.sh` 39/39 y byte-idéntico; `install` hash único.  Renders:
+`gui_default.png`, `gui_preview.png` (medidores −6/−12 GR, OVL, pico −16 dBFS) con el
+nuevo botador reutilizable **`test/render_gui.py [png] [--meters comp,gate,ovl,pkdB]`**
+(ctypes → `apolo_xxl4ke_render_png`, params por defecto si no se pasan).

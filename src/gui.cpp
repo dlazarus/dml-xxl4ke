@@ -335,16 +335,11 @@ void drawButton(cairo_t *cr, const KnobUI &k, double v) {
 //   columna IZQUIERDA = GATE/EXPANDER (verdes)  m[1]
 //   columna DERECHA   = COMPRESOR (GR, rojo/ambar/amarillo)  m[0]
 // Escala serigrafiada 20/14/10/6/3 en el centro (la del 82E10).
+// F6.2 paso 2 (30-nov): fuera el recuadro oscuro de fondo.  En el frontal UAD de
+// referencia las tiras EX/G1/G2 van SERIGRAFIADAS sobre el gris normal del panel,
+// sin caja; LEDs y etiquetas tal cual sobre el fondo.
 void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
                      const double m[4], int rows = N_LEDS, double lr = 4.2) {
-  roundRect(cr, x, y, w, h, 3);
-  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
-  cairo_fill(cr);
-  cairo_set_line_width(cr, 1.0);
-  cairo_set_source_rgba(cr, 1, 1, 1, 0.18);
-  roundRect(cr, x + 0.5, y + 0.5, w - 1, h - 1, 3);
-  cairo_stroke(cr);
-
   double xl = x + w * 0.24;         // columna GATE
   double xr = x + w * 0.76;         // columna COMP
   double xc = x + w * 0.5;          // numeros
@@ -407,16 +402,10 @@ void drawMeterDouble(cairo_t *cr, double x, double y, double w, double h,
 
 // Medidor de NIVEL DE SALIDA (panel 3): una columna de LEDs a la derecha y la
 // escala en dB a la izquierda (+6 .. -30 dBFS).  m[3] = peak con decaimiento.
+// F6.2 paso 2 (30-nov): fuera también el recuadro oscuro; columna de LEDs y escala
+// sobre el fondo normal del panel (como la columna 10..8 del OUTPUT de la UAD).
 void drawMeterLevel(cairo_t *cr, double x, double y, double w, double h,
                     const double m[4]) {
-  roundRect(cr, x, y, w, h, 3);
-  cairo_set_source_rgb(cr, 0.05, 0.05, 0.055);
-  cairo_fill(cr);
-  cairo_set_line_width(cr, 1.0);
-  cairo_set_source_rgba(cr, 1, 1, 1, 0.18);
-  roundRect(cr, x + 0.5, y + 0.5, w - 1, h - 1, 3);
-  cairo_stroke(cr);
-
   double xn = x + w * 0.34;         // numeros dB
   double xl = x + w * 0.74;         // columna de LEDs
   double yTop = y + 24.0, yBot = y + h - 10.0;

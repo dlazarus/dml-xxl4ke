@@ -460,6 +460,11 @@ en la misma posición `n` se pintan una encima de otra, hay que deduplicar.
   Siete LEDs **+6 / 0 / −6 / −12 / −18 / −24 / −30 dBFS** con el peak de SALIDA
   (`m[3]`): seguidor de pico con decaimiento 0.9995/muestra (~190 dB/s, cae al
   suelo −140 dB en ~0,6 s) y LED **OVL** aparte (retención 250 ms).
+- **Sin recuadro oscuro (F6.2 paso 2, 30-nov — OK del titular)**: en el frontal UAD de
+  referencia las tiras y la columna de salida van serigrafiadas sobre el gris del panel,
+  sin caja.  Fuera el `roundRect` de fondo negro (y su filete) que llevaban ambas
+  funciones desde F4; LEDs y etiquetas tal cual sobre el fondo del panel.  La
+  legibilidad de los apagados la sigue dando el bisel claro de la sesión 4.
 - **LEDs apagados (sesión 4)**: el tinte anterior (`color*0.22 + 0.03`) sobre el
   fondo negro del medidor era prácticamente invisible, así que las filas vacías
   desaparecían y no se leía la escala.  Ahora el LED apagado es cuerpo casi negro
