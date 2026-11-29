@@ -408,6 +408,85 @@ int main(int argc, char **argv) {
   prm->get_value(p, P_LMF_FREQ, &v);
   CHECK(v == 1450, "lmf freq restaurado desde state");
 
+  // ---- SESION 5: PRESETS del host (fxb / preset guardado entre sesiones) -------
+  // Lo que hace REAPER: guarda el string de state en el .RPP y en el .fxb, y al
+  // abrir otra sesion lo carga en una instancia NUEVA, normalmente ANTES de
+  // activate() (con sr todavia desconocido).  Se comprueba aqui sin abrir REAPER.
+  {
+    // (a) idempotencia: save -> load -> save tiene que dar el MISMO string, si no,
+    //     un preset guardado dos veces cambiaria de sonido al recargarlo.
+    MemOut moA; clap_ostream_t osA = {&moA, mo_write};
+    CHECK(stx->save(p, &osA), "preset: save #1");
+    { MemIn m{moA.s.data(), moA.s.size(), 0}; clap_istream_t is{&m, mi_read};
+      CHECK(stx->load(p, &is), "preset: load #1 (misma instancia)"); }
+    MemOut moB; clap_ostream_t osB = {&moB, mo_write};
+    CHECK(stx->save(p, &osB), "preset: save #2");
+    CHECK(moA.s == moB.s, "preset: save/load/save = mismo string (idempotente)");
+
+    // (b) estado corrupto/viejo: se RECHAZA y no envenena los parametros
+    auto tryLoad = [&](const std::string &s) {
+      MemIn m{s.data(), s.size(), 0}; clap_istream_t is{&m, mi_read};
+      return stx->load(p, &is);
+    };
+    CHECK(!tryLoad("xxl4ke1 0 0 0"), "preset: tag viejo (xxl4ke1) rechazado");
+    CHECK(!tryLoad("xxl4ke2 1 2 3"), "preset: estado truncado rechazado");
+    std::string bad = moA.s;
+    size_t s1 = bad.find(' '), s2 = bad.find(' ', s1 + 1);
+    if (s1 != std::string::npos && s2 != std::string::npos)
+      bad.replace(s1 + 1, s2 - s1 - 1, "nan");
+    CHECK(!tryLoad(bad), "preset: NaN en un param rechazado (clamp no basta)");
+    double vv = 0; prm->get_value(p, P_TRIM, &vv);
+    CHECK(std::isfinite(vv), "preset: tras el rechazo el param sigue finito");
+    clap_process_t prB = mkProc(&EMPTYQ);
+    CHECK(p->process(p, &prB) == CLAP_PROCESS_CONTINUE && finiteBuf(outL, N) && finiteBuf(outR, N),
+          "preset: audio sigue finito tras los estados rechiflados");
+
+    // (c) carga en una instancia NUEVA antes de activate() -> audio IDENTICO al de
+    //     la instancia configurada parametro a parametro (el caso del preset/fxb)
+    const clap_plugin_t *q = factory->create_plugin(factory, &HOST, "com.apolo.xxl4ke");
+    CHECK(q != nullptr, "preset: segunda instancia (sesion nueva) creada");
+    if (q) {
+      CHECK(q->init(q), "preset: init 2a instancia");
+      auto qStx = (const clap_plugin_state_t *)q->get_extension(q, CLAP_EXT_STATE);
+      auto qPrm = (const clap_plugin_params_t *)q->get_extension(q, CLAP_EXT_PARAMS);
+      { MemIn m{moA.s.data(), moA.s.size(), 0}; clap_istream_t is{&m, mi_read};
+        CHECK(qStx && qStx->load(q, &is), "preset: load ANTES de activate (sr aun sin saber)"); }
+      double vq = 0; qPrm->get_value(q, P_TRIM, &vq);
+      double vp = 0; prm->get_value(p, P_TRIM, &vp);
+      CHECK(vq == vp, "preset: 2a instancia lee el valor del preset sin activar");
+      CHECK(q->activate(q, 44100.0, 16, 512), "preset: activate 2a instancia a 44.1k");
+      CHECK(q->start_processing(q), "preset: start_processing 2a instancia");
+      static float bL[N], bR[N];
+      float *bD[2] = {bL, bR};
+      clap_audio_buffer_t outBB = {bD, nullptr, 2, 0, 0};
+      tryLoad(moA.s);   // p acaba de procesar un bloque de la prueba anterior: se
+                        // recarga para que las dos instancias arranquen del MISMO estado
+      double maxErr = 0;
+      for (int blk = 0; blk < 4; ++blk) {
+        clap_process_t p1 = mkProc(&EMPTYQ);
+        p->process(p, &p1);
+        static float aL[N], aR[N];
+        memcpy(aL, outL, sizeof outL); memcpy(aR, outR, sizeof outR);
+        clap_process_t p2 = mkProc(&EMPTYQ);
+        p2.audio_outputs = &outBB;
+        q->process(q, &p2);
+        for (uint32_t i = 0; i < N; ++i)
+          maxErr = std::max(std::max(fabs((double)aL[i] - bL[i]), fabs((double)aR[i] - bR[i])), maxErr);
+      }
+      printf("       preset cross-instancia: err max=%.2e\n", maxErr);
+      if (maxErr >= 1e-9) {          // diagnostico: que param o estado diverge?
+        for (int i = 0; i < P_NPARAMS; ++i) {
+          double a = 0, b = 0; prm->get_value(p, i, &a); qPrm->get_value(q, i, &b);
+          if (a != b) printf("         param %d (%s): p=%.9g q=%.9g\n", i, PARAM_DEFS[i].name, a, b);
+        }
+        MemOut dq; clap_ostream_t oq = {&dq, mo_write}; qStx->save(q, &oq);
+        printf("         estado p: %s         estado q: %s\n", moA.s.c_str(), dq.s.c_str());
+      }
+      CHECK(maxErr < 1e-9, "preset: la instancia nueva suena IDENTICA (4 bloques)");
+      q->stop_processing(q); q->deactivate(q); q->destroy(q);
+    }
+  }
+
   // GUI PNG offscreen
   auto render = (int (*)(const char *, const double *, const double *))
       dlsym(lib, "apolo_xxl4ke_render_png");

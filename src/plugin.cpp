@@ -333,6 +333,12 @@ static bool ST_load(const clap_plugin_t *p, const clap_istream_t *st) {
   }
   if (got < P_NPARAMS) return false;   // fichero viejo/incompleto: fuera
   for (int i = 0; i < P_NPARAMS; ++i) {
+    // basura/NaN/inf: el clamp NO protege (NaN no pasa ninguna comparacion) y un NaN
+    // en un param envenena todo el audio y no vuelve.  Se RECHAZA el estado entero.
+    if (!(v[i] >= -1e30 && v[i] <= 1e30)) {
+      if (getenv("XXL_DEBUG")) fprintf(stderr, "[xxl] state load: valor ilegible en param %d\n", i);
+      return false;
+    }
     double lo = PARAM_DEFS[i].min, hi = PARAM_DEFS[i].max;
     if (v[i] < lo) v[i] = lo;
     if (v[i] > hi) v[i] = hi;

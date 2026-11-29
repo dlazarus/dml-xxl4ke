@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cmath>
 #include <vector>
+#include <algorithm>
 
 static int fails = 0;
 static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
@@ -144,6 +145,67 @@ int main() {
     // ganancia esperada ~ +4.5..+6 dB
     CHECK(g > 3.0 && g < 7.0, "sonda pequena senal: ganancia = estante LF (~+5 dB)",
           g, 5.0, 2.0);
+  }
+
+  // G) NIVEL del fundamental con el DRIVE, entrada fija.  El modelo tanh(k x)/k tiene
+  // ganancia unitaria en senal PEQUENA pero COMPIME la senal grande: al subir el pote
+  // baja el nivel de salida (por eso el techo medido era -10.7 dBFS).  La tabla deja
+  // visto cuanto, y sirve para ajustar XXL_DRIVE_MK (make-up) en la escucha.
+  {
+    const double ins[3] = { -18.0, -12.0, -6.0 };
+    printf("\n  nivel del FUNDAMENTAL (dBFS) con el DRIVE (seno coherente 100 Hz)\n");
+    printf("    entrada   drive 0.00   0.25    0.50    0.75    1.00\n");
+    double drop1 = 0, prev0 = 0, row0[5];
+    for (int r = 0; r < 3; ++r) {
+      double amp = pow(10.0, ins[r] / 20.0);
+      for (int i = 0; i < 5; ++i) {
+        double dr = 0.25 * i;
+        XxlDSP d; d.setSampleRate(sr); d.reset(); base(dr, dr > 0); d.refresh(pv);
+        auto o = run(d, amp, 37);
+        row0[i] = 20 * log10(goertzel(o.data(), N, 37) + 1e-12);
+      }
+      printf("   %+6.1f    ", ins[r]);
+      for (int i = 0; i < 5; ++i) printf(" %8.2f", row0[i]);
+      printf("   (caida a drive 1: %+.2f dB)\n", row0[4] - row0[0]);
+      double worstUp = 0, worstDn = 0;
+      for (int i = 1; i < 5; ++i) {
+        worstUp = std::max(worstUp, row0[i] - row0[i - 1]);
+        worstDn = std::max(worstDn, row0[i - 1] - row0[i]);
+      }
+      if (r < 2) {
+        // a nivel bajo MANDA EL ESTANTE LF (+6 dB·drive antes del clipper): el nivel
+        // SUBE con el pote; no es un defecto, es el modelo (graves gordos y despues
+        // compresion).  Se exige solo que quede acotado.
+        CHECK(fabs(row0[4] - row0[0]) < 3.0, "nivel bajo: el drive mueve < 3 dB (estante LF)",
+              fabs(row0[4] - row0[0]), 2.0, 1.0);
+      } else {
+        // a nivel alto manda la compresion del tanh: caida MONOTONA
+        CHECK(worstUp <= 0.05, "nivel alto: caida monotona con el DRIVE", worstUp, 0, 0.05);
+        CHECK(row0[0] - row0[4] > 3.0, "nivel alto (-6 dBFS): el drive 1 baja > 3 dB",
+              row0[0] - row0[4], 7.6, 4.0);
+      }
+      if (r == 1) { drop1 = row0[0] - row0[4]; prev0 = row0[0]; }
+    }
+    CHECK(drop1 > 1.0, "a -12 dBFS el drive 1 comprime > 1 dB (es parte del sonido)", drop1, 2.1, 1.5);
+    CHECK(drop1 < 12.0, "la caida de nivel no es exagerada (< 12 dB)", drop1, 2.1, 10.0);
+    (void)prev0;
+  }
+
+  // H) PERFIL armonico segun el pote (lo que se oye en 0.5-1.0): THD y reparto par/impres
+  {
+    printf("\n  perfil armonico a 100 Hz, entrada -12 dBFS\n");
+    printf("    drive    THD      H2      H3      H5    impares-par\n");
+    for (int i = 1; i <= 4; ++i) {
+      double dr = 0.25 * i;
+      XxlDSP d; d.setSampleRate(sr); d.reset(); base(dr, true); d.refresh(pv);
+      auto o = run(d, 0.2512, 37);
+      double h1 = goertzel(o.data(), N, 37);
+      double h2 = goertzel(o.data(), N, 74), h3 = goertzel(o.data(), N, 111), h5 = goertzel(o.data(), N, 185);
+      double thd = 0; for (int h = 2; h <= 8; ++h) thd += goertzel(o.data(), N, 37 * h);
+      printf("    %4.2f   %+7.2f %+7.2f %+7.2f %+7.2f %+9.2f\n", dr,
+             20 * log10(thd / h1), 20 * log10(h2 / h1), 20 * log10(h3 / h1), 20 * log10(h5 / h1),
+             20 * log10((h3 + h5) / (h2 + 1e-12)));
+    }
   }
 
   printf(fails ? "\nprobe_drive: HAY FALLOS\n" : "\nprobe_drive: TODO OK\n");

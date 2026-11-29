@@ -342,18 +342,72 @@ static inline double lpfHzFromKnob(double t) {   // 0=OUT; 22 kHz → 3 kHz exp
 //   4) ganancia de pequena senal = 1 (tanh(k x)/k) -> el knob solo ensucia.
 // OS x4 en la etapa: interpolacion lineal + tanh a 4x, LP 2xButterworth 20 kHz
 // (corta imagenes a 3sr/2 y alias de harmonicos altos antes del downsample).
+// Perillas de caracter del DRIVE (sesion 5, A/B por oido SIN recompilar, igual que
+// XXL_MK_FULL / XXL_GATE_HYST / las de EQ).  Las medias van a CALIBRACION.
+//   XXL_DRIVE_K   <0..20>  pendiente del tanh:  k = 1 + K*drive        (def 5.0)
+//   XXL_DRIVE_C2  <0..1>   curvatura par:  c2 = C2*drive               (def 0.22)
+//   XXL_DRIVE_LF  <0..12>  estante LF previo en dB: Lf*drive          (def 6.0)
+//   XXL_DRIVE_EXP <1..4>   LEY del pote: k = 1 + K*drive^EXP (def 1 = lineal).  Medido:
+//                con ley lineal el THD a -12 dBFS es 4 % con el pote en 0.25 y 11 % en
+//                0.50 -- el caracter llega MUY pronto para una mesa de linea (THD tipico
+//                0.02-0.1 %).  Con EXP=2 el pote se vuelve util abajo: 0.5 -> ~1.4 % THD.
+//                Por eso queda como perilla: la elige el oido y despues se fija el defecto.
+//   XXL_DRIVE_MK  <0..14>  MAKE-UP del drive en dB (def 0 = OFF).  Mide el nivel de
+//                salida con el pote: con tanh(k x)/k la ganancia de senal grande
+//                CAE (a drive 1 el techo sale ~-10.7 dBFS), asi que un A/B honesto
+//                de oido exige compensar.  El SSL 4K E de software hace justo eso
+//                ("gain compensation: anade armonicos sin cambiar el nivel", ESPEC S9).
+//                En la mesa real la caida de nivel ES parte del sonido; por eso el
+//                defecto queda en 0 y se sube solo para comparar.
+static inline double driveExp() {
+  static const double v = [] { double d = 1.0;
+    if (const char *e = getenv("XXL_DRIVE_EXP")) { double x = atof(e); if (x >= 1 && x <= 4) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveK() {
+  static const double v = [] { double d = 5.0;
+    if (const char *e = getenv("XXL_DRIVE_K")) { double x = atof(e); if (x >= 0 && x <= 20) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveC2() {
+  static const double v = [] { double d = 0.22;
+    if (const char *e = getenv("XXL_DRIVE_C2")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveLfDb() {
+  static const double v = [] { double d = 6.0;
+    if (const char *e = getenv("XXL_DRIVE_LF")) { double x = atof(e); if (x >= 0 && x <= 12) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveMkDb() {
+  static const double v = [] { double d = 0.0;
+    if (const char *e = getenv("XXL_DRIVE_MK")) { double x = atof(e); if (x >= 0 && x <= 14) d = x; }
+    return d; }();
+  return v;
+}
+
 struct DriveStage {
   Biquad shelf;              // a tasa OS
   Biquad lpA, lpB;           // anti-alias post-clipper, a tasa OS
   double xPrev = 0;
   double dcL = 0;            // bloqueador DC (un polo, ~8 Hz): LP del offset
-  double k = 1, c2 = 0;
-  void reset() { xPrev = 0; dcL = 0; }
+  double k = 1, c2 = 0, mkLin = 1;
+  void reset() { xPrev = 0; dcL = 0;
+    // (cazado por el test de preset de la sesion 5) la memoria de los biquads del
+    // drive (estante LF + anti-alias a tasa OS) NO se limpiaba: al cargar un preset
+    // o re-activar quedaba memoria vieja y la instancia nueva sonaba DISTINTA.
+    shelf.reset(); lpA.reset(); lpB.reset(); }
   void configure(double drive, double sr) {
     double osr = 4.0 * sr;
-    k = 1.0 + 5.0 * drive;
-    c2 = 0.22 * drive;
-    setLowShelf(shelf, 150.0, osr, 6.0 * drive);
+    double dEff = driveExp() == 1.0 ? drive : pow(drive, driveExp());
+    k = 1.0 + driveK() * dEff;
+    c2 = driveC2() * dEff;
+    mkLin = pow(10.0, driveMkDb() * drive / 20.0);   // make-up tambien proporcional al pote
+    setLowShelf(shelf, 150.0, osr, driveLfDb() * drive);
     setLpf2(lpA, 20000.0, osr);
     setLpf2(lpB, 20000.0, osr);
   }
@@ -361,6 +415,7 @@ struct DriveStage {
     double y = shelf.process(x);
     y = y + c2 * y * y;
     y = std::tanh(k * y) / k;
+    y *= mkLin;
     y = lpA.process(y);
     y = lpB.process(y);
     yOut = y;
@@ -385,6 +440,10 @@ struct XxlChannel {
   double hpfKnob = 0, lpfKnob = 0;
   double hpWet = 0, lpWet = 0;          // crossfade OUT (2 ms)
   double hpWetT = 0, lpWetT = 0;
+  // (bug cazado en sesion 5) tras un reset()/carga de preset la rampa de crossfade
+  // quedaba a medias: el filtro "crecia" ~2 ms al cargar el preset.  snapWet hace que
+  // la siguiente setCrossovers() iguale wet=wetT SIN rampa (el estado ya es el pedido).
+  bool snapWet = true;
   EqBand lf, lmf, hmf, hf;
 
   void reset() {
@@ -393,12 +452,14 @@ struct XxlChannel {
     lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
     drive.reset();
+    snapWet = true;
   }
 
   void setCrossovers(double sr) {
     double fh = hpfHzFromKnob(hpfKnob), fl = lpfHzFromKnob(lpfKnob);
     hpWetT = fh > 0 ? 1 : 0;
     lpWetT = fl > 0 ? 1 : 0;
+    if (snapWet) { hpWet = hpWetT; lpWet = lpWetT; snapWet = false; }
     if (fh > 0) { setHpf1(hp1, fh, sr); setHpf2(hp2, fh, sr);
                  setHpf1(hp1s, fh, sr); setHpf2(hp2s, fh, sr); }
     if (fl > 0) { setLpf2(lp, fl > 20000 ? 20000 : fl, sr);
