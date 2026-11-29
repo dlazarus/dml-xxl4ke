@@ -406,8 +406,12 @@ Notas del dibujo: *"ALL IC's 5534N"* (NE5534), *"ALL DIODES 1S44"*, resistencias
 2. **Parcialmente resuelto** (11.3): RMS = AD536J con balística R7 36K (+C), ataque AUTO por
    seguidor de pendiente, release log por 250K LOG; **make-up: mecanismo (LIN.DUAL acoplado)
    confirmado, constante k sigue siendo decisión propia**.
-3. **Resuelto con matiz** (11.4): el recorte del previo de línea es simétrico (zener 6V8); el
-   peso en graves es del trafo MIC (fuera de alcance) → DRIVE = diseño propio documentado.
+3. **Resuelto y ADOPTADO** (11.4): el recorte del previo de línea es simétrico (zener 6V8).
+   El DRIVE del plugin era diseño propio (tanh+c2+estante LF); **desde el 29‑nov se sustituye
+   por el clon de ese limitador shunt** (par de zener en antiparalelo tras 15 K, ley
+   lineal/log simétrica C¹) y es el modelo por defecto → ESPEC §8 y CALIBRACIÓN §18. El
+   peso en graves sigue siendo del trafo MIC (fuera de alcance), por eso el clon **no**
+   lleva estante LF. El modelo viejo queda para A/B con `XXL_DRIVE_MODEL=tanh`.
 4. **Resuelto** (11.3): la red AUTO (T4 BC212) carga el condensador de ataque con corriente
    proporcional a la pendiente → ley 3…30 ms por d|x|/dt de ESPEC §7.
 5. **Pendiente (GUI, F4)**: la ley de los pots Alog reales no es lineal; en CLAP el valor del

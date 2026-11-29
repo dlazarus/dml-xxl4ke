@@ -114,8 +114,14 @@ int main() {
       for (int i = 0; i < N; ++i) in[i] = a4 * sin(2 * M_PI * 997.0 * (p5++) / sr);
       d2.process(ins, outs, N);
     }
-    CHECK(d2.outPkDb() <= -6.0 && d2.outPkDb() >= -20.0,
-          "DRIVE max: el tanh limita la salida (~-11 dBFS)", d2.outPkDb(), -11.0, 9.0);
+    // Techo del DRIVE segun el modelo (medido): zener+norm ~-21 dBFS, zener+phys ~0 dBFS
+    // (el zener sostiene el pico en el techo, como el circuito), tanh ~-11 dBFS.
+    double want = driveZener() ? (driveNormMap() ? -21.0 : 0.0) : -11.0;
+    const char *lbl = driveZener()
+        ? (driveNormMap() ? "DRIVE max: el zener (mapa norm) limita ~-21 dBFS"
+                          : "DRIVE max: el zener (mapa phys) sostiene el techo ~0 dBFS")
+        : "DRIVE max: el tanh limita ~-11 dBFS";
+    CHECK(d2.outPkDb() <= want + 3.5 && d2.outPkDb() >= want - 3.5, lbl, d2.outPkDb(), want, 3.5);
   }
 
   printf("%s\n", fails ? "HAY FALLOS" : "TODO OK");

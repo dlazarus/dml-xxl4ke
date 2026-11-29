@@ -502,6 +502,10 @@ ley medida es la otra.
 
 ## 11. DRIVE: nivel y perfil armónico medidos (`probe_drive`, secciones G y H)
 
+> **⚠️ Obsoleto desde el 29‑nov**: estas tablas son del modelo `tanh+c2+estante LF`, que hoy
+> solo se obtiene con `XXL_DRIVE_MODEL=tanh`. El modelo por defecto (clon del zener del
+> 82E149) está medido en **§18**.
+
 Nivel del **fundamental** (seno 100 Hz coherente), entrada fija en dBFS:
 
 | entrada | drive 0 | 0.25 | 0.50 | 0.75 | 1.00 |
@@ -772,3 +776,111 @@ FALLO y el `clap_host_test`, 2).
 no hay señal que cruzar y los probes miden la respuesta desde el primer bloque.  Una
 instancia nueva sigue siendo bit‑idéntica a una ajustada a mano (`err max = 0.00e+00` en
 `clap_host_test`).
+
+---
+
+## 18. DRIVE nuevo = **clon del zener 6V8 del 82E149** (29‑nov, sustituye al tanh de §11)
+
+Petición del usuario: el shaper tanh+c2+estante LF "no acaba de convencer". El dato de campo
+ya estaba en `CIRCUITO.md` §11.4 (`ssl_82E149.pdf`, previo activo de línea): **par de zener
+D1–D4 6V8 en antiparalelo tras R15/R16 15 K → recorte duro SIMÉTRICO ~±6.8 V**. Se modela
+ese limitador shunt con su ley física y pasa a ser el **modelo por defecto** (`src/dsp.h`,
+`DriveStage::zenerLaw`):
+
+```
+u = x * g              g = 10^(ZG*drive/20)          ZG = 24 dB (recorrido del LINE TRIM)
+|u| <= k               v = |u|                       el par no conduce: paso EXACTO
+|u| >  k               v = k + w*ln(1 + (|u|-k)/w)   V(zener) ~ ln(I); el exceso cae en 15K
+y = v / g   (mapa `norm`, defecto)   |   y = zcal*v  (mapa `phys`, circuito crudo)
+```
+
+Codo `k = 0.70` (`XXL_DRIVE_ZK`), pendiente `w = 0.10` (`XXL_DRIVE_ZW`). **Sin estante LF y
+sin `c2`**: en el 82E149 no existen (el peso en graves era del trafo MIC, 82E01). El modelo
+viejo queda a un `XXL_DRIVE_MODEL=tanh`.
+
+### 18.1 Comparativa medida (`probe_drive` H, seno 100 Hz, entrada −12 dBFS)
+
+| pote | **ZENER** THD | H2 | H3 | H5 | impares‑par | RMS | **TANH** THD | H2 | H3 | H5 | RMS |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 0.25 | **−264** (no recorta) | −269 | −274 | — | — | −15.04 | −27.9 | −44.6 | −29.8 | −58.0 | −14.64 |
+| 0.50 | −21.1 | −272 | −23.8 | −33.8 | +∞ | −15.85 | −19.4 | −42.9 | −21.3 | −40.6 | −14.86 |
+| 0.75 | −11.4 | −275 | −13.8 | −24.6 | +∞ | −19.70 | −13.8 | −49.9 | −16.2 | −29.9 | −15.73 |
+| 1.00 | **−6.9** (20 %) | −280 | **−11.7** | **−18.1** | +∞ | −24.51 | −9.9 | −55.0 | −13.2 | −23.4 | −16.89 |
+
+- **El 2.º armónico desaparece** (−277 dB = ruido numérico): el par es simétrico. El tanh
+  tenía H2 a −55 dB por el término `c2`.
+- El zener es **más sucio arriba** (THD 20 % vs 10 % al pote a tope) y con 5.º armónico
+  fuerte (−18 dB vs −23 dB): perfil *square‑up*, filo en vez de "fuzz".
+- **El tercio inferior del pote apenas hace nada**: el umbral es `20·log10(k/g)`; con
+  −12 dBFS de entrada el recorte empieza hacia **pote 0.37** (umbral −12 dBFS). Es el
+  comportamiento del circuito: hay que **meterle señal** (o subir TRIM, que va delante).
+
+### 18.2 Nivel del fundamental (seno 100 Hz, mapa `norm` defecto)
+
+| entrada | drive 0 | 0.25 | 0.50 | 0.75 | 1.00 |
+|---|---|---|---|---|---|
+| −18 dBFS | −18.00 | −18.03 | −18.03 | −18.86 | **−22.89** |
+| −12 dBFS | −12.00 | −12.03 | −12.86 | −16.89 | **−21.87** |
+| −6 dBFS  | −6.00  | −6.86  | −10.89 | −15.87 | **−21.16** |
+
+Caída **monótona** (el limitador se come el fundamental y mueve la energía a los armónicos);
+es mayor que con el tanh. Para A/B por oído sin que baje el nivel: `XXL_DRIVE_MK=10`.
+Con el mapa `phys` la tabla se invierte (el pote **sube** el nivel hasta el techo del zener):
+−18 → −0.5 dBFS, −12 → +0.5, −6 → +1.2 dBFS.
+
+### 18.3 Techo y umbral (seno 100 Hz a 0 dBFS, mapa `norm`)
+
+| pote | k | peak | RMS |
+|---|---|---|---|
+| 0.25 | 2.0 | −6.2 dBFS | −7.7 |
+| 0.50 | 3.2 | −11.4 | −12.5 |
+| 0.75 | 5.0 | −16.8 | −17.7 |
+| 1.00 | 15.8 | **−22.2** | −23.0 |
+
+**Umbral duro**: con el pote a tope el umbral queda a **−27.1 dBFS**; por debajo no hay
+distorsión (THD medida **< −239 dB** a −40 dBFS; el tanh daba THD en cualquier nivel).
+
+### 18.4 Alias y techo en banda (lo que limita es el filtro, no el OS)
+
+Caso peor medido: **10 kHz a 0 dBFS, pote a tope** → el 3.º armónico (30 kHz) pliega al
+diezmar a 48 kHz y aparece en 18 kHz:
+
+| config | alias peor (rel H1) | resp. en banda 5 k / 10 k / 15 k / 20 k |
+|---|---|---|
+| OS×4 LP×2 (defecto) | **−25.8 dB @18 kHz** (≈ −46 dBFS abs.) | −0.3 / −1.6 / −4.8 / −10.0 dB |
+| OS×8 LP×2 | −24.8 dB (igual, 2× CPU) | igual |
+| OS×4 LP×3 | −34.4 dB | −0.4 / −2.0 / −6.5 / −14.4 |
+| OS×4 LP×4 | −31.7…−34.3 dB | −0.4 / −2.1 / −7.2 / −17.3 |
+
+Lección: **subir el OS no arregla el alias** (la transición 20→24 kHz es de 0.26 octava; eso
+solo lo arregla un filtro elíptico o tasas altas). El color en banda (−1.6 dB a 10 kHz,
+−4.8 a 15 kHz) viene de la **interpolación lineal** (sinc²) + los LP de 20 kHz, y es **el
+mismo en los dos modelos**.
+
+### 18.5 Perillas del DRIVE (sin recompilar)
+
+| variable | qué hace | defecto |
+|---|---|---|
+| `XXL_DRIVE_MODEL` | `zener` (clon 82E149) o `tanh` (modelo viejo) | `zener` |
+| `XXL_DRIVE_ZK` | codo del zener (fracción del umbral) | 0.70 |
+| `XXL_DRIVE_ZW` | pendiente logarítmica post‑codo (0.005 ≈ limitador ideal) | 0.10 |
+| `XXL_DRIVE_ZG` | cuánto se empuja el previo con el pote a tope (dB) | 24 |
+| `XXL_DRIVE_MAP` | `norm` (pote = cantidad de recorte) o `phys` (circuito crudo) | `norm` |
+| `XXL_DRIVE_MK` | make‑up proporcional al pote (dB al pote a tope) | 0 |
+| `XXL_DRIVE_OS` / `XXL_DRIVE_LP` | sobre‑muestreo interno / nº de stages del LP de 20 kHz | 4 / 2 |
+| `XXL_DRIVE_EXP` / `XXL_DRIVE_LF` / `XXL_DRIVE_C2` | ley del pote / estante LF / asimetría (solo tanh o experimentos) | 1 / 0 / 0 |
+| `XXL_DRIVE_XF` | rampa anti‑click del pote (ms) | 6 |
+
+### 18.6 Tests
+
+`probe_drive` ahora es **consciente del modelo** (mismos source para las dos leyes): sección B
+(H2 < −80 dB en el zener), C (recorte **sin sesgo LF**), F (ganancia de señal pequeña = 0 dB
+en `norm`; = ganancia del previo en `phys`), G (caída monótona en `norm` / techo ~0 dBFS en
+`phys`), J nueva (**umbral duro**: THD < −100 dB bajo el umbral, > −20 dB sobre él, salto
+> 60 dB). `probe_meter` comprueba el techo según el modelo (−21 / 0 / −11 dBFS).
+Verde en las **cuatro** combinaciones (`zener+norm` defecto, `zener+phys`, `tanh`, `tanh+phys`);
+`XXL_DRIVE_LP` y `XXL_DRIVE_OS` probadas arriba.
+
+**Decisión pendiente del usuario**: mapa `norm` (defecto, nivel comparable al modelo viejo,
+cae ~10 dB al final del recorrido) vs `phys` (circuito crudo: el pote sube el nivel hasta el
+techo del zener). Se escucha con `./ab.sh XXL_DRIVE_MAP=phys`.

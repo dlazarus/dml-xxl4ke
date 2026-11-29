@@ -24,6 +24,16 @@ static double goertzel(const double *x, int N, int k) {
 }
 
 static double pv[P_NPARAMS];
+
+// modelo de DRIVE activo (los CHECK esperan cosas distintas segun cual)
+static bool znr = driveZener();
+static bool norm = driveNormMap();
+static double zg = driveZg();
+static double zcalProbe() {
+  double gmax = pow(10.0, driveZg() / 20.0);
+  return 1.0 / DriveStage::zenerLaw(gmax, driveZk(), driveZw());
+}
+
 static void base(double drive, bool on) {
   for (int i = 0; i < P_NPARAMS; ++i) pv[i] = PARAM_DEFS[i].def;
   // DRIVE sin boton: el pote en 0 = OFF (ley nueva, sesion 3)
@@ -85,8 +95,12 @@ int main() {
     CHECK(h3db > h2db + 6.0, "impares domina sobre el par (H3 > H2+6 dB)",
           h3db - h2db, 10, 8);
     CHECK(h5db > -40.0, "5o arm. presente (>= -40 dB)", h5db, -25, 15);
-    CHECK(h2db > -60.0 && h2db < -18.0, "par presente pero moderado (-60..-18 dB)",
-          h2db, -30, 30);
+    if (znr)
+      // el par de zener en antiparalelo es SIMETRICO: el 2o armonico no existe
+      CHECK(h2db < -80.0, "zener simetrico: sin 2o armonico (< -80 dB)", h2db, -300, 80);
+    else
+      CHECK(h2db > -60.0 && h2db < -18.0, "tanh+c2: par presente pero moderado (-60..-18)",
+            h2db, -30, 30);
   }
 
   // C) peso en Graves: al mismo nivel, saturar 100 Hz > saturar 5 kHz
@@ -101,8 +115,15 @@ int main() {
     for (int h = 2; h <= 4; ++h) thdHi += goertzel(oHi.data(), N, 1858 * h);
     double rLo = 20 * log10(thdLo / h1Lo), rHi = 20 * log10(thdHi / h1Hi);
     printf("       THD 100Hz=%.1f dB   THD 5k=%.1f dB\n", rLo, rHi);
-    CHECK(rLo > rHi + 4.0, "LF satura mas que HF (THD_100 > THD_5k + 4 dB)",
-          rLo - rHi, 8, 8);
+    if (znr && driveLfDb() <= 0.0)
+      // el 82E149 NO tiene estante LF delante del clipper: el recorte es igual de duro
+      // en graves y agudos.  La diferencia que queda la producen los LP anti-alias de
+      // 20 kHz (que tumban los armonicos de una senal de 5 kHz), no el modelo.
+      CHECK(fabs(rLo - rHi) < 12.0, "zener: recorte SIN sesgo LF (|THD_100 - THD_5k| < 12)",
+            fabs(rLo - rHi), 6, 8);
+    else
+      CHECK(rLo > rHi + 4.0, "LF satura mas que HF (THD_100 > THD_5k + 4 dB)",
+            rLo - rHi, 8, 8);
   }
 
   // D) OS x4: sin alias audible a 5 kHz drive 1 (el 7o arm. 35 kHz aliasaria
@@ -141,10 +162,20 @@ int main() {
     double h1 = goertzel(out.data(), N, 37);
     double inAmp = 0.0316;                  // Goertzel de A·sin = A
     double g = 20 * log10(h1 / inAmp);
-    // el estante LF (+6·drive dB a 150 Hz) esta en transicion a 99.6 Hz:
-    // ganancia esperada ~ +4.5..+6 dB
-    CHECK(g > 3.0 && g < 7.0, "sonda pequena senal: ganancia = estante LF (~+5 dB)",
-          g, 5.0, 2.0);
+    if (znr && norm) {
+      // mapa `norm`: la ganancia de senal pequena es EXACTAMENTE 1 (el pote solo
+      // baja el umbral del zener, no anade ganancia).  Con -30 dBFS y umbral a
+      // -27 dBFS apenas se recorta -> fundamental ~0 dB.
+      CHECK(g > -1.5 && g < 1.5, "zener+norm: ganancia de senal pequena = 0 dB", g, 0.0, 1.5);
+    } else if (znr) {
+      // mapa `phys`: el pote anade la ganancia cruda del previo (hasta +ZG dB)
+      CHECK(fabs(g - 20 * log10(pow(10.0, zg / 20.0) * zcalProbe())) < 1.5,
+            "zener+phys: ganancia = ganancia del previo", g, zg, 2.0);
+    } else {
+      // el estante LF (+6·drive dB a 150 Hz) esta en transicion a 99.6 Hz
+      CHECK(g > 3.0 && g < 7.0, "tanh: ganancia de senal pequena = estante LF (~+5 dB)",
+            g, 5.0, 2.0);
+    }
   }
 
   // G) NIVEL del fundamental con el DRIVE, entrada fija.  El modelo tanh(k x)/k tiene
@@ -172,29 +203,52 @@ int main() {
         worstUp = std::max(worstUp, row0[i] - row0[i - 1]);
         worstDn = std::max(worstDn, row0[i - 1] - row0[i]);
       }
-      if (r < 2) {
-        // a nivel bajo MANDA EL ESTANTE LF (+6 dB·drive antes del clipper): el nivel
-        // SUBE con el pote; no es un defecto, es el modelo (graves gordos y despues
-        // compresion).  Se exige solo que quede acotado.
-        CHECK(fabs(row0[4] - row0[0]) < 3.0, "nivel bajo: el drive mueve < 3 dB (estante LF)",
+      if (r < 2 && znr && !norm) {
+        // mapa `phys` (circuito crudo): el pote ANADE ganancia antes del limitador, como
+        // el LINE TRIM real.  El nivel SUBE hasta que el zener lo aplana (~0 dBFS).
+        CHECK(worstDn <= 0.05, "zener+phys: el nivel solo SUBE con el pote", worstDn, 0, 0.05);
+        CHECK(row0[4] - row0[0] > 8.0, "zener+phys: el pote a tope sube > 8 dB (ganancia)",
+              row0[4] - row0[0], 17.5, 8.0);
+        CHECK(row0[4] < 2.0, "zener+phys: el techo del zener sostiene ~0 dBFS", row0[4], 0.5, 2.0);
+      } else if (r < 2 && znr) {
+        // El zener es un LIMITADOR: por encima del umbral la energia del fundamental se
+        // va a los armonicos TAMBIEN a nivel bajo (el pote baja el umbral).  Caida
+        // monotona y acotada.
+        CHECK(worstUp <= 0.05, "zener: nivel bajo -> caida monotona con el DRIVE", worstUp, 0, 0.05);
+        CHECK(row0[0] - row0[4] > 2.0 && row0[0] - row0[4] < 20.0,
+              "zener: a -18 dBFS el drive 1 baja 2..20 dB", row0[0] - row0[4], 10, 9);
+      } else if (r < 2) {
+        // modelo tanh: a nivel bajo MANDA EL ESTANTE LF (+6 dB·drive): el nivel SUBE
+        CHECK(fabs(row0[4] - row0[0]) < 3.0, "tanh: el drive mueve < 3 dB a nivel bajo",
               fabs(row0[4] - row0[0]), 2.0, 1.0);
+      } else if (znr && !norm) {
+        CHECK(worstDn <= 0.05, "zener+phys (nivel alto): el nivel no baja", worstDn, 0, 0.05);
+        CHECK(row0[4] < 2.0, "zener+phys (nivel alto): techo ~0 dBFS", row0[4], 1.2, 2.0);
       } else {
-        // a nivel alto manda la compresion del tanh: caida MONOTONA
+        // modelo tanh / zener+norm: a nivel alto manda la compresion: caida MONOTONA
         CHECK(worstUp <= 0.05, "nivel alto: caida monotona con el DRIVE", worstUp, 0, 0.05);
         CHECK(row0[0] - row0[4] > 3.0, "nivel alto (-6 dBFS): el drive 1 baja > 3 dB",
               row0[0] - row0[4], 7.6, 4.0);
       }
       if (r == 1) { drop1 = row0[0] - row0[4]; prev0 = row0[0]; }
     }
-    CHECK(drop1 > 1.0, "a -12 dBFS el drive 1 comprime > 1 dB (es parte del sonido)", drop1, 2.1, 1.5);
-    CHECK(drop1 < 12.0, "la caida de nivel no es exagerada (< 12 dB)", drop1, 2.1, 10.0);
+    if (znr && !norm) {
+      printf("    nota: mapa `phys` = ganancia + limitacion CRUDA del 82E149 (el nivel sube\n"
+             "          hasta el techo del zener, como meter LINE TRIM en la mesa real)\n");
+    } else {
+      CHECK(drop1 > 1.0, "a -12 dBFS el drive 1 comprime > 1 dB (es parte del sonido)", drop1, 2.1, 1.5);
+      CHECK(drop1 < (znr ? 20.0 : 12.0), "la caida de nivel no es exagerada", drop1, 2.1, 10.0);
+    }
+    if (znr)
+      printf("    nota: el zener es limitador -> el fundamental cae mas que con el tanh;\n"
+             "          para A/B honesto por oido sube el make-up: XXL_DRIVE_MK=10\n");
     (void)prev0;
   }
 
   // H) PERFIL armonico segun el pote (lo que se oye en 0.5-1.0): THD y reparto par/impres
   {
-    printf("\n  perfil armonico a 100 Hz, entrada -12 dBFS\n");
-    printf("    drive    THD      H2      H3      H5    impares-par\n");
+    printf("\n  perfil armonico a 100 Hz, entrada -12 dBFS  (RMS = sonoridad real)\n");
+    printf("    drive    THD      H2      H3      H5    impares-par   RMS dBFS\n");
     for (int i = 1; i <= 4; ++i) {
       double dr = 0.25 * i;
       XxlDSP d; d.setSampleRate(sr); d.reset(); base(dr, true); d.refresh(pv);
@@ -202,9 +256,11 @@ int main() {
       double h1 = goertzel(o.data(), N, 37);
       double h2 = goertzel(o.data(), N, 74), h3 = goertzel(o.data(), N, 111), h5 = goertzel(o.data(), N, 185);
       double thd = 0; for (int h = 2; h <= 8; ++h) thd += goertzel(o.data(), N, 37 * h);
-      printf("    %4.2f   %+7.2f %+7.2f %+7.2f %+7.2f %+9.2f\n", dr,
+      double rms = 0; for (double v : o) rms += v * v;
+      rms = 20 * log10(sqrt(rms / (double)o.size()) + 1e-12);
+      printf("    %4.2f   %+7.2f %+7.2f %+7.2f %+7.2f %+9.2f  %+8.2f\n", dr,
              20 * log10(thd / h1), 20 * log10(h2 / h1), 20 * log10(h3 / h1), 20 * log10(h5 / h1),
-             20 * log10((h3 + h5) / (h2 + 1e-12)));
+             20 * log10((h3 + h5) / (h2 + 1e-12)), rms);
     }
   }
 
@@ -306,6 +362,31 @@ int main() {
       }
       CHECK(pkR == 0.0, "canal derecho en silencio sigue en silencio (el drive no mezcla)", pkR, 0, 0);
     }
+  }
+
+  // J) UMBRAL DURO del zener (lo que lo diferencia del tanh): por DEBAJO del umbral el par
+  //    no conduce -> NO hay distorsion absolutamente; por ENCIMA recorta duro.  El umbral
+  //    BAJA con el pote: umbral(dBFS) = 20log10(ZK / 10^(ZG*d/20)).
+  if (znr) {
+    double thr = 20 * log10(driveZk() / pow(10.0, driveZg() / 20.0));
+    printf("\n  umbral del zener con el pote a tope: %.1f dBFS\n", thr);
+    XxlDSP a; a.setSampleRate(sr); a.reset(); base(1.0, true); a.refresh(pv);
+    auto oa = run(a, 0.01, 37);                 // -40 dBFS: por DEBAJO del umbral
+    double h1a = goertzel(oa.data(), N, 37), tha = 0;
+    for (int h = 2; h <= 8; ++h) tha += goertzel(oa.data(), N, 37 * h);
+    double thA = 20 * log10(tha / h1a + 1e-12);
+    printf("       -40 dBFS drive 1.0 -> THD %.1f dB   (silencio digital: el par no conduce)\n", thA);
+    CHECK(thA < -100.0, "zener: bajo umbral NO distorsiona (< -100 dB)", thA, -201, 100);
+    XxlDSP b; b.setSampleRate(sr); b.reset(); base(1.0, true); b.refresh(pv);
+    auto ob = run(b, 0.1, 37);                   // -20 dBFS: por ENCIMA
+    double h1b = goertzel(ob.data(), N, 37), thb = 0;
+    for (int h = 2; h <= 8; ++h) thb += goertzel(ob.data(), N, 37 * h);
+    double thB = 20 * log10(thb / h1b + 1e-12);
+    printf("       -20 dBFS drive 1.0 -> THD %.1f dB   (recorte duro, impares)\n", thB);
+    CHECK(thB > -20.0, "zener: sobre umbral recorta duro (> -20 dB)", thB, -13, 10);
+    CHECK(thA < -60.0 && thB > thA + 60.0,
+          "la discontinuidad del umbral existe (salto > 60 dB entre bajo/sobre umbral)",
+          thB - thA, 188, 60);
   }
 
   printf(fails ? "\nprobe_drive: HAY FALLOS\n" : "\nprobe_drive: TODO OK\n");

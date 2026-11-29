@@ -503,20 +503,51 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 - **Orden interno**: gate/expander y compresor comparten el VCA (mismo elemento de ganancia);
   GR total = GR_comp + GR_exp (S6/S8/S11), aplicadas en serie sobre el mismo VCA.
 
-## 8. Previo / DRIVE
+## 8. Previo / DRIVE — clon del limitador zener del 82E149
 
-- `TRIM` ±20 dB limpio (sin drive) y **DRIVE** (roja, OFF…1) en el camino de entrada; el
-  OFF es la posición 0 del pote (no hay botón aparte, como en la mesa).
-- Shaper **asimétrico** con **impares dominantes** (a diferencia del 1073, donde H2 manda) y
-  **dependencia frecuencial tipo transformador**: más armónicos en graves, menos en medios y
-  agudos. Implementación propuesta (F2): bifurcar en vía LF (LPF ~250 Hz) con shaper de orden
-  alto (impares 3.º/5.º fuertes) + vía mid/high con shaper más suave, y recombinar; la
-  "crossing frequency" y la mezcla quedan como constantes ajustables en `dsp.h` y se
-  documentan en `CALIBRACION.md` contra `probe_drive`.
+**Desde el 29‑nov el DRIVE es un clon del limitador de la tarjeta 82E149** (previo activo de
+línea; `docs/CIRCUITO.md` §11.4: par de zener **D1–D4 6V8 en antiparalelo** tras **R15/R16
+15 K**, recorte duro simétrico ~±6.8 V antes del buffer). El modelo anterior
+(tanh + `c2` asimétrico + estante LF) sigue disponible para A/B con `XXL_DRIVE_MODEL=tanh`.
+
+- `TRIM` ±20 dB limpio y **DRIVE** (roja, OFF…1, OFF = pote a 0) **delante** del clipper: en
+  la mesa quien empuja el previo es el LINE TRIM (±20 dB, 22K LIN), aquí el pote hace de
+  "cuanto se le da al previo".
+- **Ley** (`DriveStage::zenerLaw`, simétrica y C¹ en el codo), con `u = x·g`,
+  `g = 10^(ZG·drive/20)`, `ZG = XXL_DRIVE_ZG` (24 dB ≈ recorrido del LINE TRIM):
+
+  ```
+  |u| <= k   ->  v = |u|                          el par NO conduce: paso exacto, THD = 0
+  |u| >  k   ->  v = k + w*ln(1 + (|u| - k)/w)    V(zener) crece con ln(I); el exceso
+                                                   de tension cae en la R serie de 15 K
+  ```
+  `k = XXL_DRIVE_ZK` (0.70, fracción del umbral) y `w = XXL_DRIVE_ZW` (0.10, pendiente
+  logarítmica post‑codo; 0.005 = casi limitador ideal).
+- **Simetría**: el 2.º armónico **no existe** (medido −277 dB rel H1). Reparto 3º/5º/7º
+  tipo *square‑up*, no "fuzz" par.
+- **Umbral DURO**: por debajo de `20·log10(k/g)` no hay distorsión **absolutamente** (medido
+  THD < −239 dB con −40 dBFS y el pote a tope; umbral −27.1 dBFS). El tanh distorsionaba a
+  cualquier nivel; el zener no, igual que el circuito.
+- **Mapa de nivel del pote** (`XXL_DRIVE_MAP`):
+  - `norm` (defecto): `y = zenerLaw(x·g)/g` → ganancia de señal pequeña = 1; el pote solo
+    baja el umbral. Techo medido −21 dBFS con el pote a tope.
+  - `phys`: `y = zcal·zenerLaw(x·g)` → circuito crudo (ganancia **y** limitación, como meter
+    LINE TRIM en la mesa); el techo del zener sostiene ~0 dBFS. `zcal` calibra el techo a
+    0 dBFS con pote a tope y entrada a 0 dBFS.
+  - `XXL_DRIVE_MK` (0 dB por defecto) = make‑up proporcional al pote, para A/B por oído.
+- **Sin estante LF y sin asimetría**: en el 82E149 no existen (el "peso en graves" venía del
+  transformador MIC de 82E01, fuera de alcance). `XXL_DRIVE_LF` / `XXL_DRIVE_C2` quedan para
+  el modelo viejo y experimentos.
+- **Oversampling interno**: ×4 (`XXL_DRIVE_OS`) + 2 biquad Butterworth de 20 kHz
+  (`XXL_DRIVE_LP`). **Límite medido de alias**: 10 kHz a 0 dBFS con el pote a tope → el 3.º
+  armónico (30 kHz) pliega a 18 kHz a **−25.8 dB rel H1** (≈ −46 dBFS absoluto). Sube a
+  −34 dB con `XXL_DRIVE_LP=3` (a costa de ~1.5 dB de techo). **Subir el OS no mejora el
+  alias**: lo limita la pendiente del filtro (transición 20→24 kHz), no la tasa.
+- **Color en banda con el DRIVE puesto** (igual en los dos modelos: interpolación lineal +
+  LP de 20 kHz): −0.3 dB a 5 kHz, −1.6 a 10 kHz, −4.8 a 15 kHz, −10 a 20 kHz.
 - Referencias de magnitud: previo limpio THD+N −103.5 dBu (Revival); el previo VHD de SSL
-  admite THD+N **0.05 %…5 %** (S5) → techo de distorsión del "drive" alrededor de unos % de
-  THD al máximo; EQ −81.8 dBu y dinámica −76.9 dBu son los techos de las demás etapas
-  (no saturarlas en v1, salvo el LED EQ OVL como indicador).
+  admite THD+N **0.05 %…5 %** (S5); EQ −81.8 dBu y dinámica −76.9 dBu son los techos de las
+  demás etapas (no saturarlas en v1, salvo el LED EQ OVL como indicador).
 - Sin XFMR/MIC/LINE/PAD (alcance acordado).
 
 ## 9. Oversampling

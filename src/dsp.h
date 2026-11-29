@@ -404,14 +404,84 @@ static inline double driveK() {
     return d; }();
   return v;
 }
-static inline double driveC2() {
-  static const double v = [] { double d = 0.22;
+
+// ================== MODELO 82E149: CLON DEL ZENER SIMETRICO (29-nov) ==================
+// docs/CIRCUITO.md 11.4 (ssl_82E149.pdf, previo activo de linea):  -20 dB PAD + LINE
+// TRIM +-20 dB (22K LIN) y LIMITACION por par de zener D1-D4 6V8 en ANTI-PARALELO detras
+// de R15/R16 15K  ->  recorte DURO SIMETRICO ~+-6.8 V antes del buffer.  No hay estante LF
+// ni asimetria: eso era decision nuestra (el peso en graves viene del trafo MIC, 82E01,
+// fuera de alcance), asi que en este modelo valen 0 por defecto.
+//
+// Ley fisica del limitador shunt (R serie 15K + zener a masa, buffer de alta impedancia):
+//   - Por DEBAJO del codo el par NO conduce -> el previo es EXACTAMENTE lineal (unidad).
+//   - Por ENCIMA, la tension del zener crece LOGARITMO con la corriente
+//     (V = Vz + n.Vt.ln(1 + I/Is)) y el exceso de tension cae en la R serie -> la
+//     transferencia del nodo es logaritmica y C1 en el codo:
+//         |u| <= k              ->  v = |u|
+//         |u| >  k              ->  v = k + w.ln(1 + (|u| - k)/w)      (pendiente 1 en k)
+//   - SIMETRICA: el 2o armonico no existe (a diferencia del tanh+c2 viejo).
+// Con pote a tope y entrada a 0 dBFS el techo queda calibrado a 0 dBFS (constante `zcal`).
+static inline bool driveZener() {
+  static const bool v = [] {
+    const char *e = getenv("XXL_DRIVE_MODEL");
+    return !(e && strstr(e, "tanh") != nullptr);   // defecto: zener (el clon)
+  }();
+  return v;
+}
+static inline double driveZk() {   // codo, fraccion del umbral del zener
+  static const double v = [] { double d = 0.70;
+    if (const char *e = getenv("XXL_DRIVE_ZK")) { double x = atof(e); if (x >= 0.02 && x <= 0.99) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveZw() {   // pendiente logaritmica post-codo (0.005 = casi duro)
+  static const double v = [] { double d = 0.10;
+    if (const char *e = getenv("XXL_DRIVE_ZW")) { double x = atof(e); if (x >= 0.005 && x <= 4) d = x; }
+    return d; }();
+  return v;
+}
+static inline double driveZg() {   // ganancia maxima antes del clipper (dB) = cuanto se
+  static const double v = [] { double d = 24.0;   // EMPUJA en el previo con el pote a tope
+    if (const char *e = getenv("XXL_DRIVE_ZG")) { double x = atof(e); if (x >= 0 && x <= 48) d = x; }
+    return d; }();
+  return v;
+}
+static inline bool driveNormMap() {   // mapa de nivel del pote
+  static const bool v = [] { const char *e = getenv("XXL_DRIVE_MAP");
+    return !(e && strstr(e, "phys") != nullptr); }();
+  return v;
+}
+// Sobre-muestreo INTERNO del clipper (x4: como antes; el coste sube con el factor).
+// MEDIDO: el alias del zener NO lo limita el OS sino la PENDIENTE del LP de 20 kHz (al
+// diezmar a 48 kHz hay que tumbar lo que pase de 24 kHz, y ahi cae el 3er armonico de
+// una senal de 10 kHz).  x4 y x8 dan el MISMO alias (-24.8 dB rel H1 con 10 kHz a 0
+// dBFS y pote a tope); x8 solo cuesta CPU.  A/B: XXL_DRIVE_OS=8, y XXL_DRIVE_LP=3..4
+// para mas pendiente (cambia alias -25 -> -34 dB a costa de ~1.5 dB de techo).
+// Stages del LP anti-alias de 20 kHz (cada uno es 2do orden -> 12 dB/oct).  El limite
+// REAL del alias no es el factor de OS sino la pendiente: al diezmar a 48 kHz hay que
+// tumbar TODO lo que pase de 24 kHz, y el 3er armonico de una senal de 10 kHz esta a
+// 30 kHz (transicion de solo 0.26 octava).  2 stages = -25 dB de alias con 10 kHz a
+// tope; 4 stages = -41 dB pero el techo se atenua ~-3.5 dB a 15 kHz.  Defecto 2.
+static inline int driveLpN() {
+  static const int v = [] { double d = 2.0;
+    if (const char *e = getenv("XXL_DRIVE_LP")) { double x = atof(e); if (x >= 2 && x <= 6) d = floor(x); }
+    return (int)d; }();
+  return v;
+}
+static inline int driveOs() {
+  static const int v = [] { double d = 4.0;
+    if (const char *e = getenv("XXL_DRIVE_OS")) { double x = atof(e); if (x >= 2 && x <= 16) d = floor(x); }
+    return (int)d; }();
+  return v;
+}
+static inline double driveC2() {   // asimetria: 0 en el clon zener (simetrico)
+  static const double v = [] { double d = driveZener() ? 0.0 : 0.22;
     if (const char *e = getenv("XXL_DRIVE_C2")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
     return d; }();
   return v;
 }
-static inline double driveLfDb() {
-  static const double v = [] { double d = 6.0;
+static inline double driveLfDb() {   // estante LF: 0 en el clon zener (no existe en 82E149)
+  static const double v = [] { double d = driveZener() ? 0.0 : 6.0;
     if (const char *e = getenv("XXL_DRIVE_LF")) { double x = atof(e); if (x >= 0 && x <= 12) d = x; }
     return d; }();
   return v;
@@ -435,23 +505,45 @@ static inline double driveXfadeMs() {
 
 struct DriveStage {
   Biquad shelf;              // a tasa OS
-  Biquad lpA, lpB;           // anti-alias post-clipper, a tasa OS
+  Biquad lpA, lpB, lpC, lpD, lpE, lpF;   // anti-alias post-clipper, a tasa OS (lpN stages)
   double xPrev = 0;
   double dcL = 0;            // bloqueador DC (un polo, ~8 Hz): LP del offset
   double k = 1, c2 = 0, mkLin = 1;
+  // modelo zener (82E149): pre-ganancia del previo, codo, pendiente log, techo calibrado
+  double gLin = 1, zk = 0.70, zw = 0.10, zcal = 1;
+  int os = driveOs();                     // sobre-muestreo interno (x8 en el zener)
+  int lpN = driveLpN();                   // stages del LP de 20 kHz
+  bool useShelf = false, zenerModel = true, normMap = true;
   // valor de pote SUAVIZADO: el pote pedido (driveTgt) se persigue a ~XXL_DRIVE_XF ms.
   // La etapa NO se saca del camino hasta que el valor suavizado llega a 0 (por eso
   // apagar el drive dejaba de dar golpe).
   double driveSm = 0, driveTgt = 0, driveRamp = 0;
   bool driveKnown = false;
 
+  // Transferencia del PAR DE ZENER 6V8 EN ANTI-PARALELO con R serie 15K (D1-D4, 82E149):
+  // lineal EXACTA debajo del codo (el par no conduce), logaritmica C1 encima (V del zener
+  // crece con ln de la corriente), SIMETRICA (sin 2o armonico).
+  static double zenerLaw(double u, double k, double w) {
+    double a = u < 0 ? -u : u;
+    double v = a <= k ? a : k + w * std::log(1.0 + (a - k) / w);
+    return u < 0 ? -v : v;
+  }
+
   void applyDrive(double d, double sr) {     // NO toca el estado de los filtros
-    double osr = 4.0 * sr;
+    double osr = os * sr;
     double dEff = driveExp() == 1.0 ? d : pow(d, driveExp());
+    zenerModel = driveZener();
+    normMap = driveNormMap();
+    zk = driveZk(); zw = driveZw();
+    double gmax = pow(10.0, driveZg() / 20.0);          // pote a tope
+    zcal = 1.0 / zenerLaw(gmax, zk, zw);                // techo a 0 dBFS con entrada 0 dBFS
+    gLin = pow(10.0, driveZg() * dEff / 20.0);
     k = 1.0 + driveK() * dEff;
     c2 = driveC2() * dEff;
     mkLin = pow(10.0, driveMkDb() * d / 20.0);
-    setLowShelf(shelf, 150.0, osr, driveLfDb() * d);
+    double lfg = driveLfDb() * d;
+    useShelf = lfg > 1e-9;                              // el clon zener no lleva estante LF
+    if (useShelf) setLowShelf(shelf, 150.0, osr, lfg);
   }
   // Avanza la rampa (a tasa base, una vez por muestra).  Devuelve si la etapa debe
   // seguir en el camino de audio.
@@ -467,11 +559,16 @@ struct DriveStage {
     // (cazado por el test de preset de la sesion 5) la memoria de los biquads del
     // drive (estante LF + anti-alias a tasa OS) NO se limpiaba: al cargar un preset
     // o re-activar quedaba memoria vieja y la instancia nueva sonaba DISTINTA.
-    shelf.reset(); lpA.reset(); lpB.reset(); }
+    shelf.reset(); lpA.reset(); lpB.reset(); lpC.reset(); lpD.reset();
+    lpE.reset(); lpF.reset(); }
   void configure(double drive, double sr) {
-    double osr = 4.0 * sr;
-    setLpf2(lpA, 20000.0, osr);          // anti-alias fijos a 20 kHz (no dependen del pote)
-    setLpf2(lpB, 20000.0, osr);
+    os = driveOs();
+    lpN = driveLpN();
+    double osr = os * sr;
+    // anti-alias fijos a 20 kHz (no dependen del pote)
+    setLpf2(lpA, 20000.0, osr); setLpf2(lpB, 20000.0, osr);
+    setLpf2(lpC, 20000.0, osr); setLpf2(lpD, 20000.0, osr);
+    setLpf2(lpE, 20000.0, osr); setLpf2(lpF, 20000.0, osr);
     driveTgt = drive;
     driveRamp = 1.0 / (driveXfadeMs() * 1e-3 * sr);
     if (!driveKnown || driveXfadeMs() <= 0.0) {   // arranque / A/B sin rampa: valor fijo
@@ -479,12 +576,24 @@ struct DriveStage {
     }
   }
   double step(double x, double &yOut) {   // sub-paso a tasa OS
-    double y = shelf.process(x);
-    y = y + c2 * y * y;
-    y = std::tanh(k * y) / k;
+    double y = useShelf ? shelf.process(x) : x;
+    if (c2 != 0.0) y = y + c2 * y * y;    // asimetria (solo modelo tanh / A/B manual)
+    if (zenerModel) {
+      // el pote EMPIEJA la señal en el previo (gLin) y el par recorta; el mapa `norm`
+      // devuelve la ganancia de señal pequeña a 1 (el pote = cantidad de recorte, sin
+      // cambiar el nivel); `phys` deja la ganancia+limitacion cruda del circuito.
+      y = zenerLaw(y * gLin, zk, zw);
+      y *= normMap ? (1.0 / gLin) : zcal;
+    } else {
+      y = std::tanh(k * y) / k;
+    }
     y *= mkLin;
     y = lpA.process(y);
     y = lpB.process(y);
+    if (lpN >= 3) y = lpC.process(y);
+    if (lpN >= 4) y = lpD.process(y);
+    if (lpN >= 5) y = lpE.process(y);
+    if (lpN >= 6) y = lpF.process(y);
     yOut = y;
     return y;
   }
@@ -1049,14 +1158,16 @@ struct XxlDSP {
         // interpolador sobre-muestreado interpola desde 0 y el primer sub-paso da un salto.
         if (!ch[0].driveWasOn && dOn0) ch[0].drive.xPrev = raw0;
         if (!ch[1].driveWasOn && dOn1) ch[1].drive.xPrev = raw1;
+        const int os = ch[0].drive.os;
+        const double inv = 1.0 / (double)os;
         double y0, y1, xp = ch[0].drive.xPrev;
-        for (int jj = 0; jj < 4; ++jj)
-          ch[0].drive.step(xp + (v0 - xp) * 0.25 * (jj + 1), y0);
+        for (int jj = 0; jj < os; ++jj)
+          ch[0].drive.step(xp + (v0 - xp) * inv * (jj + 1), y0);
         ch[0].drive.xPrev = v0;
         v0 = ch[0].drive.dcBlock(y0, sr);
         xp = ch[1].drive.xPrev;
-        for (int jj = 0; jj < 4; ++jj)
-          ch[1].drive.step(xp + (v1 - xp) * 0.25 * (jj + 1), y1);
+        for (int jj = 0; jj < os; ++jj)
+          ch[1].drive.step(xp + (v1 - xp) * inv * (jj + 1), y1);
         ch[1].drive.xPrev = v1;
         v1 = ch[1].drive.dcBlock(y1, sr);
       }
