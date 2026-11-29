@@ -1456,3 +1456,20 @@ Caja de clic `hitButton` `steps==4` re-centrada con el conjunto (offset `cy+11`,
 18 × «TODO OK» (con `probe_toggles`, que ejerce los FAST); `clap_host_test` TODO OK;
 `roundtrip.sh` TODO OK; `install` hash único; renders `gui_default.png`/`gui_preview.png`
 y zoom de los cantos (`/tmp/fa1.png`, `/tmp/fa2.png`) confirmando la alineación con «.1».
+
+## 29. F6.2 paso 6 y tornillos fuera (30-nov, GUI pura)
+
+**Paso 6 — una sola etiqueta en el panel central** (OK del titular en vivo, 30-nov:
+«me vale»): `paint_ui` llevaba DOS rótulos de EQ — `sectionHeader` «EQUALISER '242»
+arriba y «EQUALIZER» centrado a `Y_EQ_ROUTING` (470) sobre la fila EQ IN / DYN SC /
+PRE DYN.  Queda **uno solo: «EQUALIZER» arriba** (grafía UAD); sobre la fila de ruteo
+se mantiene la **regla sin rótulo**, como el pie de ruteo del panel 1.
+
+**Tornillos fuera por defecto** (petición del titular: «los tornillos molestan un
+poco»; en la UAD de referencia no se ven): los 4 `drawScrew` de las esquinas de la
+ventana se dibujan solo con **`XXL_GUI_SCREWS=1`** (lectura única al arrancar el GUI;
+A/B con `./ab.sh XXL_GUI_SCREWS=1`).  OK en vivo pendiente.
+
+Verificación de ambos (sin tocar DSP): `build.sh` sin warnings; 17 probes +
+`probe_fast` = 18 × «TODO OK»; host TODO OK; round-trip TODO OK; `install` hash único;
+comparativa de esquina con/sin tornillos (`/tmp/screws_cmp.png`).

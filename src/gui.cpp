@@ -21,6 +21,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <poll.h>
@@ -474,11 +475,19 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
     cairo_stroke(cr);
   }
 
-  // tornillos en las esquinas
-  drawScrew(cr, 14, 14, 6);
-  drawScrew(cr, UI_W - 14, 14, 6);
-  drawScrew(cr, 14, UI_H - 14, 6);
-  drawScrew(cr, UI_W - 14, UI_H - 14, 6);
+  // Tornillos de las esquinas: FUERA por defecto (F6.2, 30-nov: «los tornillos
+  // molestan un poco», petición del titular; en la UAD real no se ven).  Se
+  // recuperan con XXL_GUI_SCREWS=1 para A/B (se lee una vez, al arrancar el GUI).
+  static const bool screws = [] {
+    const char *e = getenv("XXL_GUI_SCREWS");
+    return e && e[0] == '1';
+  }();
+  if (screws) {
+    drawScrew(cr, 14, 14, 6);
+    drawScrew(cr, UI_W - 14, 14, 6);
+    drawScrew(cr, 14, UI_H - 14, 6);
+    drawScrew(cr, UI_W - 14, UI_H - 14, 6);
+  }
 
   // ---- cabeceras de seccion con linea blanca (como la mesa) ----
   sectionHeader(cr, 0 * PANEL_W, "FILTERS", Y_FILTERS);
@@ -488,9 +497,11 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
   txt(cr, PC_L(0), Y_SILK_COMPRESS, "COMPRESS", 5.8, true, 0.66, 0.66, 0.66);
   txt(cr, PC_L(0), Y_SILK_EXPAND, "EXPAND", 5.8, true, 0.66, 0.66, 0.66);
 
-  sectionHeader(cr, 1 * PANEL_W, "EQUALISER '242", Y_EQ);
+  // F6.2 paso 6 (30-nov): UNA sola etiqueta en el panel central: «EQUALIZER» arriba
+  // (grafía UAD); fuera «EQUALISER '242» arriba y «EQUALIZER» abajo.  La regla sobre la
+  // fila de ruteo se queda -- sin rótulo, como la del pie del panel 1.
+  sectionHeader(cr, 1 * PANEL_W, "EQUALIZER", Y_EQ);
   hline(cr, PANEL_W + 9, 2 * PANEL_W - 9, Y_EQ_ROUTING - 10.0);
-  txt(cr, PANEL_W + PANEL_W / 2, Y_EQ_ROUTING, "EQUALIZER", 6.8, true, 0.72, 0.72, 0.72);
   // fila de ruteo de dinamicas al pie del panel 1 (regla sin rotulo: "DYNAMICS"
   // ya encabeza la seccion arriba, y los botones se autodescriben)
   hline(cr, 9, PANEL_W - 9, Y_DYN_ROUTING - 10.0);
