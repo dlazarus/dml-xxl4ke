@@ -2049,3 +2049,38 @@ caído las cifras con la ley log, que es la prueba de por qué había que cambia
 lista de defaults de fábrica (`HMF freq 3 kHz = 12 h`, tol 1e‑9).  Batería **19/19** (ningún
 probe dependía de 2050), host TODO OK, roundtrip 39/39, instalado idéntico.  Render: el puntero
 verde apunta al «3» de las 12 h y las 7 cifras caben.
+
+
+## 44. Frecuencia de MEDIOS BAJOS (azul): .2 · .3 · .8 · 1 · 1.5 · 2 · 2.5 kHz (2‑dic)
+
+**Dictado del titular:** LMF «**.2, .3, .8, 1, 1.5, 2, 2.5**».  Sin progresión geométrica
+(.2→.3 ×1,5; .3→.8 ×2,67; 1→1.5 ×1,5; 2→2.5 ×1,25), así que la `TAP_LOG` de 200…2500 Hz solo
+acertaba los extremos.  Medido con `knobPos` (columna «log antigua» de `probe_dials`):
+
+| kHz | n log | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|
+| .2 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| .3 | 0.1605 | −101,8° | **8h36** | 0.2000 | −90,0° = **9 h** |
+| .8 | 0.5489 | +14,7° | **12h29** | 0.3500 | −45,0° = **10h30** |
+| 1 | 0.6372 | +41,2° | **1h22** | 0.5000 | 0,0° = **12 h** |
+| 1.5 | 0.7978 | +89,3° | **2h59** | 0.6500 | +45,0° = **1h30** |
+| 2 | 0.9117 | +123,5° | **4h07** | 0.8000 | +90,0° = **3 h** |
+| 2.5 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `LMFF_V = {200,300,800,1000,1500,2000,2500}` Hz y `LMFF_N` del patrón;
+`D_LMF` con las 7 cifras.  Param en Hz intacto (200…2500).  La verificación es la helper
+`check7Marks()` (§43), que además imprime la columna log.
+
+**Default por la regla de §42**: **1 kHz** (antes 707 Hz = centro log, que con la ley nueva se
+iba a +8,4° ≈ 12h17, sin cifra en el frontal).  Con 1 kHz el puntero cae a **0,00° exacto**.
+Audible: con GAIN 0 sigue plano; al mover la ganancia de medios-bajos la campana arranca en
+1 kHz en vez de 707 Hz (≈ ⅖ octava más arriba).
+
+**DRIVE**: el titular decide **no tocarlo** («ya está bien como está») — queda cerrado en el
+paso 4 sin cambios; su dial sigue OFF (7 h) → 100 %, con la ley y el modelo que están en
+ESPEC/CIRCUITO.
+
+**Verificado**: `probe_dials` §2i (`default 1000 Hz -> 12h00 (+0.00 deg)`, todo exacto <1e‑9) +
+lista de defaults (`LMF freq 1 kHz = 12 h`, tol 1e‑9).  Batería **19/19** (ningún probe dependía
+de 707), host TODO OK, roundtrip 39/39, instalado idéntico.  Render: el puntero azul apunta al
+«1» de las 12 h y las 7 cifras caben.

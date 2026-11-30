@@ -329,11 +329,20 @@ static const DialTick D_LFF[] = {                                     {"30", 0.0
                                     {"300", 0.8503},
                                     {"450", 1.0000} };
 
-// LMF 200..2500 Hz, ley log exacta
+// Frecuencia de MEDIOS BAJOS (la perilla AZUL) -- F6.2 paso 4 (2-dic, dictado del titular):
+//   .2(7h)  .3(9h)  .8(10h30)  1(12h)  1.5(1h30)  2(3h)  2.5(5h)   en kHz.
+// Otra vez sin progresion geometrica (.2->.3 x1,5; .3->.8 x2,67; 1->1.5 x1,5; 2->2.5 x1,25):
+// la TAP_LOG de 200..2500 Hz solo acertaba los extremos.  TAP_MAP (Hz crecientes), como HF y
+// HMF.  Default = la cifra de las 12 h = 1 kHz (regla del titular, §42).  El param sigue en
+// Hz 200..2500 y el DSP come Hz reales.  CALIBRACION §44.
+static const double LMFF_V[7] = { 200.0, 300.0, 800.0, 1000.0, 1500.0, 2000.0, 2500.0 };
+static const double LMFF_N[7] = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_LMF[] = {                                     {".2", 0.0000},
-                                    {".5", 0.3628},
-                                    {"1", 0.6372},
-                                    {"2", 0.9117},
+                                    {".3", 0.2000},
+                                    {".8", 0.3500},
+                                    {"1", 0.5000},
+                                    {"1.5", 0.6500},
+                                    {"2", 0.8000},
                                     {"2.5", 1.0000} };
 
 // Frecuencia de MEDIOS ALTOS (la perilla VERDE) -- F6.2 paso 4 (2-dic, dictado del titular):
@@ -473,7 +482,8 @@ static const KnobUI KNOBS[] = {
   { P_HMF_Q,    PC_L(1), 200.0, 12, "Q",        KC_GREEN, -1, 0, TAP_QMAP, D_Q, 5 },
 
   { P_LMF_GAIN, PC_L(1), 274.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 3 },
-  { P_LMF_FREQ, PC_R(1), 311.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_LOG, D_LMF, 5 },
+  { P_LMF_FREQ, PC_R(1), 311.0, 12, "kHz",      KC_BLUE,  -1, 0, TAP_MAP, D_LMF, 7,
+    7, LMFF_V, LMFF_N, 0.0 },
   { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_QMAP, D_Q, 5 },
 
   { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 6 },

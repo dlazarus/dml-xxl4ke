@@ -128,7 +128,8 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
                                   // log pero no con la ley a trozos.  §43
   { "HMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LMF Gain",        -18.0,   18.0,   0.0, false },
-  { "LMF Freq",        200.0, 2500.0,  707.0, false },  // centro logaritmo (12 h)
+  { "LMF Freq",        200.0, 2500.0, 1000.0, false },  // 1 kHz = cifra serigrafiada a las
+                                  // 12 h (regla de la EQ, §42).  Antes 707 = centro log.
   { "LMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LF Gain",         -18.0,   18.0,   0.0, false },
   { "LF Freq",          30.0,  450.0, 116.0, false },   // centro logaritmo (12 h)

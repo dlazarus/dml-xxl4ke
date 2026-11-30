@@ -42,7 +42,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | HF GAIN / FREQ | ±15 dB shelf / ±18 bell · **1.5–16 kHz** · serigrafía **1.5/2/5/8/10/14/16** | 0 · **8 kHz** (cifra de las 12 h) | **roja** |
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
 | HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · serigrafía **.6/.8/1.5/3/4.5/6/7** · Q **0.5–3** | 0 · **3 kHz** (cifra de las 12 h) · **1.5** | **verde** |
-| LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · Q **0.5–3** | 0 · 1 kHz · 1.4 | **azul** |
+| LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · serigrafía **.2/.3/.8/1/1.5/2/2.5** · Q **0.5–3** | 0 · **1 kHz** (cifra de las 12 h) · **1.5** | **azul** |
 | LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** | 0 · 100 Hz | **negra** |
 | LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
 
@@ -99,7 +99,7 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 24 | HMF Freq | **600..7000 Hz** · `TAP_MAP` con las 7 cifras | **3000** (cifra serigrafiada a las 12 h; antes 2050 = centro log) |
 | 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
 | 26 | LMF Gain | ±18 dB | 0 |
-| 27 | LMF Freq | **200..2500 Hz** | 707 (centro log = 12 h) |
+| 27 | LMF Freq | **200..2500 Hz** · `TAP_MAP` con las 7 cifras | **1000** (cifra serigrafiada a las 12 h; antes 707 = centro log) |
 | 28 | LMF Q | **0.5..3** (dial invertido; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
 | 29 | LF Gain | ±15 dB (shelf) | 0 |
 | 30 | LF Freq | **30..450 Hz** | 116 (centro log = 12 h) |
@@ -461,7 +461,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | RANGE | **0, 5, 10, 20, 30, 35, 40** dB (7 posiciones, dictado 2‑dic; pasos desiguales 5/5/10/10/5/5 — arriba va apretado. El «20» sí cae a las 12 h) |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |
 | LF Hz | 30, 50, 100, 200, 300, 450 |
-| LMF kHz | .2 .5 1 2 2.5 (ley log, pendiente de numerar) |
+| LMF kHz | **.2, .3, .8, 1, 1.5, 2, 2.5** (7 posiciones, dictado 2‑dic; `TAP_MAP`; el «1» a las 12 h = default) |
 | HMF kHz | **.6, .8, 1.5, 3, 4.5, 6, 7** (7 posiciones, dictado 2‑dic; no es geométrica ⇒ `TAP_MAP`; el «3» a las 12 h = default) |
 | HF kHz | **1.5, 2, 5, 8, 10, 14, 16** (7 posiciones, dictado 2‑dic; no es geométrica ⇒ `TAP_MAP`) |
 | Q (invertido) | 3, 2, 1.5, 1, .5 |
