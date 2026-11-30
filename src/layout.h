@@ -303,11 +303,22 @@ static const DialTick D_EXPTHR[] = {                                    {"-30", 
                                     {"+5", 0.8000},
                                     {"+10", 1.0000} };
 
-// RANGE 0..40 dB, lineal
+// RANGE del expansor/gate -- F6.2 paso 4 (2-dic, dictado del titular): el frontal lleva
+//   0(7h)  5(9h)  10(10h30)  20(12h)  30(1h30)  35(3h)  40(5h)   en dB de cierre.
+// Pasos desiguales (5,5,10,10,5,5 dB: la zona de arriba, la del gate casi total, va mas
+// apretada).  Con la ley LINEAL antigua solo acertaba 0, 20 y 40; medido con knobPos, el
+// «5» paraba a las 8h15, el «10» a las 9h30, el «30» a las 2h30 y el «35» a las 3h45.
+// Puntero TAP_MAP (valores crecientes, como RATIO/RELEASE/THRESH-exp): lineal a trozos por
+// las 7 cifras, exacto en ellas.  El param no cambia: 0..40 dB con def 0 (inactivo) a las
+// 7 h.  CALIBRACION §39.
+static const double RNG_V[7]  = { 0.0, 5.0, 10.0, 20.0, 30.0, 35.0, 40.0 };
+static const double RNG_N[7]  = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_RANGE[] = {                                     {"0", 0.0000},
-                                    {"10", 0.2500},
+                                    {"5", 0.2000},
+                                    {"10", 0.3500},
                                     {"20", 0.5000},
-                                    {"30", 0.7500},
+                                    {"30", 0.6500},
+                                    {"35", 0.8000},
                                     {"40", 1.0000} };
 
 // Frecuencia de GRAVES 30..450 Hz (serigrafia de la mesa, 6 numeros), ley log exacta
@@ -409,7 +420,8 @@ static const KnobUI KNOBS[] = {
   // debajo de esa tecla, las dos tiras de LED (MET_X/Y/W/H).
   { P_EXP_THR,  PC_R(0), 297.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_MAP, D_EXPTHR, 7,
     7, EXPTH_V, EXPTH_N, 0.0 },
-  { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
+  { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_MAP, D_RANGE, 7,
+    7, RNG_V, RNG_N, 0.0 },
   { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
   { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_EXPREL, 5 },
   { P_EXP_FATK, 12.0,    422.0, 10, "F.ATK",     KC_GREEN, 4, 11, TAP_LIN, nullptr, 0 },

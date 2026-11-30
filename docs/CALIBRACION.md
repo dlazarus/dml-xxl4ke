@@ -1882,3 +1882,34 @@ pintados `−30 −25 −20 −12 −4 +5 +10`, `EXPTH_V == EXPTH_VU − 18`, in
 muestras, extremos en 7h/5h, a las 12 h lee **−12 VU (−30 dBFS)** y a las 10h30 **−20 VU
 (−38 dBFS)**; default −30 VU = 7 h añadido a la lista de defaults de fábrica.  Batería
 **19/19**, host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben sin solaparse.
+
+
+## 39. RANGE del expansor: 0 · 5 · 10 · 20 · 30 · 35 · 40 dB (2‑dic)
+
+**Dictado del titular:** «el range del expansor: **0, 5, 10, 20, 30, 35, 40**».  Pasos
+desiguales (5, 5, 10, 10, 5, 5 dB): la parte alta —el cierre casi total tipo gate— va más
+apretada, como en la mesa.
+
+**Lo que hacía `TAP_LIN` (0…40 dB).** Medido con el propio `knobPos`, acertaba 0, 20 y 40 y
+fallaba las otras cuatro:
+
+| dB | n lineal | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|
+| 0 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| 5 | 0.1250 | −112,5° | **8h15** | 0.2000 | −90,0° = **9 h** |
+| 10 | 0.2500 | −75,0° | **9h30** | 0.3500 | −45,0° = **10h30** |
+| 20 | 0.5000 | 0,0° | **12 h** ✓ | 0.5000 | 0,0° ✓ |
+| 30 | 0.7500 | +75,0° | **2h30** | 0.6500 | +45,0° = **1h30** |
+| 35 | 0.8750 | +112,5° | **3h45** | 0.8000 | +90,0° = **3 h** |
+| 40 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `RNG_V = {0,5,10,20,30,35,40}` y `RNG_N = {0,.2,.35,.5,.65,.8,1}`, y
+`D_RANGE` con las 7 cifras.  El **param no cambia** (0…40 dB, default **0 = inactivo a las
+7 h**): la ley de cierre del gate/expansor, la histéresis y el resto del DSP intactos; solo
+la curva ángulo↔valor del mando.
+
+**Verificado** (`probe_dials` §2e): las 7 cifras pisan n y ángulos exactos (<1e‑9), textos
+pintados `0 5 10 20 30 35 40`, inversas exactas en 400 muestras, 0 dB en 7 h y 40 dB en 5 h,
+a las 12 h lee **20 dB** y a las 10h30 **10 dB**; default añadido a la lista de defaults de
+fábrica («RANGE 0 dB (inactivo) = 7 h»).  Batería **19/19**, host TODO OK, roundtrip 39/39.
+Render: las 7 cifras caben sin solaparse.

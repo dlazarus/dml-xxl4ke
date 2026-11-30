@@ -27,7 +27,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | THRESHOLD | +10 … −20 dB (clockwise = más compresión) · serigrafía **+10/+5/0/−5/−10/−15/−20** | **+10** (7 h, mínima compresión) | gris | **aporta el make-up** (§6, con el ratio) |
 | RELEASE | 0.1 … 4 s (continuo) · serigrafía **.1/.15/.2/.4/1/2/4** | **0,1 s** (7 h) | gris | ley a trozos `TAP_MAP`: pisa las 7 cifras (§7; log solo entre mandos) |
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
-| RANGE | 0 … 40 dB (0 = inactivo) | 0 | verde | gate/expander |
+| RANGE | 0 … 40 dB (0 = inactivo) · serigrafía **0/5/10/20/30/35/40** | **0** (7 h, inactivo) | verde | gate/expander; `TAP_MAP` (pasos 5/5/10/10/5/5) |
 | EXP THRESHOLD | −30 … +10 dBu · serigrafía **−30/−25/−20/−12/−4/+5/+10** | **−30** (7 h) | verde | histéresis 5 dB; eje **normal** (sube con el puntero, al revés que el del compresor) |
 | EXP RELEASE | 0.1 … 4 s · serigrafía vieja .1/.5/1/2/4 (ley **log**, pendiente de numerar) | **0,1 s** (7 h; decisión sesión 6) | verde | interactúa con RANGE |
 | EXP / GATE (`SELECT`) | EXP = 2:1 · GATE = ∞:1 | GATE | botón/LED | un solo gate (sin G2) |
@@ -444,7 +444,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | RELEASE comp | **.1, .15, .2, .4, 1, 2, 4** s (7 posiciones; dictado 2‑dic. NO es progresión geométrica, por eso se dejó la ley log y se pasó a `TAP_MAP`) |
 | RELEASE exp | .1, .5, 1, 2, 4 (5 cifras, ley log exacta — **tabla propia `D_EXPREL`**; pendiente de dictado) |
 | THRESHOLD exp (VU) | **−30, −25, −20, −12, −4, +5, +10** (7 posiciones, dictado 2‑dic. Pasos DESIGUALES 5/5/8/8/9/5 dB — la escala del expansor se comprime arriba; `TAP_MAP`. El «−12» a las 12 h) |
-| RANGE | 0, 10, 20, 30, 40 |
+| RANGE | **0, 5, 10, 20, 30, 35, 40** dB (7 posiciones, dictado 2‑dic; pasos desiguales 5/5/10/10/5/5 — arriba va apretado. El «20» sí cae a las 12 h) |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |
 | LF Hz | 30, 50, 100, 200, 300, 450 |
 | LMF / HMF / HF kHz | .2 .5 1 2 2.5 / .6 1.5 3 5 7 / 1.5 4 8 16 |

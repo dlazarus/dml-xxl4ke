@@ -340,6 +340,56 @@ int main() {
     }
   }
 
+  // ---- 2e) RANGE del expansor/gate (F6.2 paso 4, 2-dic, dictado del titular):
+  // 0(7h) 5(9h) 10(10h30) 20(12h) 30(1h30) 35(3h) 40(5h)  dB.
+  // Pasos desiguales (5,5,10,10,5,5).  Con TAP_LIN solo acertaba 0/20/40: «5» a las 8h15,
+  // «10» a las 9h30, «30» a las 2h30 y «35» a las 3h45.  TAP_MAP con RNG_V/RNG_N. §39.
+  {
+    const KnobUI *kg = knobOf(P_EXP_RANGE);
+    CHECK(kg && kg->taper == TAP_MAP && kg->ticks == D_RANGE && kg->nticks == 7 && kg->nmap == 7,
+          "RANGE: TAP_MAP con la tabla D_RANGE de 7 puntos",
+          kg ? (double)kg->nticks : -1.0, 7.0, 0.0);
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    const char *lab[7]   = { "0", "5", "10", "20", "30", "35", "40" };
+    double worst = 0, worstAng = 0, worstLab = 0, wInv = 0;
+    printf("\n    RANGE  dB       n       angulo     numero pintado\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(RNG_V[i], *kg);
+      double a = knobAngleN(n);
+      if (std::fabs(n - RNG_N[i]) > worst) worst = std::fabs(n - RNG_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      const char *tx = kg->ticks[i].text;
+      if (std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+      printf("    %6.0f dB  %.4f  %+8.2f deg        %s\n", RNG_V[i], n, a, tx ? tx : "(null)");
+    }
+    CHECK(worst < 1e-9, "RANGE: el puntero pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)",
+          worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "RANGE: esas 7 cifras caen en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    CHECK(worstLab == 0.0, "RANGE: los numeros pintados son 0 5 10 20 30 35 40",
+          worstLab, 0.0, 1.0);
+    worst = 0;
+    for (int t = 0; t < kg->nticks; ++t) {
+      double v = atof(kg->ticks[t].text);
+      double err = std::fabs(knobPos(v, *kg) - kg->ticks[t].n);
+      if (err > worst) worst = err;
+    }
+    CHECK(worst < 1e-9, "RANGE: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *kg), *kg) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "RANGE: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_EXP_RANGE].min, *kg) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_EXP_RANGE].max, *kg) - 150.0) < 1e-9,
+          "RANGE: 0 dB a las 7 h (inactivo) y 40 dB a las 5 h", 0.0, 0.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.5, *kg) - 20.0) < 1e-9,
+          "RANGE: a las 12 h el dial lee 20 dB", knobVal(0.5, *kg), 20.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.35, *kg) - 10.0) < 1e-9,
+          "RANGE: a las 10h30 el dial lee 10 dB", knobVal(0.35, *kg), 10.0, 1e-9);
+  }
+
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin
   // (las frecuencias usan el CENTRO LOGARITMICO redondeado a numero entero en
   //  params.h: 4900/2050/707/116 Hz -> el puntero se desvia ~0.2 grados, tolerable)
@@ -364,6 +414,7 @@ int main() {
     { P_CMP_THR, -150, 1e-9, "THRESH comp +10 VU (inv) = 7 h" },
     { P_CMP_REL, -150, 1e-9, "RELEASE comp 0.1 = 7 h" },
     { P_EXP_THR, -150, 1e-9, "THRESH exp -30 VU = 7 h" },
+    { P_EXP_RANGE, -150, 1e-9, "RANGE 0 dB (inactivo) = 7 h" },
     { P_EXP_REL, -150, 1e-9, "RELEASE exp 0.1 = 7 h" },
   };
   for (const Exp &e : exps) {
