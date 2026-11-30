@@ -511,7 +511,8 @@ static const KnobUI KNOBS[] = {
   { P_EQ_PRE,   PC_R(1) + 14.0, 490.0, 10, "PRE DYN", KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // ================= PANEL 3 · ENTRADA / SALIDA =================
-  { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_GRAY,  -1, 0, TAP_LIN, D_TRIM, 3 },
+  { P_TRIM,     PC_L(2), 106.0, 12, "TRIM",     KC_WHITE, -1, 0, TAP_LIN, D_TRIM, 3 },  // crema
+                                  // igual que OUTPUT (F6.2 paso 8, 2-dic, titular); antes KC_GRAY
   { P_DRIVE,    PC_R(2), 106.0, 12, "DRIVE",    KC_RED,   -1, 0, TAP_LIN, D_DRIVE, 2 },
   { P_OUT_FADER,PC_L(2), 400.0, 13, "OUTPUT",   KC_WHITE, -1, 0, TAP_LIN, D_OUT, 3 },
   { P_POLARITY, PC_R(2), 396.0, 10, "\u00d8",  KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },

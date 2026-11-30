@@ -16,7 +16,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 
 | Control | Rango / detents | Default | Color | Nota |
 |---|---|---|---|---|
-| TRIM | −20 … +20 dB, detent en 0 | 0 | gris | limpio, sin drive |
+| TRIM | −20 … +20 dB, detent en 0 | 0 | **crema** (paso 8, 2‑dic; antes gris) | limpio, sin drive; mismo color que OUTPUT |
 | DRIVE | OFF … 1 (**OFF = tope izquierdo** del pote) | 0 (OFF) | **roja** | sin botón aparte: pote a 0 = limpio |
 | HPF | OUT … 20 → 500 Hz (continuo, OUT al tope antihorario) | OUT | gris | **18 dB/oct** (1.º+2.º orden) |
 | LPF | **invertido**: OUT (22 kHz) al tope antihorario → 3 kHz al horario | OUT | gris | **12 dB/oct** (2.º orden). OFF→22 kHz = salto mínimo, no OFF→3 kHz |
@@ -43,7 +43,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
 | HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · serigrafía **.6/.8/1.5/3/4.5/6/7** · Q **0.5–4** (serig. 3, §2.2) | 0 · **3 kHz** (cifra de las 12 h) · **1.5** | **verde** |
 | LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · serigrafía **.2/.3/.8/1/1.5/2/2.5** · Q **0.5–4** (serig. 3, §2.2) | 0 · **1 kHz** (cifra de las 12 h) · **1.5** | **azul** |
-| LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** · serigrafía **30/50/100/200/300/400/450** | 0 · **200 Hz** (cifra de las 12 h) | **gris** |
+| LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** · serigrafía **30/50/100/200/300/400/450** | 0 · **200 Hz** (cifra de las 12 h) | **gris carbón oscuro** (paso 8, 2‑dic; antes gris claro — el '242 real lleva perilla **negra** en LF) |
 | LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
 
 **Disposición de cada banda = la de la consola**: GANANCIA a la izquierda,
@@ -367,6 +367,12 @@ izquierda queda limpia y el panel se aprovecha entero hasta la fila de ruteo.
 **Color de las perillas del compresor**: `KC_WHITE`, iguales que las de FILTERS
 (el frontal real lleva los mandos de dinámica en claro; el rojo queda para
 DRIVE/HF, verde HMF, azul LMF, gris LF y los de salida).
+
+**Paleta final de capuchones (paso 8, 2‑dic — retoque del titular, OK en vivo)**:
+`KC_GRAY` oscurecido de (92,95,98) a **carbón ~RGBA(42,43,45)** — solo lo usan las dos
+perillas de **LF**, y es coherente con el '242 Black real (perilla de LF **negra**);
+`TRIM` pasa de gris a **crema `KC_WHITE`**, idéntico a OUTPUT (puntero negro).  Cero DSP;
+render `gui_default.png` verificado.
 
 **Toda la columna izquierda del panel 1 lleva el mismo pitch 74 que la EQ y cae
 alineada con ella**: RATIO 200 (= Q de HMF), RELEASE 274 (= gain de LMF),

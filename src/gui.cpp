@@ -159,8 +159,11 @@ void knobRGB(int color, double *r, double *g, double *b, double *hi,
                     *pr=0.95; *pg=0.95; *pb=0.94; break;
     case KC_BLUE:   *r=0.251; *g=0.549; *b=0.725; *hi=0.95;
                     *pr=0.95; *pg=0.95; *pb=0.94; break;
-    case KC_GRAY:   *r=0.361; *g=0.373; *b=0.384; *hi=0.95;
-                    *pr=0.95; *pg=0.95; *pb=0.94; break;
+    case KC_GRAY:   *r=0.165; *g=0.170; *b=0.175; *hi=0.95;   // F6.2 paso 8 (2-dic, titular:
+                    *pr=0.95; *pg=0.95; *pb=0.94; break;       // "muy grises, mas oscuras"): de
+                                                                // (92,95,98) a carbon ~RGBA(42,
+                                                                // 43,45); el '242 real lleva la
+                                                                // perilla de LF NEGRA
     case KC_BROWN:  *r=0.588; *g=0.353; *b=0.176; *hi=0.95;
                     *pr=0.95; *pg=0.95; *pb=0.94; break;
     default:        *r=0.769; *g=0.773; *b=0.749; *hi=1.02;   // crema SSL
