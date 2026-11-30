@@ -2116,3 +2116,44 @@ HPF, LPF, RATIO, THRESHOLD comp/exp, RELEASE comp/exp, RANGE, los Q y las cuatro
 EQ.  El único frente abierto del paso 4 era el **DRIVE**, y el titular lo ha **cerrado sin
 cambios** («ya está bien como está»).  Queda, del paso 3, el repaso de la «F» del FAST contra la
 numeración nueva (en los renders recientes se ve correcto; comprobar al cerrar el paso 3).
+
+---
+
+## 46. F6.4 — Techo REAL de Q = 4: param 0.5..4.0, ley de 6 puntos, serigrafía intacta (sesión 13)
+
+Dictado del titular: «la mesa real llegaba a un factor Q de 4 aunque el número pintado
+era 3; la idea es simular la mesa original lo mejor posible: mínimo .5 y máximo 4, sin
+retocar interfaz». Fuentes: S2 Revival 4000 E, specs HMF/LMF **«Q 0.5 to 4»**; el memo
+Rev.4 da ±18 dB en la «highest Q» — la Q máxima real es 4, no la pintada 3.
+
+**Ley del puntero** (`QMAP_V/QMAP_N` en `layout.h`): de 5 puntos a **6**. El tramo
+0.5…2 queda **intacto** (lo pedido por el titular: «dejar que la perilla actúe
+correctamente entre .5 y 2 y concentrar en la parte baja el 3 y el 4 final»):
+
+| n | ángulo | hora | Q real | frontal |
+|---|---|---|---|---|
+| 0.00 | −150° | **7 h** | **4.0** | pintado «3» → fachada |
+| 0.20 | −90°  | **9 h** | **3.0** | sin número pintado |
+| 0.35 | −45°  | 10h30 | 2.0 | «2» ✓ |
+| 0.50 | 0°    | 12 h  | 1.5 (default de fábrica) | «1.5» ✓ |
+| 0.65 | +45°  | 1h30  | 1.0 | «1» ✓ |
+| 1.00 | +150° | 5 h   | 0.5 | «.5» ✓ |
+
+La serigrafía `D_Q` **no cambia una coma** (UAD: 3/2/1.5/1/.5). El «3» de las 7 h es
+**fachada**: al fondo del pote el Q real es 4 — exactamente lo que hace la mesa
+(serigrafa 3, llega eléctricamente a 4). El 3 real cae a las 9 h, donde solo hay punto.
+
+- **Param** (`params.h`): 0.5..**4.0** (HMF Q y LMF Q). El host/automation pone valores
+  intermedios exactos; `text_to_value` acepta «4» y rechaza «4.5» (host.cpp).
+- **Techo de campana** (Rev.4): 15 dB en Q 0.5 → 18 dB en **Q 4** (`eqBellCeilForQ` lee
+  el min/max del param; antes el 18 caía en 3.0). Medido en `probe_eq`: Q0.5→15.00,
+  Q1.75→**16.07**, Q3→**17.14**, Q4→**18.00**; monótono 0.5..4; espejo −15 (Q0.5);
+  end-to-end (+18 pedido): 17.1 dB en Q3 y 18.0 en Q4. Ancho de campana HMF −15 dB:
+  BW−3 Q3→0.52 oct y **Q4 más estrecho** (check nuevo).
+- `probe_dials` (checks nuevos): el puntero pisa los 6 puntos exactos; los números
+  pintados 2/1.5/1/.5 pisan su posición exacta; y el **desvío conocido** «fondo del pote
+  (pintado '3') = Q real 4; el 3 cae a las 9 h» se comprueba explícitamente para que no
+  se cuele como bug de la ley (misma filosofía que el HPF 350 Hz de dial / 500 Hz param).
+- **GUI: cero cambios**. Audio: solo afecta a Q>3 (antes inalcanzable) y al escalado
+  15→18 (para un Q dado <4 el techo queda algo más bajo que antes: Q3 17.1 vs 18).
+  Batería 19/19 + host + RT 39/39 byte-idéntico; install hash único.

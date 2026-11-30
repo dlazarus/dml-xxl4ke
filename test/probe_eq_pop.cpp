@@ -104,7 +104,7 @@ int main() {
   { Case c{ "HF shelf +15 a 10 kHz, conmutar BELL", {}, 18.0, P_HF_BELL, 1 };
     for (int i = 0; i < P_NPARAMS; ++i) c.v[i] = base[i];
     c.v[P_HF_GAIN] = 15; c.v[P_HF_FREQ] = 10000; c.v[P_HF_BELL] = 0; cases.push_back(c); }
-  { Case c{ "LMF bell +18 Q0.5 -> Q 3.0 (techo 18)", {}, 18.0, P_LMF_Q, 3.0 };
+  { Case c{ "LMF bell +18 Q0.5 -> Q 4.0 (techo 18, tope real F6.4)", {}, 18.0, P_LMF_Q, 4.0 };
     for (int i = 0; i < P_NPARAMS; ++i) c.v[i] = base[i];
     c.v[P_LMF_GAIN] = 18; c.v[P_LMF_FREQ] = 2050; c.v[P_LMF_Q] = 0.5; cases.push_back(c); }
 

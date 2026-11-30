@@ -8,6 +8,13 @@
 //    filtros), drive = 0 => camino limpio.
 //  · Q 0.5..3.0 (techo original 3, no 4.5) con LEY INVERTIDA en la GUI:
 //    3 en las 7h y 0.5 en las 5h (frontales UAD/Waves/PA).
+//    F6.4 (sesion 13, titular): el PARAM sube a 0.5..4.0 porque la mesa real llega a
+//    Q 4 (S2 Revival: "0.5 to 4" en HMF/LMF) y el memo Rev.4 da ±18 dB en la Q MAXIMA.
+//    La SERIGRAFIA no se toca (UAD: 3/2/1.5/1/.5); la LEY del puntero pasa a 6 puntos:
+//    .5(5h) 1(1h30) 1.5(12h) 2(10h30) intactos, y abajo 3(9h) y 4(fondo, 7h).  El "3"
+//    pintado a las 7h es fachada: ahi el Q real vale 4, igual que en la mesa (serigrafa
+//    3 y electricamente llega a 4).  Techo de campana: 15 dB en Q 0.5 -> 18 dB en Q 4
+//    (eqBellCeilForQ lee este min/max).  CALIBRACION §46.
 //  · THRESHOLD del compresor con ley invertida: +10 en las 7h → −20 en las 5h
 //    (horario = más compresión), como el frontal original.
 //  · LPF con ley invertida: OFF en las 7h y justo después la cutoff MÁS alta
@@ -48,10 +55,10 @@ enum ParamID {
   P_HF_BELL     = 23,  // 0 = shelf, 1 = bell (Q 1.0)
   P_HMF_GAIN    = 24,
   P_HMF_FREQ    = 25,  // 600..7000 Hz
-  P_HMF_Q       = 26,  // 0.5..3.0 (GUI: 3 a la izquierda)
+  P_HMF_Q       = 26,  // param 0.5..4.0 (GUI: 4 al fondo izq.; el "3" pintado es fachada)
   P_LMF_GAIN    = 27,
   P_LMF_FREQ    = 28,  // 200..2500 Hz
-  P_LMF_Q       = 29,  // 0.5..3.0 (GUI: 3 a la izquierda)
+  P_LMF_Q       = 29,  // param 0.5..4.0 (igual que HMF Q)
   P_LF_GAIN     = 30,
   P_LF_FREQ     = 31,  // 30..450 Hz
   P_LF_BELL     = 32,  // 0 = shelf, 1 = bell (Q 1.7)
@@ -126,11 +133,13 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
                                   // 12 h (regla del titular: toda la EQ a las 12 h, §42).
                                   // Antes 2050 = centro log, que caia a las 12 h con la ley
                                   // log pero no con la ley a trozos.  §43
-  { "HMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
+  { "HMF Q",             0.5,    4.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP).
+                                  // Max 4.0 = Q real maxima de la mesa (S2 Revival, F6.4):
+                                  // el dial la alcanza al fondo (7h, pintada "3").
   { "LMF Gain",        -18.0,   18.0,   0.0, false },
   { "LMF Freq",        200.0, 2500.0, 1000.0, false },  // 1 kHz = cifra serigrafiada a las
                                   // 12 h (regla de la EQ, §42).  Antes 707 = centro log.
-  { "LMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
+  { "LMF Q",             0.5,    4.0,   1.5,  false },  // idem HMF Q (F6.4): param 0.5..4.
   { "LF Gain",         -18.0,   18.0,   0.0, false },
   { "LF Freq",          30.0,  450.0, 200.0, false },   // 200 Hz = cifra serigrafiada a las
                                   // 12 h (regla de la EQ, §42).  Antes 116 = centro log.

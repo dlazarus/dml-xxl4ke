@@ -277,6 +277,9 @@ static inline double eqBwLaw() {
   return v;
 }
 // Techo de campana según Q (Rev.4): 15 dB en la Q mínima -> full en la Q máxima.
+// F6.4 (sesion 13): el recorrido Q va 0.5..4.0 (param; el dial satura en 3) => 15 dB en
+// Q 0.5 y 18 dB en Q 4, que es la Q maxima REAL de la mesa (S2 Revival "0.5 to 4") y la
+// "highest Q" del memo Rev.4.  Con el max viejo (3.0) el 18 caia en las 5 h del dial.
 // Con qVar=false (LF/HF bell, Q fija) o ley apagada, techo plano = full.
 // Duracion de la RAMPA DE LA DINAMICA (boton DYN IN): el make-up y la GR se van cruzando
 // en vez de desaparecer de golpe (medido +14.1 dB de click al sacar la dinamica).

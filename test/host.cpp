@@ -370,7 +370,9 @@ int main(int argc, char **argv) {
   prm->value_to_text(p, P_OS, 1.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "OS x4 On"), "value_to_text OS On");
   prm->value_to_text(p, P_HMF_Q, 3.0, buf, sizeof buf);
-  CHECK(!strcmp(buf, "Q 3.00"), "value_to_text hmf Q 3.00 (techo original)");
+  CHECK(!strcmp(buf, "Q 3.00"), "value_to_text hmf Q 3.00 (cifra pintada; tope real Q 4, F6.4)");
+  prm->value_to_text(p, P_HMF_Q, 4.0, buf, sizeof buf);
+  CHECK(!strcmp(buf, "Q 4.00"), "value_to_text hmf Q 4.00 (tope real de la mesa, F6.4)");
 
   // text_to_value
   double tv = 0;
@@ -382,7 +384,8 @@ int main(int argc, char **argv) {
   // topes del frontal de consola: HF <= 16 k, HMF <= 7 k, LMF 200..2500, LF >= 30
   CHECK(!prm->text_to_value(p, P_HF_FREQ, "18 kHz", &tv), "HF 18 kHz fuera de rango (max 16 k)");
   CHECK(!prm->text_to_value(p, P_HMF_FREQ, "9 kHz", &tv), "HMF 9 kHz fuera de rango (max 7 k)");
-  CHECK(!prm->text_to_value(p, P_HMF_Q, "4.5", &tv), "Q 4.5 fuera de rango (max 3)");
+  CHECK(prm->text_to_value(p, P_HMF_Q, "4", &tv) && tv == 4.0, "text_to_value Q 4 = param max (F6.4)");
+  CHECK(!prm->text_to_value(p, P_HMF_Q, "4.5", &tv), "Q 4.5 fuera de rango (max 4)");
 
   // state round-trip
   {

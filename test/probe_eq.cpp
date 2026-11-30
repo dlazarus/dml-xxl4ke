@@ -1,6 +1,6 @@
 // probe_eq — EQ '242 Rev.4 del XXL 4k E (ESPEC §10 + CIRCUITO §11.1).
 // Targets del memorando SSL (15-Nov-1985): techos shelf ±15 / bell ±18;
-// Q bell HF 1.0 / LF 1.7; medios Q 0.5–4.5; picos de bell exactos en f0.
+// Q bell HF 1.0 / LF 1.7; medios Q 0.5–4.0 (param; serigrafía 3, F6.4); picos bell en f0.
 #include "dsp.h"
 #include <cstdio>
 #include <cmath>
@@ -99,7 +99,7 @@ int main() {
     e.upd();
     CHECK(std::fabs(e.mag(3000) - 12.0) < 0.3, "HMF +12 @3k Q1.4 pico", e.mag(3000), 12, 0.3);
     Eq e2 = e;
-    e2.hmf.q = 3.0; e2.upd();     // techo de Q = 3.0 (frontral original; sesion 3)
+    e2.hmf.q = 3.0; e2.upd();     // Q serigrafiada 3; techo real 4 (F6.4); techo 17.1 dB
     CHECK(std::fabs(e2.mag(3000) - 12.0) < 0.3, "HMF Q3.0 pico sigue en 12 dB", e2.mag(3000), 12, 0.3);
     // el ancho de banda estrecha con Q: en f0(1+1/2Q)=3500 Hz, Q3.0 cae muy
     // por debajo del pico y mas de lo que cae Q1.4 (la banda se estrecha)
@@ -153,19 +153,23 @@ int main() {
       e.hmf.qVar = true; e.upd(); return e;
     };
     double c1 = band(0.5, 18).mag(1000), c2 = band(1.75, 18).mag(1000), c3 = band(3.0, 18).mag(1000);
+    double c4 = band(4.0, 18).mag(1000);
     CHECK(std::fabs(c1 - 15.0) < 0.3, "HMF Q0.5 (banda ancha): techo +15 dB (Rev.4)", c1, 15.0, 0.3);
     // (1.75 ya NO es las 12 h: con TAP_QMAP las 12 h son Q 1.5 -- probe_dials)
-    CHECK(std::fabs(c2 - 16.5) < 0.3, "HMF Q1.75: techo +16.5 dB (interpolado)", c2, 16.5, 0.3);
-    CHECK(std::fabs(c3 - 18.0) < 0.3, "HMF Q3.0 (banda estreta): techo +18 dB", c3, 18.0, 0.3);
+    // F6.4 (sesion 13): el techo 15->18 se interpola en el Q REAL de la mesa 0.5..4
+    // (S2 Revival "0.5 to 4"; el memo dice 18 dB en la Q MAXIMA = 4, no en la pintada 3).
+    CHECK(std::fabs(c2 - 16.07) < 0.3, "HMF Q1.75: techo +16.1 dB (interpolado 0.5..4)", c2, 16.07, 0.3);
+    CHECK(std::fabs(c3 - 17.14) < 0.3, "HMF Q3.0: techo +17.1 dB (interpolado; tope pintado, no real)", c3, 17.14, 0.3);
+    CHECK(std::fabs(c4 - 18.0) < 0.3, "HMF Q4.0 (tope REAL de la mesa, F6.4): techo +18 dB", c4, 18.0, 0.3);
     // monotono y acotado en todo el recorrido
     double worstMono = 0, prev = 0; bool first = true;
-    for (double q = 0.5; q <= 3.0001; q += 0.05) {
+    for (double q = 0.5; q <= 4.0001; q += 0.05) {
       double c = band(q, 18).mag(1000);
       if (c < 14.99 || c > 18.01) worstMono = 100;
       if (!first && c < prev - 1e-9) worstMono = std::max(worstMono, prev - c);
       prev = c; first = false;
     }
-    CHECK(worstMono < 1e-6, "techo monotono creciente con Q en 0.5..3.0", worstMono, 0, 1e-6);
+    CHECK(worstMono < 1e-6, "techo monotono creciente con Q en 0.5..4.0", worstMono, 0, 1e-6);
     // el recorte es SIMETRICO: -18 pedido cae al mismo techo negativo
     double dn = band(0.5, -18).mag(1000);
     CHECK(std::fabs(dn + 15.0) < 0.3, "HMF Q0.5 corte: techo -15 dB (espejo)", dn, -15.0, 0.3);
@@ -188,7 +192,10 @@ int main() {
     CHECK(std::fabs(m - 15.0) < 0.3, "DSP: HMF Q0.5 +18 pedido -> 15 dB real", m, 15.0, 0.3);
     v[P_HMF_Q] = 3.0; d.refresh(v);
     d.ch[0].hmf.bq.response(1000, 44100, &m, &ph);
-    CHECK(std::fabs(m - 18.0) < 0.3, "DSP: HMF Q3.0 +18 pedido -> 18 dB real", m, 18.0, 0.3);
+    CHECK(std::fabs(m - 17.14) < 0.3, "DSP: HMF Q3.0 +18 pedido -> 17.1 dB real (F6.4)", m, 17.14, 0.3);
+    v[P_HMF_Q] = 4.0; d.refresh(v);        // tope REAL de la mesa = fondo del pote (7 h)
+    d.ch[0].hmf.bq.response(1000, 44100, &m, &ph);
+    CHECK(std::fabs(m - 18.0) < 0.3, "DSP: HMF Q4.0 +18 pedido -> 18 dB real", m, 18.0, 0.3);
   }
 
   // ---- SESION 5: contra las CURVAS TRAZADAS del '242 (proxy publico) -------------
@@ -197,7 +204,8 @@ int main() {
   // trazar la curva pixel a pixel y normalizarla a SU PROPIO pico/meseta (test/ref/
   // bx242_fit.py): asi se compara la FORMA (ancho de banda), no la ley del dial de bx,
   // que pasa el pote ~1.5-4 dB por encima.  Nosotros respetamos el techo del memo
-  // Rev.4 (shelf +-15 / bell +-18) y el de la serigrafia (Q max 3.0).
+  // Rev.4 (shelf +-15 / bell +-18) y el Q max REAL de la mesa (F6.4: param 4.0; 3 solo
+  // en la serigrafia).
   auto bwDb = [](Eq &e, double f0, double ref) {
     double pk = fabs(e.mag(f0)), lo = f0, hi = f0;
     double sgn = e.mag(f0) > 0 ? 1 : -1;
@@ -218,12 +226,18 @@ int main() {
     Eq e6; e6.hmf.gain = 6; e6.hmf.freq = 1000; e6.hmf.q = 0.5; e6.hmf.bell = true; e6.hmf.qVar = true; e6.upd();
     CHECK(fabs(bwDb(e6, 1000, 3.0) - 3.04) < 0.6, "REF HMF Q0.5 +6: ancho -3 dB (ref 3.04 oct)", bwDb(e6,1000,3.0), 3.04, 0.6);
     // ---- HMF "sharp" (serigrafia 3.0), -15 dB ---- ref: BW-3 0.35, BW-6 0.60
-    // OJO: su Q real equivale a ~4.5 (memo Rev.4); nuestro techo serigrafiado es 3.0,
+    // OJO: su Q real equivale a ~4.5 (memo Rev.4); nuestro tope real es Q 4 (F6.4),
     // asi que admitimos banda algo mas ancha que la referencia.
     Eq es; es.hmf.gain = -15; es.hmf.freq = 1000; es.hmf.q = 3.0; es.hmf.bell = true; es.hmf.qVar = true; es.upd();
     double wS = bwDb(es, 1000, 3.0);
     CHECK(wS > 0.30 && wS < 1.00, "REF HMF sharp -15: ancho -3 dB en 0.30..1.00 (ref 0.35)", wS, 0.35, 0.65);
     CHECK(fabs(bwDb(es, 1000, 6.0) - 0.60) < 0.6, "REF HMF sharp -15: ancho -6 dB (~0.60 oct)", bwDb(es,1000,6.0), 0.60, 0.6);
+    // F6.4: Q 4 (tope real, alcanzable al fondo del pote y por host) ESTRECHA mas que Q 3
+    Eq e4s; e4s.hmf.gain = -15; e4s.hmf.freq = 1000; e4s.hmf.q = 4.0; e4s.hmf.bell = true;
+    e4s.hmf.qVar = true; e4s.upd();
+    double wS4 = bwDb(e4s, 1000, 3.0);
+    printf("    HMF sharp: BW-3 Q3.0=%.3f oct -> Q4.0=%.3f oct\n", wS, wS4);
+    CHECK(wS4 < wS - 0.02, "F6.4: Q4.0 banda mas estrecha que Q3.0", wS4, wS, 0.5);
     // ---- LMF 250 Hz Q ~1.1 ("medium"), -15 dB ---- ref: BW-3 1.27, BW-6 2.14
     Eq el; el.lmf.gain = -15; el.lmf.freq = 250; el.lmf.q = 1.1; el.lmf.bell = true; el.lmf.qVar = true; el.upd();
     CHECK(fabs(bwDb(el, 250, 3.0) - 1.27) < 0.5, "REF LMF Q1.1 -15: ancho -3 dB (ref 1.27 oct)", bwDb(el,250,3.0), 1.27, 0.5);

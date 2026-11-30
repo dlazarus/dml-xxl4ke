@@ -107,28 +107,40 @@ static void check7Marks(const char *name, int param, const double *V, const doub
 int main() {
   printf("== probe_dials :: leyes del puntero (valor <-> serigrafia) ==\n");
 
-  // ---- 1) Q: los 5 numeros del frontal, exactos (3·7h 2·10h30 1.5·12h 1·1h30 .5·5h)
+  // ---- 1) Q: ley de 6 puntos (F6.4, sesion 13): 4·7h 3·9h 2·10h30 1.5·12h 1·1h30 .5·5h.
+  // La serigrafia D_Q se queda con los 5 numeros de la UAD (3/2/1.5/1/.5): el "3" pintado
+  // a las 7h es FACHADA, como en la mesa real -- a las 7h el Q REAL es 4 (S2 Revival "0.5
+  // to 4") y el 3 real cae a las 9h, donde no hay numero pintado.  CALIBRACION §46.
   {
-    const double angs[5] = { -150.0, -45.0, 0.0, 45.0, 150.0 };
     double worst = 0;
-    for (int i = 0; i < 5; ++i) {
+    for (int i = 0; i < 6; ++i) {
       double n = qPos(QMAP_V[i]);
       if (std::fabs(n - QMAP_N[i]) > worst) worst = std::fabs(n - QMAP_N[i]);
-      printf("    Q %-4.1f -> n=%.4f  ang=%+7.2f deg (seri %s)\n", QMAP_V[i], n,
-             knobAngleN(n), i == 2 ? "las 12 h" : "");
+      printf("    Q %-4.1f -> n=%.4f  ang=%+7.2f deg%s\n", QMAP_V[i], n, knobAngleN(n),
+             i == 0 ? "  (minimo del pote: Q REAL 4; pintado '3')"
+                    : i == 1 ? "  (3 real: sin numero pintado)"
+                    : i == 3 ? "  (las 12 h)" : "");
     }
-    CHECK(worst < 1e-9, "Q: el puntero pisa los 5 numeros del frontal", worst, 0.0, 1e-9);
-    // y la serigrafia D_Q (la tabla que se PINTA) coincide con la ley
+    CHECK(worst < 1e-9, "Q: el puntero pisa los 6 puntos de la ley (4·7h 3·9h 2·10h30 1.5·12h 1·1h30 .5·5h)",
+          worst, 0.0, 1e-9);
+    // la serigrafia D_Q (la tabla que se PINTA) sigue con los 5 numeros de la UAD
     const KnobUI *kq = knobOf(P_HMF_Q);
     CHECK(kq && kq->taper == TAP_QMAP && kq->ticks == D_Q && kq->nticks == 5,
-          "Q HMF usa TAP_QMAP con la tabla D_Q de 5 puntos", kq ? kq->nticks : -1.0, 5.0, 0.0);
+          "Q HMF usa TAP_QMAP con la tabla D_Q de 5 puntos (serigrafia intacta)",
+          kq ? kq->nticks : -1.0, 5.0, 0.0);
     worst = 0;
-    if (kq) for (int t = 0; t < kq->nticks; ++t) {
-      double v = atof(kq->ticks[t].text);          // "3" "2" "1.5" "1" ".5"
+    if (kq) for (int t = 1; t < kq->nticks; ++t) {   // "2" "1.5" "1" ".5": pisan exacto
+      double v = atof(kq->ticks[t].text);
       double err = std::fabs(knobPos(v, *kq) - kq->ticks[t].n);
       if (err > worst) worst = err;
     }
-    CHECK(worst < 1e-9, "Q: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    CHECK(worst < 1e-9, "Q: los numeros pintados 2/1.5/1/.5 pisan su posicion", worst, 0.0, 1e-9);
+    // DESVIO conocido y QUERIDO: el "3" pintado a las 7h vale en realidad 4; el 3 cae a
+    // las 9h.  Se comprueba aqui para que no se cuele como bug de la ley (es F6.4).
+    CHECK(kq && std::fabs(knobVal(0.0, *kq) - 4.0) < 1e-12 &&
+          std::fabs(knobPos(3.0, *kq) - 0.20) < 1e-12,
+          "Q: fondo del pote (7h, pintado '3') = Q REAL 4; el 3 cae a las 9h",
+          kq ? knobVal(0.0, *kq) : 0.0, 4.0, 1e-9);
     CHECK(std::fabs(qPos(1.5) - 0.5) < 1e-12 && std::fabs(knobAngleN(0.5)) < 1e-12,
           "Q 1.5 = las 12 h (angulo 0)", knobAngle(1.5, *kq), 0.0, 1e-9);
   }
@@ -164,7 +176,7 @@ int main() {
   // ---- 2) ida y vuelta valor <-> puntero, en todas las leyes (Q, MAP, LOG, LIN, INV)
   {
     double worstQ = 0, worstMap = 0, worstAll = 0;
-    for (double v = QMAP_V[4]; v <= QMAP_V[0] + 1e-12; v += 0.005)
+    for (double v = QMAP_V[5]; v <= QMAP_V[0] + 1e-12; v += 0.005)   // 0.5..4.0 (F6.4)
       if (std::fabs(qVal(qPos(v)) - v) > worstQ) worstQ = std::fabs(qVal(qPos(v)) - v);
     for (double n = 0; n <= 1.0 + 1e-12; n += 0.002)
       if (std::fabs(qPos(qVal(n)) - n) > worstQ) worstQ = std::fabs(qPos(qVal(n)) - n);

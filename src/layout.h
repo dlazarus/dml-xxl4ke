@@ -59,9 +59,13 @@ static inline double interpFwd(double v, const double *xs, const double *ys, int
 
 // F6.2 paso 4 (30-nov, titular): el Q del frontal UAD va 3(7h) 2(10h30) 1.5(12h)
 // 1(1h30) .5(5h) -- simetrico.  La ley lineal invertida vieja (0.5..3) no pasaba por
-// ahi (2 caia a las 11h, 1.5 a las 12h36).  TAP_QMAP = ley de puntero lineal a trozos
-// que PISA exactamente esos 5 puntos.  El VALOR del param (0.5..3, law del DSP) NO
-// cambia: es solo la curva angulo<->valor del mando (control/GUI).
+// ahi (2 caia a las 11h, 1.5 a las 12h36).  TAP_QMAP = ley de puntero lineal a trozos.
+// F6.4 (sesion 13, titular): la mesa real llega a Q 4 (S2 Revival "0.5 to 4") aunque el
+// frontal solo serigrafa hasta 3.  La LEY pasa a 6 puntos: 0.5..2 SIGUE intacta
+// (.5·5h, 1·1h30, 1.5·12h, 2·10h30) y la zona baja concentra el resto: 3 cae a las 9h
+// (sin numero pintado) y 4 al tope, a las 7h -- donde esta el "3" serigrafiado.  Eso es
+// la mesa de verdad: el frontal dice 3 y el fondo real del pote vale 4.  El param va
+// 0.5..4.0 (params.h); el techo de campana (Rev.4 15->18 dB) se interpola en 0.5..4.
 // Interpolación lineal a trozos para mandos cuyo eje va AL REVÉS: la tabla de valores
 // V es DECRECIENTE mientras las posiciones N crecen (Q: 3(7h)…0.5(5h); THRESHOLD:
 // +10 VU(7h)…-20 VU(5h)).  OJO con la condición de entrada del tramo: hay que entrar
@@ -84,10 +88,10 @@ static inline double decVal(double p, const double *V, const double *N, int n) {
   return V[n - 1];
 }
 
-static const double QMAP_V[5] = { 3.0, 2.0, 1.5, 1.0, 0.5 };   // decreciente
-static const double QMAP_N[5] = { 0.0, 0.35, 0.50, 0.65, 1.0 };
-static inline double qPos(double v) { return decPos(v, QMAP_V, QMAP_N, 5); }
-static inline double qVal(double n) { return decVal(n, QMAP_V, QMAP_N, 5); }
+static const double QMAP_V[6] = { 4.0, 3.0, 2.0, 1.5, 1.0, 0.5 };  // decreciente (F6.4)
+static const double QMAP_N[6] = { 0.0, 0.20, 0.35, 0.50, 0.65, 1.0 };
+static inline double qPos(double v) { return decPos(v, QMAP_V, QMAP_N, 6); }
+static inline double qVal(double n) { return decVal(n, QMAP_V, QMAP_N, 6); }
 
 struct KnobUI {
   int param;
@@ -387,9 +391,12 @@ static const DialTick D_HFF[] = {                                     {"1.5", 0.
                                     {"14", 0.8000},
                                     {"16", 1.0000} };
 
-// Q INVERTIDO (3 en las 7 h, 0.5 en las 5 h) - techo 3.0.  F6.2 paso 4 (30-nov):
-// posiciones simetricas de la referencia UAD 3/2/1.5/1/.5 = 7h/10h30/12h/1h30/5h;
-// el puntero usa TAP_QMAP para pasar exacto por estos 5 puntos.
+// Q INVERTIDO -- SERIGRAFIA intacta (referencia UAD: 3/2/1.5/1/.5 = 7h/10h30/12h/1h30/5h).
+// F6.2 paso 4 (30-nov): el puntero pasaba exacto por esos 5 puntos (ley de 5).
+// F6.4 (sesion 13): la LEY pasa a 6 puntos -- 4(7h) 3(9h) 2(10h30) 1.5(12h) 1(1h30) .5(5h)
+// -- y la serigrafia NO se toca: el "3" pintado a las 7h queda como fachada (a las 7h el
+// Q REAL es 4, como en la mesa, que serigrafa 3 y electricamente llega a 4; el 3 real cae
+// a las 9h, sin numero pintado).  El "2", "1.5", "1" y ".5" siguen pisando su cifra exacta.
 static const DialTick D_Q[] = {                                     {"3", 0.0000},
                                     {"2", 0.3500},
                                     {"1.5", 0.5000},

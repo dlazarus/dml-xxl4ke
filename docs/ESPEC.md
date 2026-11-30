@@ -41,16 +41,21 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 |---|---|---|---|
 | HF GAIN / FREQ | ±15 dB shelf / ±18 bell · **1.5–16 kHz** · serigrafía **1.5/2/5/8/10/14/16** | 0 · **8 kHz** (cifra de las 12 h) | **roja** |
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
-| HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · serigrafía **.6/.8/1.5/3/4.5/6/7** · Q **0.5–3** | 0 · **3 kHz** (cifra de las 12 h) · **1.5** | **verde** |
-| LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · serigrafía **.2/.3/.8/1/1.5/2/2.5** · Q **0.5–3** | 0 · **1 kHz** (cifra de las 12 h) · **1.5** | **azul** |
+| HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · serigrafía **.6/.8/1.5/3/4.5/6/7** · Q **0.5–4** (serig. 3, §2.2) | 0 · **3 kHz** (cifra de las 12 h) · **1.5** | **verde** |
+| LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · serigrafía **.2/.3/.8/1/1.5/2/2.5** · Q **0.5–4** (serig. 3, §2.2) | 0 · **1 kHz** (cifra de las 12 h) · **1.5** | **azul** |
 | LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** · serigrafía **30/50/100/200/300/400/450** | 0 · **200 Hz** (cifra de las 12 h) | **gris** |
 | LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
 
 **Disposición de cada banda = la de la consola**: GANANCIA a la izquierda,
 FRECUENCIA a la derecha y **Q debajo de la ganancia** (columnas fijas por banda).
-El dial de Q va **invertido** como en la mesa (3 a las 7 h → 0.5 a las 5 h) y su
-techo es **Q = 3**: el frontal del '242 no pasa de 3, y por ahí iba la queja de
-"EQ demasiado agresiva".
+El dial de Q va **invertido** como en la mesa (fondo izquierdo = Q máximo) y su
+techo REAL es **Q = 4** (S2 Revival 4000 E: HMF/LMF "Q 0.5 to 4"), aunque la
+serigrafía solo llegue a 3 — **como en la mesa de verdad, que serigrafa 3 y
+eléctricamente llega a 4**. La ley de puntero tiene **6 puntos** (F6.4, sesión 13,
+CALIBRACIÓN §46): 0.5·5h, 1·1h30, 1.5·12 h (default), 2·10h30 **sin cambios**, y abajo
+3·**9h** (sin número pintado) y 4·**7h** (donde se pinta el "3", fachada). El param
+va **0.5..4.0**; el techo de campana (Rev.4) interpola 15 dB en Q 0.5 → **18 dB en
+Q 4** (antes 18 caía en 3.0).
 
 *(rangos y Q = memorando SSL 82E242 **Rev.4** del 15-Nov-1985, fuente primaria en
 `docs/sch/ssl_82E242_eco.pdf`, transcrito en CIRCUITO §11.1; el techo en modo shelf es
@@ -97,10 +102,10 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 22 | HF Bell | 0 = shelf, 1 = bell | 0 |
 | 23 | HMF Gain | ±18 dB | 0 |
 | 24 | HMF Freq | **600..7000 Hz** · `TAP_MAP` con las 7 cifras | **3000** (cifra serigrafiada a las 12 h; antes 2050 = centro log) |
-| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
+| 25 | HMF Q | **0.5..4** (dial invertido: 4 al fondo izq.; TAP_QMAP de 6 puntos: 4·7h 3·9h 2·10h30 1.5·12h 1·1h30 .5·5h; el "3" pintado es fachada) | **1.5** (las 12 h) |
 | 26 | LMF Gain | ±18 dB | 0 |
 | 27 | LMF Freq | **200..2500 Hz** · `TAP_MAP` con las 7 cifras | **1000** (cifra serigrafiada a las 12 h; antes 707 = centro log) |
-| 28 | LMF Q | **0.5..3** (dial invertido; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
+| 28 | LMF Q | **0.5..4** (dial invertido; TAP_QMAP de 6 puntos, igual que HMF Q) | **1.5** (las 12 h) |
 | 29 | LF Gain | ±15 dB (shelf) | 0 |
 | 30 | LF Freq | **30..450 Hz** · `TAP_MAP` con las 7 cifras | **200** (cifra serigrafiada a las 12 h; antes 116 = centro log) |
 | 31 | LF Bell | 0 = shelf, 1 = bell | 0 |
@@ -296,8 +301,9 @@ DRIVE se apaga llevando el pote a 0 — la posición OFF es el tope izquierdo.
 
 Rangos de frecuencia EQ = **los que imprime el frontal de consola**, no las
 esquinas del potenciómetro interno: LF 30–450, LMF 200–2500, HMF 600–7000,
-HF 1500–16000 Hz. Techo de **Q = 3.0** (el dial del '242 no pasa de 3; por
-encima una bell se convierte en silbido).
+HF 1500–16000 Hz. Techo REAL de **Q = 4.0** en el param (F6.4, sesión 13: S2 Revival
+"Q 0.5 to 4"; el frontal serigrafa 3 y en la mesa real el fondo del pote vale 4 —
+CALIBRACIÓN §46); por encima de 4 una bell se convierte en silbido.
 
 **Orden de los filtros en el panel 1**: **HPF a la izquierda, LPF a la derecha**,
 como en el frontal de consola (`PA.png`: `Hz ↑HPF` en la columna izquierda,
@@ -307,7 +313,7 @@ corrigió a este orden; es solo geometría (`PC_L/PC_R` en la tabla `KNOBS` de
 no cambian.
 
 Leyes de dial (display ≠ valor interno; `layout.h`, `TAP_*`): THRESHOLD y Q van
-**invertidos** como en la mesa (+10 dB y Q 3 a la izquierda) y los dos con ley a trozos
+**invertidos** como en la mesa (+10 dB y Q máximo a la izquierda) y los dos con ley a trozos
 que pisa su serigrafía (`TAP_MAPDEC` el THRESHOLD, `TAP_QMAP` el Q — ambas con la tabla
 de valores **decreciente**, `decPos/decVal`); LPF igual con la
 cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que
