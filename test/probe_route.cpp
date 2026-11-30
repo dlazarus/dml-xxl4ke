@@ -131,6 +131,23 @@ int main() {
     double want = -3.0 - 6.8 + MK - 1.93 + 18.0;
     CHECK(std::fabs(o - want) < 1.0, "FLT to IN: filtro antes de todo", o, want, 1.0);
   }
+  // EQ SC + FLT SC a la vez (S2/S5: "if both, the Filters precede the EQ"; orden
+  //   FLT->EQ en scOf, sesion 13, CALIBRACION 47).  El key ve la senal filtrada por el HPF
+  //   (fc=100: -6.8 dB -> -9.8) y DESPUES por la bell LF +18 (techo 18, Q fija) = +8.2 dBFS:
+  //   x = 8.2 + 12 = +20.2 (lineal) -> GR = 0.875*20.2 = 17.68.  Los dos fuera del audio:
+  //   out = -3 + MK - 17.68 (MK=0 aqui: thr +6 VU, por encima de la referencia; la misma
+  //   rodela que en los casos de arriba).  El check discrimina que AMBAS etapas esten en el
+  //   key (sin EQ: GR 1.93 -> out ~16 dB mas alto; sin FLT: GR 23.6 -> out ~6 dB mas bajo)
+  //   y que ninguna toque el audio.  Medido: ~0.5 dB de mas de GR por el ripple RMS del
+  //   detector con tono a 80 Hz (igual que en "FLT to SC").  (El ORDEN en si no es medible
+  //   por nivel: etapas LTI en cascada conmutan; se corrige por fidelidad a la mesa.)
+  {
+    base(); pv[P_DYN_TO] = 0; pv[P_HPF] = 0.5; pv[P_FLT_SC] = 1; pv[P_EQ_SC] = 1;
+    double o = out80();
+    double want = -3.0 + MK - 17.68;
+    CHECK(std::fabs(o - want) < 1.2, "EQ SC + FLT SC: key = HPF luego bell, audio recta",
+          o, want, 1.2);
+  }
   // Medidor: DYN_TO=DYN regimen -> GR = (1-1/8)*( -3+12 ) = 7.875
   {
     base(); pv[P_DYN_TO] = 0;

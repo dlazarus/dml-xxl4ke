@@ -531,6 +531,10 @@ por defecto `IN → DYN → EQ → FLT → OUT` (coherente con S6/S7/S8/S2).
 camino de audio y alimenta el sidechain (excluye `PRE DYN`).
 `FLT`: viaja con el EQ por defecto; `FILTERS TO INPUT` ⇒ filtros justo tras `IN`
 (pre-dinámica), `FLT DYN SC` ⇒ filtros al sidechain (anula `TO INPUT`, como en la mesa).
+Con `EQ DYN SC` **y** `FLT DYN SC` a la vez, los filtros **preceden a la EQ** en el camino
+de key (S2/S5: *"if both, the Filters precede the EQ"*; corregido en sesión 13, CALIBRACIÓN
+§47 — al ser etapas lineales conmutan en nivel: el orden es fidelidad semántica, sin efecto
+audible; `probe_route` verifica que ambas etapas están en el key y ninguna en el audio).
 Si ningún bloque está "in", la señal pasa recta (bypass de sección), con rampa ~2 ms.
 `POWER` off = bypass global puro (sin drive, sin dinámica, sin EQ; fader y Ø sí actúan).
 

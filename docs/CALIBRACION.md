@@ -2157,3 +2157,26 @@ La serigrafía `D_Q` **no cambia una coma** (UAD: 3/2/1.5/1/.5). El «3» de las
 - **GUI: cero cambios**. Audio: solo afecta a Q>3 (antes inalcanzable) y al escalado
   15→18 (para un Q dado <4 el techo queda algo más bajo que antes: Q3 17.1 vs 18).
   Batería 19/19 + host + RT 39/39 byte-idéntico; install hash único.
+
+---
+
+## 47. Orden EQ/FLT en el sidechain cuando ambos van al SC (sesión 13)
+
+Hallazgo al explicar el ruteo al titular: con `EQ DYN SC` + `FLT DYN SC` a la vez, nuestro
+`scOf()` (dsp.h) aplicaba **EQ→FLT**, y las fuentes dicen lo contrario — S2 Revival / S5
+XLogic: *"Filters and/or EQ can be assigned to the side-chain; if both, the **Filters
+precede the EQ**"*.
+
+- **Corregido**: `scOf` aplica ahora **FLT→EQ**.
+- **Honestidad física**: ambas etapas del key son LTI en cascada → conmutan (transferencia
+  idéntica); el cambio **no altera el sonido**. Se corrige para que el código diga lo que
+  dicen los manuales de la mesa.
+- `probe_route` (check nuevo): senoidal 80 Hz a −3 dBFS con HPF fc=100 **al SC** y LF bell
+  +18 **al SC** ⇒ el key ve −6.8 dB (HPF) → +18 dB (bell, Q fija, techo 18) = **+8.2 dBFS**;
+  x = +20.2 (lineal) → GR = 0.875·20.2 = **17.68**; audio recta (ambos fuera, MK = 0 porque
+  el umbral +6 VU queda por encima de la referencia): out = −3 + MK − 17.68.  Medido −21.2
+  (≈0.5 dB de GR extra por el ripple RMS del detector con tono a 80 Hz, el mismo sesgo que
+  en «FLT to SC»).  El check discrimina que **ambas** etapas estén en el key (sin EQ: GR
+  1.93 → out ~16 dB más alto; sin FLT: GR 23.6 → out ~6 dB más bajo) y que ninguna toque el
+  audio.  El ORDEN en sí no es medible por nivel (conmutatividad LTI): se vigila la
+  presencia y se documenta el orden.

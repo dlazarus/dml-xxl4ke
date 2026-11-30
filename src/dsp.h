@@ -1484,9 +1484,14 @@ struct XxlDSP {
       double g0 = 0, g1 = 0;
       auto scOf = [&](double v, double a, XxlChannel &c) {
         if (eqSc || fltSc) {
+          // Orden del camino de key con AMBOS asignados al SC: los filtros ANTES que la
+          // EQ (S2 Revival / S5 XLogic: "Filters and/or EQ can be assigned to the
+          // side-chain; if both, the Filters precede the EQ").  Antes iba al reves
+          // (EQ->FLT, sesion 13, CALIBRACION 47).  Ojo: ambas etapas son LTI y conmutan
+          // en nivel -- el orden no cambia el sonido; es fidelidad a la mesa.
           double t = v;
-          if (eqSc) t = c.eqS(t);
           if (fltSc) t = c.fltS(t);
+          if (eqSc) t = c.eqS(t);
           return t;
         }
         return a;   // tap en la posicion de la dinamica
