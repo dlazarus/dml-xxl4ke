@@ -169,8 +169,9 @@ Evidencia y tablas en `docs/CALIBRACION.md` §10 y `test/ref/README.md`.  Reglas
    **F6.7 (sesión 13) — hombro de overshoot/undershoot**: además de eso, la traza LF (S12)
    muestra un hombro de signo contrario a la ganancia (−0.7…+0.9 dB) alrededor de 2.4–3·fc.
    Modelado como peaking en serie (Q 1, −0.05·gain en 2.4·fc; HF espejo en fc/2.4): rms
-   0.37→0.25 / 0.52→0.39 dB.  A/B `XXL_EQ_SHELF_OS=<frac>` (0…0.2); **defecto 0 (OFF)**
-   hasta la audición del titular.  Detalle y checks: CALIBRACIÓN §48.
+   0.37→0.25 / 0.52→0.39 dB.  A/B `XXL_EQ_SHELF_OS=<frac>` (0…0.2); **defecto 0.05 = CON
+   hombro, aprobado en vivo por el titular (sesión 13)**; `=0` = estante 1er orden puro.  
+   Detalle, criterio de fidelidad y checks: CALIBRACIÓN §48.
    **Corrección (sesión 9, 29‑nov): la atribución a T13 era errónea.**  T13 «HF FILTER» es
    el **LPF del canal** (2º orden, 12 dB/oct, 3k–16k; SSL llama "HF filter" al pasabajo) y
    **ya está modelado** — es nuestro LPF, con la posición correcta detrás del EQ y su

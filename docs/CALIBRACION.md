@@ -2213,9 +2213,18 @@ sesga la meseta ~0.4 dB dentro de la zona de transición del propio estante (inc
 ajuste).  **HF**: sin traza útil (ley del dial de bx, §24.3); espejo por simetría, anotado
 como supuesto.
 
-**A/B**: `XXL_EQ_SHELF_OS=<frac>` (0…0.2).  **Defecto actual = 0 (OFF)**: el sonido aprobado
-no cambia; se pasará a 0.05 cuando el titular lo apruebe de oído en REAPER (`XXL_EQ_SHELF_OS=0.05
-./ab.sh`).  Checks nuevos en `probe_eq` (en ambos modos): con OS=0 la etapa es identidad
-exacta; con OS=0.05 el hombro pisa −0.75 dB en 2.4·fc (LF boost), +0.75 espejo (corte), −0.75
-en fc/2.4 (HF), mesetas ~intactas (tol 0.5) y BELL sin tocar.  Batería completa verde en los
-dos modos + host + RT 39/39 byte-idéntico.
+**A/B**: `XXL_EQ_SHELF_OS=<frac>` (0…0.2).  **DEFECTO = 0.05 (CON hombro) — aprobado en vivo
+por el titular el 2‑dic (sesión 13) tras oirlo en REAPER con `XXL_EQ_SHELF_OS=0.05 ./ab.sh`**.
+`XXL_EQ_SHELF_OS=0` recupera el estante de 1er orden puro (el comportamiento aprobado en F5).
+Criterio de fidelidad que decidió el cambio: el hombro es lo que muestran **la única curva
+medida del '242** (traza bx242, S12) y el **manual de consola S6** (estantes 12 dB/oct = red
+de 2º orden, que es la clase de red con rodilla real); el memo Rev.4 (1er orden) describe la
+pendiente, no la forma junto a la rodilla, y está en conflicto documentado con S6 (§8).  La
+cautela sigue de pie: la traza es un proxy y el conflicto 6 vs 12 dB/oct solo lo cerraría el
+esquema a nivel de circuito.
+
+Checks nuevos en `probe_eq` (se ejecutan solos según el modo): con OS=0 la etapa es
+identidad exacta; con el defecto 0.05 el hombro pisa −0.75 dB en 2.4·fc (LF boost), +0.75
+espejo (corte), −0.75 en fc/2.4 (HF), mesetas ~intactas (tol 0.5) y BELL sin tocar.  Batería
+completa verde en defecto (con hombro) **y** con `XXL_EQ_SHELF_OS=0` (viejo) + host + RT
+39/39 byte-idéntico + install hash único.

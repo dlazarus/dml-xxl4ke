@@ -205,11 +205,15 @@ static inline double eqShelfK() {
 // (HF), con ganancia -FRAC*gain (FRAC 0.05 -> -/+0.75 dB con pote a 15).  rms contra la
 // traza: boost 0.37->0.25 dB, cut 0.52->0.39 dB (max desvio en la zona de esquina 0.6 dB).
 // El HF no tiene traza util (la ley del dial de bx difiere, sesion 9): espejo por simetria,
-// anotado como supuesto.  A/B por oido: XXL_EQ_SHELF_OS=<frac> (0..0.2).  DEFECTO 0 = OFF
-// (el sonido aprobado); se pasara a 0.05 cuando el titular lo apruebe de oido.
+// anotado como supuesto.  A/B: XXL_EQ_SHELF_OS=<frac> (0..0.2); XXL_EQ_SHELF_OS=0 = estante
+// de 1er orden puro (el comportamiento aprobado en F5).  DEFECTO 0.05 = CON hombro: aprobado
+// en vivo por el titular el 2-dic (sesion 13) tras oirlo en REAPER.  Criterio de fidelidad
+// registrado: el hombro es lo que muestran la traza medida del '242 (S12) y el manual de
+// consola S6 (estantes 12 dB/oct = red de 2o orden); el memo Rev.4 (1er orden) describe la
+// pendiente, no la rodilla.  Ver CALIBRACION 48.
 static inline double eqShelfOs() {
   static const double v = [] {
-    double d = 0.0;
+    double d = 0.05;   // defecto: CON hombro (aprobado por el titular, sesion 13)
     if (const char *e = getenv("XXL_EQ_SHELF_OS")) { double x = atof(e); if (x >= 0.0 && x <= 0.2) d = x; }
     return d;
   }();
