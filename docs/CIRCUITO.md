@@ -301,7 +301,9 @@ múltiples canales.
 
 **`uad.webp` = UAD SSL 4000 E Channel Strip (SL678G)** — referencia de serigrafía y de
 agrupación de secciones: `LINE` (0, ±20, `FLIP`, `XFMR`, Ø rojo, `−20`), `MIC` (+20…+70,
-`OVERLOAD`), `DYNAMICS` (RATIO 1…∞ con marcas 1/2/4/8/20, THRESHOLD +10…−20, RELEASE
+`OVERLOAD`), `DYNAMICS` (RATIO 1…∞ con marcas **1/2/3/5/8/20/∞** —transcripción corregida el
+1‑dic mirando el recorte de `uad.webp` a 4×: antes estaba puesto 1/2/4/8/20; el «∞» ocupa
+las 5 h y el 20 las 3 h—, THRESHOLD +10…−20, RELEASE
 .1/1/4, rótulo vertical `F·A·T·K`, `LINK`; EXPAND THRESHOLD −30…+10, RANGE 0…40, RELEASE,
 `SELECT`, LEDs `EX G1 G2` 20/14/10/6/3, botones `DYN IN`/`EXP IN`/`CMP IN` con LED),
 `FILTERS` (`DYN SC`, HPF 20–350, LPF 3–12 kHz, posición `OUT`, `PRE DYN`), EQ con

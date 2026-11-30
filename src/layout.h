@@ -35,7 +35,8 @@ struct DialTick { const char *text; double n; };
 
 // Ley del eje (param → posición n del puntero). Además del barrido SSL
 // (min a las 7h, 0/centro arriba, max a las 5h) soporta:
-//   TAP_LOG    posición logarítmica (potes log reales: frecuencia, release, ratio)
+//   TAP_LOG    posición logarítmica (potes log reales: frecuencia, release)
+//   TAP_MAP    ley a trozos por la tabla (valores,n) del propio mando: HPF, LPF y RATIO
 //   TAP_INV    invertido: el máximo a las 7h y el mínimo a las 5h — THRESHOLD
 //              (+10 a la izquierda, −20 a la derecha = más compresión horarios)
 //              y Q (3 a la izquierda, 0.5 a la derecha, como los frontales
@@ -206,13 +207,20 @@ static const DialTick D_LPF[] = {                                     {"OUT", 0.
 static const double LPF_T[7] = { 0.0, 0.3042, 0.5077, 0.7436, 0.8556, 0.9226, 1.0 };
 static const double LPF_N[7] = { 0.0, 0.20,   0.35,   0.50,   0.65,   0.80,   1.0 };
 
-// RATIO 1..20 en ley log: pasos 1 2 4 8 16 como la mesa, fondo 20:1 (LIMIT)
+// RATIO (F6.2 paso 4, 1-dic: el titular dicta 1 2 3 5 8 20 «∞» y la foto de UAD lo
+// confirma; la tabla vieja 1/2/4/8/16/20 era ley LOG pura y el 20 caia a las 5 h).
+// Patron de 7 posiciones, el mismo de HPF/LPF: 1(7h) 2(9h) 3(10h30) 5(12h) 8(1h30)
+// 20(3h) ∞(5h).  El puntero usa TAP_MAP (RAT_V/RAT_N) para pisar exacto esas 7 cifras.
+// El «∞» del fondo = param RATIO_TOP (100:1, techo interno; ver params.h).
 static const DialTick D_RATIO[] = {                                     {"1", 0.0000},
-                                    {"2", 0.2314},
-                                    {"4", 0.4628},
-                                    {"8", 0.6941},
-                                    {"16", 0.9255},
-                                    {"20", 1.0000} };
+                                    {"2", 0.2000},
+                                    {"3", 0.3500},
+                                    {"5", 0.5000},
+                                    {"8", 0.6500},
+                                    {"20", 0.8000},
+                                    {"∞", 1.0000} };
+static const double RAT_V[7] = { 1.0,  2.0,  3.0,  5.0,  8.0,  20.0, RATIO_TOP };
+static const double RAT_N[7] = { 0.0,  0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 
 // THRESHOLD del compresor, serigrafiado en VU (0 VU = -18 dBFS), ley invertida
 static const DialTick D_THR[] = {                                     {"+10", 0.0000},
@@ -328,7 +336,8 @@ static const KnobUI KNOBS[] = {
   { P_LPF_D3,   PC_R(0), 133.5, 10, "/3",       KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
 
   // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
-  { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_LOG, D_RATIO, 6 },
+  { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_MAP, D_RATIO, 7,
+                7, RAT_V, RAT_N, 0.0 },
   { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
   { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
   { P_CMP_FATK, 12.0,    274.0, 10, "F.ATK",     KC_WHITE,  4, 11, TAP_LIN, nullptr, 0 },

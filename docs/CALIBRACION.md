@@ -1570,3 +1570,51 @@ raíz del repo, que `probe_fast`/`probe_demos` abren `build/xxl4ke.clap` y
 RT2 == RT1 byte a byte, `./build.sh install` con hash único
 (`b1658f13…` build == `~/.clap`); `gui_default.png` regenerado: los dos Q miran a las
 12 h sobre el «1.5».
+
+## 33. RATIO: cifras 1 2 3 5 8 20 «∞» y techo interno 100:1 (1-dic, F6.2 paso 4)
+
+El titular dicta las cifras del RATIO: **1, 2, 3, 5, 8, 20 y «8 tumbado» (∞)**.  Contra
+la referencia: recorte de `docs/ref/uad.webp` a 4x (zona `DYNAMICS`) confirma el patron
+de 7 posiciones, igual que HPF/LPF -- **1(7h) 2(9h) 3(10h30) 5(12h) 8(1h30) 20(3h)
+∞(5h)**.  Con la ley LOG vieja (1..20) el 20 caia a las **5 h** y el 8 rozaba las 2 h,
+asi que se pasa a **TAP_MAP** con `RAT_V = {1,2,3,5,8,20,100}` / `RAT_N =
+{0,.2,.35,.5,.65,.8,1}` (misma mecanica que HPF/LPF; `probe_dials` imprime la tabla:
+`Ratio : 1@-150 2@-90 3@-45 5@+0 8@+45 20@+90 ∞@+150`).
+
+**Hallazgo documentado**: la transcripcion que teniamos en CIRCUITO §9 decia «marcas
+1/2/4/8/20»; mirando el recorte son **1/2/3/5/8/20/∞**.  CIRCUITO corregido.
+
+**Que es el «∞» dentro del DSP.**  CIRCUITO §5 pide «tope horario = limitador
+verdadero», pero un param no puede valer infinito.  Se hace como con la puerta (su
+«∞:1» de S4/S5/S11 se modela con techo interno): **∞ = `RATIO_TOP` = 100:1**, y la ley
+SIGUE siendo `GR = (1 - 1/R) * f`, continua y monotona, sin mesetas.  Error frente al
+limitador ideal = 1 % del sobre-paso:
+
+| sobre-paso x | GR con 100:1 (nuestro ∞) | limitador ideal | error |
+|---|---|---|---|
+| 14 dB (medido en `probe_dyn_curve`) | 13,86 dB | 14,00 dB | 0,14 dB |
+| 40 dB | 39,60 dB | 40,00 dB | 0,40 dB |
+| 10 dB | 9,90 dB | 10,00 dB | 0,10 dB |
+
+Consecuencias: el **param pasa de 1..20 a 1..100** (host/automation; los estados viejos
+siguen validos -- el state guarda valores).  El **texto del host**: `20` ya NO dice
+`LIMIT` (dice `20.0 : 1`); `LIMIT` desde **50:1** (`RATIO_LIM_TXT`), y escribir
+`"inf"`/`"limit"` sigue dando el fondo del dial.  A/B por entorno:
+**`XXL_CMP_RATIO_TOP=20`** recupera el techo viejo (20:1 = LIMIT); `probe_dyn_curve` es
+consciente del modo (en legacy omite los checks del 100:1 y pisa INFO).
+
+**El glifo «∞» no existia en la GUI.**  `txt()` usa la API *toy* de cairo
+(`cairo_select_font_face("sans-serif")`), que selecciona UNA fuente y **no hace
+fallback de glifos**: en este equipo `fc-match sans-serif` = **Noto Sans**, que no trae
+U+221E, y la cifra salia como un toldo (□).  No depende de la fuente de la maquina:
+`txtInf()` en gui.cpp **dibuja el glifo** (dos arcos `cairo_arc` con `new_sub_path`,
+ancho 4·r, grosor 0.135·size) con la misma ancora y color que `txtA`; `txtTick()`
+dispatchea por el UTF-8 `E2 88 9E`.
+
+Verificacion (1-dic): build sin warnings; **19/19 probes TODO OK en el modo de defecto y
+con `XXL_CMP_RATIO_TOP=20`**; `clap_host_test` TODO OK (checks nuevos: `20.0 : 1`,
+fondo = `LIMIT`, `"inf"` = param max, `"20"` = 20:1); `roundtrip.sh` **39/39** con
+`P_RATIO = 64` (tramo ∞, fuera del rango viejo) y RT2 == RT1 byte a byte -- ademas
+`make_rt_rpp.py` ya resuelve constantes nombradas (`RATIO_TOP`) al leer params.h;
+`./build.sh install` hash unico (`2e727493…`); renders regenerados: el RATIO mira a las
+7 h (defecto 1:1) y sus 7 cifras quedan en su angulo.

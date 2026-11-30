@@ -350,8 +350,18 @@ int main(int argc, char **argv) {
   CHECK(!strcmp(buf, "OFF"), "value_to_text drive 0 = OFF");
   prm->value_to_text(p, P_RATIO, 4.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "4.0 : 1"), "value_to_text ratio 4.0 : 1");
+  // RATIO (F6.2 paso 4, 1-dic): el frontal marca 1 2 3 5 8 20 «∞»; 20 ya NO es LIMIT,
+  // el LIMIT/∞ es el fondo del dial (param 100 = techo interno; params.h RATIO_TOP).
   prm->value_to_text(p, P_RATIO, 20.0, buf, sizeof buf);
-  CHECK(!strcmp(buf, "LIMIT"), "value_to_text ratio LIMIT");
+  CHECK(!strcmp(buf, "20.0 : 1"), "value_to_text ratio 20.0 : 1 (ya no es LIMIT)");
+  prm->value_to_text(p, P_RATIO, PARAM_DEFS[P_RATIO].max, buf, sizeof buf);
+  CHECK(!strcmp(buf, "LIMIT"), "value_to_text ratio fondo de dial = LIMIT (∞)");
+  { double vv = -1;
+    CHECK(prm->text_to_value(p, P_RATIO, "inf", &vv) && vv == PARAM_DEFS[P_RATIO].max,
+          "text_to_value \"inf\" = fondo del dial (∞ = param max)"); }
+  { double vv = -1;
+    CHECK(prm->text_to_value(p, P_RATIO, "20", &vv) && vv == 20.0,
+          "text_to_value \"20\" = 20:1 (paso serigrafiado)"); }
   prm->value_to_text(p, P_DYN_TO, 1.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "E"), "value_to_text dyn to E");
   prm->value_to_text(p, P_HF_FREQ, 10000.0, buf, sizeof buf);

@@ -27,7 +27,8 @@ enum ParamID {
   P_LPF         = 3,   // 0 = OUT, 1 = 3 kHz (12 dB/oct; ley invertida)
   P_DYN_IN      = 4,   // 0/1 = compresor Y gate/expander en circuito
   P_DYN_TO      = 5,   // 0 = DYN, 1 = E (post-EQ), 2 = KEY
-  P_RATIO       = 6,   // 1..20 (>=16 ~ inf/lim)
+  P_RATIO       = 6,   // 1..100 (F6.2 paso 4, 1-dic): 1 = inactivo, 20 a las 3 h, el
+                       // tope del dial (las 5 h) es la SERIGRAFIA «∞» = limitador
   P_CMP_THR     = 7,   // -20..+10 dB (horario = más compresión)
   P_CMP_REL     = 8,   // 0.1..4 s (taper log)
   P_CMP_FATK    = 9,   // 0/1 fast attack 3 ms
@@ -69,6 +70,15 @@ struct ParamDef {
   bool stepped;
 };
 
+// RATIO (F6.2 paso 4, 1-dic): el frontal serigrafia 1 2 3 5 8 20 «∞».  Un param no
+// puede valer infinito, asi que «∞» = RATIO_TOP (100:1), el TECHO INTERNO del modelo --
+// igual que la puerta, cuyo «∞:1» (S4/S5/S11) se modela con techo (CIRCUITO §5).
+// Con 100:1 la GR se queda a 1 % del limitador ideal (a 40 dB de sobre-paso, 0,40 dB de
+// error; a 10 dB, 0,10 dB): continuo, monotono y sin meseta.
+// A/B: XXL_CMP_RATIO_TOP=20 recupera el techo viejo (20:1 = «LIMIT»).
+static const double RATIO_TOP = 100.0;      // valor interno que representa la «∞» del dial
+static const double RATIO_LIM_TXT = 50.0;   // desde ahi el texto del host ya dice LIMIT
+
 static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Input Trim",      -20.0,   20.0,   0.0, false },
   { "Drive",             0.0,    1.0,   0.0, false },   // 0 = OFF
@@ -76,7 +86,7 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "LPF Freq",          0.0,    1.0,   0.0, false },   // 0 = OUT (ley invertida)
   { "Dynamics In",       0.0,    1.0,   0.0, true  },   // comp + gate/exp a la vez
   { "Dynamics To",       0.0,    2.0,   0.0, true  },
-  { "Ratio",             1.0,   20.0,   1.0, false },   // dial al minimo = 1:1
+  { "Ratio",             1.0,  RATIO_TOP, 1.0, false }, // dial al minimo = 1:1; tope = «∞»
   // UMBRALES: el valor interno es dBFS, pero la serigrafia y el display del host
   // dan VU con la alinhacion de la mesa  0 dB VU = -18 dBFS  (SMPTE/EBU).  Es decir
   // dial "0" => -18 dBFS, dial "+10" => -8 dBFS, dial "-20" => -38 dBFS.  Sin este
@@ -154,7 +164,9 @@ static inline bool paramToText(int id, double v, char *buf, unsigned cap) {
     case P_DYN_IN:    onoff(v > 0.5); return true;
     case P_DYN_TO:    snprintf(buf, cap, "%s", v >= 1.5 ? "KEY" : (v >= 0.5 ? "E" : "DYN"));
                       return true;
-    case P_RATIO:     if (v >= 16.0) snprintf(buf, cap, "LIMIT");
+    case P_RATIO:     // «∞» es la serigrafia del ultimo tramo (3 h -> 5 h): a partir de
+                      // 50:1 la GR esta a <=2 % del limitador, y el dial ya dice «∞»
+                      if (v >= RATIO_LIM_TXT) snprintf(buf, cap, "LIMIT");
                       else snprintf(buf, cap, "%.1f : 1", v);
                       return true;
     case P_CMP_THR:   snprintf(buf, cap, "%+.1f dB VU", v + 18.0); return true;

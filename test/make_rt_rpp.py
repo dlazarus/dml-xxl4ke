@@ -29,14 +29,22 @@ def _cargar_params(ruta):
     assert sorted(por_id) == list(range(n)), 'ids no contiguos en params.h'
     cuerpo = txt[txt.index('PARAM_DEFS['):]
     cuerpo = cuerpo[cuerpo.index('{'):cuerpo.index('};')]
+    # constantes nombradas que puedan aparecer en las filas (p. ej. RATIO_TOP, la «∞»
+    # del dial del RATIO): se resuelven desde los `static const double X = v;` del propio
+    # params.h, si no la fila con simbolos seria ilegible para este parser
+    constes = {k: float(v) for k, v in
+               re.findall(r'static\s+const\s+double\s+([A-Z_][A-Z0-9_]*)\s*=\s*([0-9.]+)', txt)}
     defs = re.findall(r'\{\s*"([^"]*)"\s*,([^}]*)\}', cuerpo)
     assert len(defs) == n, f'PARAM_DEFS tiene {len(defs)} filas, se esperaban {n}'
     nombres, df = [], []
     for (nm, resto) in defs:
         nums = []
         for x in resto.split(','):
+            x = x.strip()
+            if x in constes:
+                nums.append(constes[x]); continue
             try:
-                nums.append(float(x.strip()))
+                nums.append(float(x))
             except ValueError:
                 pass
             if len(nums) == 3:      # min, max, def
@@ -56,7 +64,9 @@ VALS = {
     'P_TRIM': 1.75, 'P_DRIVE': 0.37, 'P_POWER': 1, 'P_OS': 1, 'P_POLARITY': 1,
     'P_FLT_IN': 1, 'P_HPF': 0.25, 'P_LPF': 0.75, 'P_FLT_SC': 1,
     'P_HPF_X3': 1, 'P_LPF_D3': 1,
-    'P_DYN_IN': 1, 'P_RATIO': 6.5, 'P_CMP_THR': -17.25, 'P_CMP_REL': 1.25,
+    # 64:1 ejercita el RATIO nuevo (F6.2 paso 4, 1-dic): por encima del 20 serigrafiado,
+    # en el tramo «∞» del dial (param 1..100; el texto del host ahi ya dice LIMIT)
+    'P_DYN_IN': 1, 'P_RATIO': 64.0, 'P_CMP_THR': -17.25, 'P_CMP_REL': 1.25,
     'P_CMP_FATK': 1, 'P_LINK': 1,
     'P_EXP_MODE': 1, 'P_EXP_THR': -27.5, 'P_EXP_RANGE': 22.5, 'P_EXP_REL': 0.75,
     'P_EXP_FATK': 1, 'P_DYN_TO': 1,

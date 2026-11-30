@@ -72,6 +72,37 @@ void txtA(cairo_t *cr, double x, double y, const char *s, double size, int align
   cairo_show_text(cr, s);
 }
 
+// El «8 tumbado» (∞ = U+221E) de la falda del RATIO.  La API toy de cairo selecciona una
+// sola fuente y NO hace fallback de glifos: en este equipo «sans-serif» resuelve Noto
+// Sans, que no trae U+221E, y el numero salia como un toldo (□).  Para no depender de la
+// fuente que haya en la maquina del usuario, el glifo se DIBUJA a mano: dos aros unidos,
+// con la misma ancora, tamano y color que txtA().
+static bool isInfGlyph(const char *s) {
+  return s && (unsigned char)s[0] == 0xE2 && (unsigned char)s[1] == 0x88 &&
+         (unsigned char)s[2] == 0x9E && s[3] == 0;
+}
+void txtInf(cairo_t *cr, double x, double y, double size, int align,
+            double r, double g, double b) {
+  double rad = size * 0.155;                 // radio de cada aro (tamaño ~ el de un digito)
+  double w = 4.0 * rad;                      // ancho total del glifo
+  double tx = x;
+  if (align == 0)      tx = x - w / 2.0;
+  else if (align > 0)  tx = x;
+  else                 tx = x - w;
+  cairo_set_source_rgb(cr, r, g, b);
+  cairo_set_line_width(cr, size * 0.135);
+  cairo_new_path(cr);
+  cairo_new_sub_path(cr); cairo_arc(cr, tx + rad, y, rad, 0.0, 2.0 * M_PI);
+  cairo_new_sub_path(cr); cairo_arc(cr, tx + 3.0 * rad, y, rad, 0.0, 2.0 * M_PI);
+  cairo_stroke(cr);
+}
+// Numero de falda: texto normal o «∞» dibujado
+void txtTick(cairo_t *cr, double x, double y, const char *s, double size, int align,
+             double r, double g, double b) {
+  if (isInfGlyph(s)) txtInf(cr, x, y, size, align, r, g, b);
+  else               txtA(cr, x, y, s, size, align, r, g, b);
+}
+
 void roundRect(cairo_t *cr, double x, double y, double w, double h, double rad) {
   cairo_new_sub_path(cr);
   cairo_arc(cr, x + w - rad, y + rad, rad, -M_PI / 2, 0);
@@ -183,8 +214,8 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
       // (75-120°) un poco mas pegados al punto que los de 7h/5h (titular 30-nov: el
       // «20» y el «300» del HPF quedaban separados).
       double g = aa > 120.0 ? gap : dotr + 1.5;
-      if (a < 0) txtA(cr, dx - g, dy, t.text, 5.2, -1, 0.82, 0.82, 0.82);
-      else       txtA(cr, dx + g, dy, t.text, 5.2, +1, 0.82, 0.82, 0.82);
+      if (a < 0) txtTick(cr, dx - g, dy, t.text, 5.2, -1, 0.82, 0.82, 0.82);
+      else       txtTick(cr, dx + g, dy, t.text, 5.2, +1, 0.82, 0.82, 0.82);
     } else if (aa > 20.0) {
       // intermedios (las 10h30 / 1h30 de los Q, 8h/4h...): SOBRE LA LINEA RADIAL de su
       // angulo -- con anclaje horizontal puro el «2» de las -45° se colgaba hacia las
@@ -193,11 +224,11 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
       double tx, ty;
       polar(cx, cy, r + 5.5 + gap + 0.2, a, &tx, &ty);   // 3.6->1.5->0.2: acercados al punto
                                                          // (angulo intacto; titular 30-nov)
-      txtA(cr, tx, ty, t.text, 5.2, 0, 0.82, 0.82, 0.82);
+      txtTick(cr, tx, ty, t.text, 5.2, 0, 0.82, 0.82, 0.82);
     } else {
       // el de las 12h justo sobre el punto (bajado: con gap+3 el «0» de HF tocaba la
       // linea del encabezamiento EQUALIZER -- peticion del titular, 30-nov)
-      txtA(cr, dx, dy - dotr - 3.1, t.text, 5.2, 0, 0.82, 0.82, 0.82);
+      txtTick(cr, dx, dy - dotr - 3.1, t.text, 5.2, 0, 0.82, 0.82, 0.82);
     }
   }
   // nombre del mando, debajo de los numeros de los extremos

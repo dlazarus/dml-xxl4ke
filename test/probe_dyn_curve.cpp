@@ -1,5 +1,6 @@
 // probe_dyn_curve — ley de transferencia del compresor E (ESPEC §7/§10):
-// GR = (1-1/R)·over-easy(level-thr) con rodilla W=6 dB; ratio→20 = limitador.
+// GR = (1-1/R)·over-easy(level-thr) con rodilla W=6 dB; el fondo del dial es la «∞»
+// serigrafiada = param RATIO_TOP (100:1 interno), que deja la GR a 1 % del limitador.
 // Mide la salida en regimen y deduce GR = mk + in - out.
 #include "dsp.h"
 #include <cstdio>
@@ -69,7 +70,35 @@ int main() {
   {
     double gr = steadyGr(14, 0, 20);
     double want = 0.95 * 14;   // (1-1/20)*x (x=14 fuera de rodilla)
-    CHECK(std::fabs(gr - want) < 1.0, "limitador R=20: GR ~ 0.95*x", gr, want, 1.0);
+    CHECK(std::fabs(gr - want) < 1.0, "R=20 (cifra serigrafiada a las 3 h): GR = 0.95*x", gr, want, 1.0);
+  }
+  // «∞» del fondo del dial (F6.2 paso 4, 1-dic): param max = RATIO_TOP (100:1 interno).
+  // GR = 0.99*x, o sea 1 % por debajo del limitador IDEAL (14,00 dB): error 0,14 dB con
+  // x=14 -- documentado en params.h/dsp.h; el techo viejo (20:1) se recupera con
+  // XXL_CMP_RATIO_TOP=20.
+  {
+    double top = cmpRatioTop();                    // consciente del A/B (lea del entorno)
+    double gr = steadyGr(14, 0, PARAM_DEFS[P_RATIO].max);
+    double wantIdeal = 14.0;                       // limitador puro: GR = x
+    double want = (1.0 - 1.0 / top) * 14.0;
+    char msg[96]; snprintf(msg, sizeof msg, "«∞» del dial (techo interno %g:1): GR = (1-1/R)*x", top);
+    CHECK(std::fabs(gr - want) < 1.0, msg, gr, want, 1.0);
+    if (top >= 50.0) {
+      CHECK(std::fabs(gr - wantIdeal) < 0.5, "«∞» queda a <0,5 dB del limitador ideal", gr,
+            wantIdeal, 0.5);
+      double gr50 = steadyGr(14, 0, 50.0), gr20 = steadyGr(14, 0, 20.0);
+      CHECK(gr50 > gr20 && gr50 <= gr + 1e-9, "monotono 20 < 50 <= ∞ (sin mesetas)",
+            gr50 - gr20, 0.42, 0.25);
+    } else {
+      printf("     INFO: techo %g:1 (legacy XXL_CMP_RATIO_TOP) -> no hay tramo «∞»;\n"
+             "           los checks del 100:1 se omiten en este modo\n", top);
+    }
+    char b1[64]; paramToText(P_RATIO, 20.0, b1, sizeof b1);
+    printf("     texto del host @20 = \"%s\", @fondo = ", b1);
+    paramToText(P_RATIO, PARAM_DEFS[P_RATIO].max, b1, sizeof b1);
+    printf("\"%s\"\n", b1);
+    int tLim = !strcmp(b1, "LIMIT");
+    CHECK(tLim, "texto del host: fondo del dial = LIMIT", tLim, 1.0, 0.0);
   }
 
   // ---- alineacion 0 dB VU = -18 dBFS (sesion 4) ----------------------------

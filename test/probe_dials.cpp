@@ -58,6 +58,34 @@ int main() {
           "Q 1.5 = las 12 h (angulo 0)", knobAngle(1.5, *kq), 0.0, 1e-9);
   }
 
+  // ---- 1b) TAP_MAP: cada mando pisa EXACTO sus cifras del frontal (HPF, LPF, RATIO).
+  // RATIO (F6.2 paso 4, 1-dic, titular + foto UAD): 1(7h) 2(9h) 3(10h30) 5(12h) 8(1h30)
+  // 20(3h) «∞»(5h).  El «∞» vale param RATIO_TOP (100:1 interno; params.h).
+  printf("\n    mandos TAP_MAP (valor del param -> angulo del puntero):\n");
+  for (int i = 0; i < N_KNOBS; ++i) {
+    const KnobUI &k = KNOBS[i];
+    if (k.taper != TAP_MAP) continue;
+    printf("     %-11s:", PARAM_DEFS[k.param].name);
+    for (int t = 0; t < k.nmap; ++t) {
+      const char *s = (k.ticks && t < k.nticks) ? k.ticks[t].text : "?";
+      printf(" %s@%+.0f", s, knobAngleN(knobPos(k.mapv[t], k)));
+    }
+    printf("\n");
+  }
+  {
+    const KnobUI *kr = knobOf(P_RATIO);
+    double worst = 0;
+    if (kr) for (int t = 0; t < kr->nmap; ++t) {
+      double err = std::fabs(knobPos(kr->mapv[t], *kr) - kr->mapn[t]);
+      if (err > worst) worst = err;
+    }
+    CHECK(kr && kr->taper == TAP_MAP && kr->nticks == 7 && worst < 1e-9,
+          "RATIO: sus 7 cifras (1 2 3 5 8 20 ∞) caen en su angulo", worst, 0.0, 1e-9);
+    CHECK(kr && std::fabs(knobPos(RATIO_TOP, *kr) - 1.0) < 1e-12,
+          "RATIO: la «∞» del fondo = param max, puntero a las 5 h",
+          kr ? knobPos(RATIO_TOP, *kr) : -1.0, 1.0, 1e-9);
+  }
+
   // ---- 2) ida y vuelta valor <-> puntero, en todas las leyes (Q, MAP, LOG, LIN, INV)
   {
     double worstQ = 0, worstMap = 0, worstAll = 0;
@@ -104,7 +132,7 @@ int main() {
         if (w > worstMap) worstMap = w;
       }
     }
-    CHECK(worstMap < 1e-9, "HPF/LPF (TAP_MAP): el puntero pisa su tabla", worstMap, 0.0, 1e-9);
+    CHECK(worstMap < 1e-9, "TAP_MAP (HPF/LPF/RATIO): el puntero pisa su tabla", worstMap, 0.0, 1e-9);
 
     // Tope SERIGRAFIADO aceptado por el titular (F6.2 paso 4): el dial del HPF llega a
     // 350 Hz (n=1); el param 0..1 que manda el host llega a 500 Hz y el puntero se queda

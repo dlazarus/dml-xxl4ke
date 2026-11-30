@@ -1015,6 +1015,21 @@ static inline double atkSlowMs() {   // tope del modo normal: ms por 20 dB (spec
     return d; }();
   return v;
 }
+// Techo del RATIO (F6.2 paso 4, 1-dic): el fondo del dial es la «∞» serigrafiada (el
+// frontal UAD marca 1 2 3 5 8 20 ∞ y CIRCUITO §5 dice «tope horario = limitador
+// verdadero»).  Un param no puede valer infinito: «∞» = RATIO_TOP = 100:1, el TECHO
+// INTERNO del modelo (igual que el «∞:1» de la puerta, que se modela con techo).  Con
+// 100:1 la GR queda a 1 % del limitador ideal: a 40 dB de sobre-paso, 0,40 dB de error;
+// a 10 dB, 0,10 dB.  Continuo y monotono, sin meseta.  A/B: XXL_CMP_RATIO_TOP=20
+// recupera el techo viejo (20:1 = «LIMIT»).  Nota rodilla: W=6 dB NO se cierra con ∞
+// (una meseta de 6 dB sigue siendo «over-easy»; si el titular pide limitador duro se
+// hara como ley aparte).
+static inline double cmpRatioTop() {
+  static const double v = [] { double d = 100.0;
+    if (const char *e = getenv("XXL_CMP_RATIO_TOP")) { double x = atof(e); if (x >= 20 && x <= 1000) d = x; }
+    return d; }();
+  return v;
+}
 static inline double atkDetMs() {    // envolvente rapida del seguidor de pendiente (ms)
   static const double v = [] { double d = 1.0;
     if (const char *e = getenv("XXL_ATK_DET")) { double x = atof(e); if (x >= 0.05 && x <= 10) d = x; }
@@ -1082,7 +1097,8 @@ struct Dyn {
       if (xg <= -W / 2) f = 0;
       else if (xg >= W / 2) f = xg;
       else f = (xg + W / 2) * (xg + W / 2) / (2 * W);
-      double R = ratio; if (R < 1) R = 1; if (R > 20) R = 20;
+      double R = ratio; if (R < 1) R = 1;
+      double rTop = cmpRatioTop(); if (R > rTop) R = rTop;   // «∞» = 100:1 (ver arriba)
       dC = (1.0 - 1.0 / R) * f;
     }
     double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms (solo modo exponencial)

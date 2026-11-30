@@ -23,7 +23,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | **x3** (bajo HPF, sesión 10) | 0/1 conmuta con LED verde | off | tecla | **×3 la frecuencia del dial SOLO en el HPF** (dial = serigrafía fija; 500→1500). OUT sigue OFF. Display del host = frecuencia real. Anti-clic: crossfade fc 6 ms (ESPEC 2.0.4) |
 | **/3** (bajo LPF, sesión 10) | 0/1 conmuta con LED verde | off | tecla | **÷3 la frecuencia del dial SOLO en el LPF** (3 k→1 k). OUT sigue OFF. Mismo anti-clic |
 | DYN IN | 0/1 | off | botón | mete **compresor y puerta/expander a la vez** (como en la mesa; no hay botones sueltos) |
-| RATIO | 1 … ∞ (continuo; 1 = inactivo) | 2 | gris | a ∞ = limitador |
+| RATIO | 1 … ∞ (continuo; 1 = inactivo) · serigrafía **1/2/3/5/8/20/∞** | **1** (mínimo) | gris | a ∞ = limitador (param 100:1 interno, §7) |
 | THRESHOLD | +10 … −20 dB (clockwise = más compresión) | 0 | gris | **aporta el make-up** |
 | RELEASE | 0.1 … 4 s (continuo, curva log) | 0.5 s | gris | |
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
@@ -77,7 +77,7 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 2 | HPF Freq | 0 (=OUT/20 Hz) … 1 (500 Hz) | 0 |
 | 3 | LPF Freq — **ley invertida** | 0 (=OUT/22 kHz) … 1 (3 kHz) | 0 |
 | 4 | Dyn In (mete compresor **y** puerta/expander) | 0/1 | 0 |
-| 5 | Ratio | 1..20 (≥16 ≈ ∞/limitador) | **1** (dial al mínimo) |
+| 5 | Ratio | **1..100** — `TAP_MAP`: 1·7h, 2·9h, 3·10h30, 5·12h, 8·1h30, 20·3h, **∞**·5h (∞ = 100:1 interno; texto del host `LIMIT` desde 50) | **1** (dial al mínimo) |
 | 6 | Cmp Threshold | **−38..−8 dBFS = −20..+10 dB VU** (0 dB VU = −18 dBFS; dial invertido) | **+10 VU** |
 | 7 | Cmp Release | 0.1..4 s | **0.1** (dial al mínimo) |
 | 8 | Cmp Fast Attack | 0 = AUTO, 1 = FAST | 0 |
@@ -439,7 +439,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | TRIM / OUTPUT | −20, −10, 0, +10, +20 |
 | LPF (invertido) | OUT, 12k, 8k, 6k, 4k, 3k |
 | HPF | OUT, 70, 120, 200, 350, 500 |
-| RATIO | 1, 2, 4, 8, 16, 20 |
+| RATIO | 1, 2, 3, 5, 8, 20, **∞** (7 posiciones; ∞ a las 5 h, medido en `uad.webp`) |
 | THRESHOLD comp (VU, invertido) | +10, +5, 0, −10, −20 |
 | RELEASE | .1, .5, 1, 2, 4 |
 | THRESHOLD exp (VU) | −30, −20, −10, 0, +10 |
@@ -556,6 +556,17 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 
 - **Compresor**: `GR = (1 − 1/R) · softknee(level_det − thr_ctrl)` con rodilla "over-easy"
   (suave; curvatura mayor con ratios bajos). `thr_ctrl` = thr + offset de make-up según §6.
+  - **RATIO y la «∞» del fondo del dial** (F6.2 paso 4, 1‑dic): el frontal marca
+    **1 2 3 5 8 20 ∞** (medido en `uad.webp`) y CIRCUITO §5 pide *«tope horario =
+    limitador verdadero»*. Como un parámetro no puede valer ∞, la posición **∞ (las 5 h)
+    = 100:1, techo interno** del modelo — igual que el `∞:1` de la puerta se modela con
+    techo. Con 100:1 la GR queda a **1 % del limitador ideal**: 0,14 dB de error con
+    14 dB de sobre‑paso (medido en `probe_dyn_curve`). La ley sigue siendo continua y
+    monótona (sin meseta). El parámetro pasa de 1..20 a **1..100**; el texto del host dice
+    `LIMIT` desde 50:1 y `"inf"/"limit"` siguen valiendo el fondo del dial.
+    A/B: **`XXL_CMP_RATIO_TOP=20`** recupera el techo viejo (20:1 = LIMIT). La rodilla
+    W = 6 dB **no** se cierra con ∞ (si el titular pide limitador de rodilla dura, se
+    haría como ley aparte).
 - **Attack**: **rampa LINEAL en dB**, que es como lo cifra SSL (en el gate dice literalmente
   *"a controlled **linear** attack time of 1.5 ms per 40 dB"*):
   - **FAST = 3 ms por 20 dB de GR** (S2/S3/S4/S5/S9) → 6,67 dB/ms fijos.
