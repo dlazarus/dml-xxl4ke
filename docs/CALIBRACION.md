@@ -1809,3 +1809,42 @@ exactamente `+10 +5 0 -5 -10 -15 -20`; `THR_V == THR_VU − 18` en los 7 puntos;
 el dial lee −23 dBFS (−5 VU) y a las 10h30 −18 dBFS (0 VU).  Batería completa **19/19**, host
 TODO OK, roundtrip 39/39 exacto.  Render: las 7 cifras caben sin solaparse (3 caracteres con
 la talla reducida del pintor, `txtTick`).
+
+
+## 37. RELEASE del compresor: .1 · .15 · .2 · .4 · 1 · 2 · 4 s (2‑dic)
+
+**Dictado del titular:** «vamos con el release del compresor: **.1, .15, .2, .4, 1, 2, 4**».
+
+**Por qué esta no podía ser log.** Las cifras no son progresión geométrica: .1→.15 es ×1,5,
+.15→.2 es ×1,33, .2→.4 y 2→4 son ×2, pero .4→1 es ×2,5.  Con la ley log exacta que usábamos
+(`TAP_LOG`, 0,1…4 s) el puntero solo acertaba los extremos; medido con el propio `knobPos`:
+
+| s | param | n log | ángulo log | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|---|
+| .1 | 0,10 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| .15 | 0,15 | 0.1099 | −117,0° | **8h06** | 0.2000 | −90,0° = **9 h** |
+| .2 | 0,20 | 0.1879 | −93,6° | **8h53** | 0.3500 | −45,0° = **10h30** |
+| .4 | 0,40 | 0.3758 | −37,3° | **10h45** | 0.5000 | 0,0° = **12 h** |
+| 1 | 1,00 | 0.6242 | +37,3° | **1h15** | 0.6500 | +45,0° = **1h30** |
+| 2 | 2,00 | 0.8121 | +93,6° | **3h07** | 0.8000 | +90,0° = **3 h** |
+| 4 | 4,00 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `REL_V = {.1,.15,.2,.4,1,2,4}` y `REL_N = {0,.2,.35,.5,.65,.8,1}`
+(valores **crecientes**, como RATIO/HPF; el otro caso, eje invertido, es `TAP_MAPDEC` del
+THRESHOLD).  Lineal a trozos entre las 7 cifras y exacto en ellas.  El **param no cambia**:
+0,1…4 s con default **0,1 s a las 7 h**; solo es la curva ángulo↔valor del mando, o sea que
+ataque/release reales del DSP y lo que manda el host siguen intactos.
+
+**Trampa evitada (y vigilada en el probe):** `D_REL` la usaban **los dos** releases (comp y
+expansor).  Al cambiar la tabla para el compresor, el release del expansor —que sigue con
+`TAP_LOG`— se habría pintado las cifras en posiciones falsas (la misma clase de bug del Q).
+Se le ha dado **tabla propia `D_EXPREL`** (.1/.5/1/2/4 en las posiciones log exactas) y
+`probe_dials` comprueba que **no comparten puntero de tabla**.  El release del expansor queda
+**pendiente del dictado** del titular; cuando se numere, se le pasa `REL_V/REL_N` + `TAP_MAP`.
+
+**Verificado** (`probe_dials` §2c): las 7 cifras pisan n y ángulos exactos (<1e‑9), textos
+pintados `​.1 .15 .2 .4 1 2 4`, `knobPos∘knobVal` inversa exacta en 400 muestras, 0,1 s en 7 h
+y 4 s en 5 h, a las 12 h lee **.4 s** y a las 1h30 lee **1 s**; release del expansor con
+`TAP_LOG` + `D_EXPREL` de 5 puntos.  Batería **19/19** (y `probe_mk` en los modos legacy y
+K=1), host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben; la «F» del FAST y su LED no
+se solapan con el «.1».

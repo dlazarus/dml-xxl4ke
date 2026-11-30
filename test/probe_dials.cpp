@@ -214,6 +214,65 @@ int main() {
           "THRESH: a las 10h30 el dial lee 0 VU (-18 dBFS)", knobVal(0.35, *kt), -18.0, 1e-9);
   }
 
+  // ---- 2c) RELEASE del compresor (F6.2 paso 4, 2-dic, dictado del titular):
+  // .1(7h) .15(9h) .2(10h30) .4(12h) 1(1h30) 2(3h) 4(5h)  en segundos.
+  // No es progresion geometrica, con la ley LOG antigua el «.15» paraba a las 8h06, el
+  // «.2» a las 8h53, el «.4» a las 10h45, el «1» a las 1h15 y el «2» a las 3h07.
+  // TAP_MAP con REL_V/REL_N (valores crecientes, como RATIO).  CALIBRACION §37.
+  {
+    const KnobUI *kr = knobOf(P_CMP_REL);
+    CHECK(kr && kr->taper == TAP_MAP && kr->ticks == D_REL && kr->nticks == 7 && kr->nmap == 7,
+          "RELEASE comp: TAP_MAP con la tabla D_REL de 7 puntos",
+          kr ? (double)kr->nticks : -1.0, 7.0, 0.0);
+    // TRAMPA que hay que vigilar: la tabla de una ley no vale para la otra.  El release
+    // del expansor sigue con la log y su PROPIA tabla (D_EXPREL, 5 cifras).
+    const KnobUI *kx = knobOf(P_EXP_REL);
+    CHECK(kx && kx->taper == TAP_LOG && kx->ticks == D_EXPREL && kx->nticks == 5 &&
+          kx->ticks != kr->ticks,
+          "RELEASE exp: sigue con log y tabla propia D_EXPREL (no comparte D_REL)",
+          kx ? (double)kx->nticks : -1.0, 5.0, 0.0);
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    const char *lab[7]   = { ".1", ".15", ".2", ".4", "1", "2", "4" };
+    double worst = 0, worstAng = 0, worstLab = 0, wInv = 0;
+    printf("\n    RELEASE     s       n       angulo     numero pintado\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(REL_V[i], *kr);
+      double a = knobAngleN(n);
+      if (std::fabs(n - REL_N[i]) > worst) worst = std::fabs(n - REL_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      const char *tx = kr->ticks[i].text;
+      if (std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+      printf("    %6.2f s  %.4f  %+8.2f deg        %s\n", REL_V[i], n, a, tx ? tx : "(null)");
+    }
+    CHECK(worst < 1e-9, "RELEASE: el puntero pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)",
+          worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "RELEASE: esas 7 cifras caen en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    CHECK(worstLab == 0.0, "RELEASE: los numeros pintados son .1 .15 .2 .4 1 2 4",
+          worstLab, 0.0, 1.0);
+    // el texto pintado (segundos) cae en la posicion de su valor
+    worst = 0;
+    for (int t = 0; t < kr->nticks; ++t) {
+      double v = atof(kr->ticks[t].text);
+      double err = std::fabs(knobPos(v, *kr) - kr->ticks[t].n);
+      if (err > worst) worst = err;
+    }
+    CHECK(worst < 1e-9, "RELEASE: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *kr), *kr) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "RELEASE: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_CMP_REL].min, *kr) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_CMP_REL].max, *kr) - 150.0) < 1e-9,
+          "RELEASE: 0,1 s a las 7 h y 4 s a las 5 h", 0.0, 0.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.5, *kr) - 0.4) < 1e-9,
+          "RELEASE: a las 12 h el dial lee .4 s", knobVal(0.5, *kr), 0.4, 1e-9);
+    CHECK(std::fabs(knobVal(0.65, *kr) - 1.0) < 1e-9,
+          "RELEASE: a las 1h30 el dial lee 1 s", knobVal(0.65, *kr), 1.0, 1e-9);
+  }
+
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin
   // (las frecuencias usan el CENTRO LOGARITMICO redondeado a numero entero en
   //  params.h: 4900/2050/707/116 Hz -> el puntero se desvia ~0.2 grados, tolerable)

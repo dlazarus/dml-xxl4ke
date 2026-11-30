@@ -252,8 +252,30 @@ static const DialTick D_THR[] = {                                     {"+10", 0.
                                     {"-15", 0.8000},
                                     {"-20", 1.0000} };
 
-// RELEASE 0.1..4 s, ley log exacta
+// RELEASE del COMPRESOR -- F6.2 paso 4 (2-dic, dictado del titular): el frontal lleva
+//   .1(7h)  .15(9h)  .2(10h30)  .4(12h)  1(1h30)  2(3h)  4(5h)   en segundos.
+// No es una progresion geometrica (.1→.15→.2 son x1,5 y x1,33; .4→1 es x2,5), asi que la
+// ley LOG exacta que usabamos no podia pisar esas 7 cifras: medido con knobPos, con la log
+// el «.15» paraba a las 8h06, el «.2» a las 8h53, el «.4» a las 10h45, el «1» a las 1h15 y
+// el «2» a las 3h07 (solo acertaba .1 y 4, los extremos).  Puntero TAP_MAP (valores CRECIENTES,
+// como RATIO/HPF): lineal a trozos entre las 7 cifras, exacto en ellas.  El VALOR del param
+// no cambia: 0,1..4 s con def 0,1 s a las 7 h; es solo la curva angulo<->valor del mando.
+// CALIBRACION §37.
+static const double REL_V[7]  = { 0.1, 0.15, 0.2, 0.4, 1.0, 2.0, 4.0 };
+static const double REL_N[7]  = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_REL[] = {                                     {".1", 0.0000},
+                                    {".15", 0.2000},
+                                    {".2", 0.3500},
+                                    {".4", 0.5000},
+                                    {"1", 0.6500},
+                                    {"2", 0.8000},
+                                    {"4", 1.0000} };
+
+// RELEASE del EXPANSOR: sigue con la ley LOG vieja y sus 5 cifras (0,1/0,5/1/2/4 s), que
+// son EXACTAS para esa ley.  Queda pendiente del dictado del titular (paso 4); cuando se
+// numere como la del compresor, se le pasa REL_V/REL_N y TAP_MAP.  OJO: no compartir la
+// tabla D_REL con el compresor -- las posiciones de una ley no sirven para la otra.
+static const DialTick D_EXPREL[] = {                                    {".1", 0.0000},
                                     {".5", 0.4363},
                                     {"1", 0.6242},
                                     {"2", 0.8121},
@@ -363,7 +385,8 @@ static const KnobUI KNOBS[] = {
                 7, RAT_V, RAT_N, 0.0 },
   { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_MAPDEC, D_THR, 7,
     7, THR_V, THR_N, 0.0 },
-  { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
+  { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_MAP, D_REL, 7,
+    7, REL_V, REL_N, 0.0 },
   { P_CMP_FATK, 12.0,    274.0, 10, "F.ATK",     KC_WHITE,  4, 11, TAP_LIN, nullptr, 0 },
 
   // EXPAND: THRESHOLD (297) subido sobre la fila de RANGE (348) -- como el raise
@@ -372,7 +395,7 @@ static const KnobUI KNOBS[] = {
   { P_EXP_THR,  PC_R(0), 297.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
   { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
   { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_REL, 5 },
+  { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_EXPREL, 5 },
   { P_EXP_FATK, 12.0,    422.0, 10, "F.ATK",     KC_GREEN, 4, 11, TAP_LIN, nullptr, 0 },
 
   // Fila de ruteo al pie del panel (regla a 460, sin rotulo: los botones se

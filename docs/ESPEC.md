@@ -25,11 +25,11 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | DYN IN | 0/1 | off | botón | mete **compresor y puerta/expander a la vez** (como en la mesa; no hay botones sueltos) |
 | RATIO | 1 … ∞ (continuo; 1 = inactivo) · serigrafía **1/2/3/5/8/20/∞** | **1** (mínimo) | gris | a ∞ = limitador (param 100:1 interno, §7) |
 | THRESHOLD | +10 … −20 dB (clockwise = más compresión) · serigrafía **+10/+5/0/−5/−10/−15/−20** | **+10** (7 h, mínima compresión) | gris | **aporta el make-up** (§6, con el ratio) |
-| RELEASE | 0.1 … 4 s (continuo, curva log) | 0.5 s | gris | |
+| RELEASE | 0.1 … 4 s (continuo) · serigrafía **.1/.15/.2/.4/1/2/4** | **0,1 s** (7 h) | gris | ley a trozos `TAP_MAP`: pisa las 7 cifras (§7; log solo entre mandos) |
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
 | RANGE | 0 … 40 dB (0 = inactivo) | 0 | verde | gate/expander |
 | EXP THRESHOLD | −30 … +10 dBu | −20 | verde | histéresis 5 dB |
-| EXP RELEASE | 0.1 … 4 s | 0.2 s | verde | interactúa con RANGE |
+| EXP RELEASE | 0.1 … 4 s · serigrafía vieja .1/.5/1/2/4 (ley **log**, pendiente de numerar) | **0,1 s** (7 h; decisión sesión 6) | verde | interactúa con RANGE |
 | EXP / GATE (`SELECT`) | EXP = 2:1 · GATE = ∞:1 | GATE | botón/LED | un solo gate (sin G2) |
 | F.ATK (exp) | 0/1 (LED) | off | botón | off = 1.5 ms/40 dB; on = **100 µs/40 dB** |
 | LINK | 0/1 | on | botón | detección dominante L/R |
@@ -441,7 +441,8 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | HPF | OUT, 70, 120, 200, 350, 500 |
 | RATIO | 1, 2, 3, 5, 8, 20, **∞** (7 posiciones; ∞ a las 5 h, medido en `uad.webp`) |
 | THRESHOLD comp (VU, invertido) | **+10, +5, 0, −5, −10, −15, −20** (7 posiciones, pasos de 5 dB; dictado 1‑dic. Ojo: el «0» cae a las **10h30**, no a las 12 h — a las 12 h es «−5») |
-| RELEASE | .1, .5, 1, 2, 4 |
+| RELEASE comp | **.1, .15, .2, .4, 1, 2, 4** s (7 posiciones; dictado 2‑dic. NO es progresión geométrica, por eso se dejó la ley log y se pasó a `TAP_MAP`) |
+| RELEASE exp | .1, .5, 1, 2, 4 (5 cifras, ley log exacta — **tabla propia `D_EXPREL`**; pendiente de dictado) |
 | THRESHOLD exp (VU) | −30, −20, −10, 0, +10 |
 | RANGE | 0, 10, 20, 30, 40 |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |
