@@ -24,7 +24,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | **/3** (bajo LPF, sesión 10) | 0/1 conmuta con LED verde | off | tecla | **÷3 la frecuencia del dial SOLO en el LPF** (3 k→1 k). OUT sigue OFF. Mismo anti-clic |
 | DYN IN | 0/1 | off | botón | mete **compresor y puerta/expander a la vez** (como en la mesa; no hay botones sueltos) |
 | RATIO | 1 … ∞ (continuo; 1 = inactivo) · serigrafía **1/2/3/5/8/20/∞** | **1** (mínimo) | gris | a ∞ = limitador (param 100:1 interno, §7) |
-| THRESHOLD | +10 … −20 dB (clockwise = más compresión) | 0 | gris | **aporta el make-up** |
+| THRESHOLD | +10 … −20 dB (clockwise = más compresión) · serigrafía **+10/+5/0/−5/−10/−15/−20** | **+10** (7 h, mínima compresión) | gris | **aporta el make-up** (§6, con el ratio) |
 | RELEASE | 0.1 … 4 s (continuo, curva log) | 0.5 s | gris | |
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
 | RANGE | 0 … 40 dB (0 = inactivo) | 0 | verde | gate/expander |
@@ -251,9 +251,7 @@ que ve el host y la serigrafía se dan en **VU**:
 
 | dial | valor interno (dBFS) | VU |
 |---|---|---|
-| Cmp THRESHOLD arriba (las 7 h) | −8 | **+10** |
-| Cmp THRESHOLD centro | −23 | **−5** |
-| Cmp THRESHOLD abajo (las 5 h) | −38 | **−20** |
+| Cmp THRESHOLD — 7 h / 9 h / 10h30 / 12 h / 1h30 / 3 h / 5 h | −8 / −13 / −18 / −23 / −28 / −33 / −38 | **+10 / +5 / 0 / −5 / −10 / −15 / −20** |
 | Exp THRESHOLD | −48 … −8 | **−30 … +10** |
 
 `paramToText()` imprime `%+.1f dB VU` sumando 18; la serigrafía del frontal usa
@@ -300,7 +298,9 @@ corrigió a este orden; es solo geometría (`PC_L/PC_R` en la tabla `KNOBS` de
 no cambian.
 
 Leyes de dial (display ≠ valor interno; `layout.h`, `TAP_*`): THRESHOLD y Q van
-**invertidos** como en la mesa (+10 dB y Q 3 a la izquierda); LPF igual con la
+**invertidos** como en la mesa (+10 dB y Q 3 a la izquierda) y los dos con ley a trozos
+que pisa su serigrafía (`TAP_MAPDEC` el THRESHOLD, `TAP_QMAP` el Q — ambas con la tabla
+de valores **decreciente**, `decPos/decVal`); LPF igual con la
 cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que
 OFF→máxima cutoff es un salto mínimo en vez del salto brutal OFF→3 kHz.
 El **Q no es lineal**: usa **`TAP_QMAP`**, ley lineal a trozos que pisa los 5
@@ -404,8 +404,8 @@ Dos detalles copiados de la mesa/UAD:
   (recorrido 36 dB): un golpe de rueda = **0.72 dB**; un arrastre de 60 px de
   pantalla = **8 dB**. Un golpe de rueda equivale a ~4 px de arrastre, así que las
   dos vías van coordinadas. Doble clic = reset al default del mando.
-- Las leyes invertidas (THRESHOLD, Q, LPF) se manejan con `TAP_INV/TAP_INVLOG`
-  en `knobPos()/knobVal()`: arrastrar hacia arriba siempre = girar a la derecha,
+- Las leyes invertidas (THRESHOLD `TAP_MAPDEC`, Q `TAP_QMAP`, LPF `TAP_INVLOG`) se
+  manejan en `knobPos()/knobVal()`: arrastrar hacia arriba siempre = girar a la derecha,
   aunque el valor interno baje.
 - Cabeceras de sección con **línea blanca**.
 - Render offscreen: `gui_default.png`, `gui_preview.png` (como en los proyectos previos).
@@ -440,7 +440,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | LPF (invertido) | OUT, 12k, 8k, 6k, 4k, 3k |
 | HPF | OUT, 70, 120, 200, 350, 500 |
 | RATIO | 1, 2, 3, 5, 8, 20, **∞** (7 posiciones; ∞ a las 5 h, medido en `uad.webp`) |
-| THRESHOLD comp (VU, invertido) | +10, +5, 0, −10, −20 |
+| THRESHOLD comp (VU, invertido) | **+10, +5, 0, −5, −10, −15, −20** (7 posiciones, pasos de 5 dB; dictado 1‑dic. Ojo: el «0» cae a las **10h30**, no a las 12 h — a las 12 h es «−5») |
 | RELEASE | .1, .5, 1, 2, 4 |
 | THRESHOLD exp (VU) | −30, −20, −10, 0, +10 |
 | RANGE | 0, 10, 20, 30, 40 |

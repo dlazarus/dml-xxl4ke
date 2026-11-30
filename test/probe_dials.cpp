@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 
 static int fails = 0;
 static void CHECK(bool ok, const char *msg, double got, double want, double tol) {
@@ -100,7 +101,7 @@ int main() {
       const ParamDef &d = PARAM_DEFS[k.param];
       if (k.steps >= 2) continue;                 // teclas: sin ley de puntero
       // Direccion REAL de la ley: la fijan sus propios extremos (QMAP y el LPF del
-      // TAP_MAP van CRECIENTES en n cuando el valor BAJA; THRESHOLD con TAP_INV igual).
+      // TAP_MAP van CRECIENTES en n cuando el valor BAJA; THRESHOLD con TAP_MAPDEC igual).
       // Barrido de comprobacion: en TAP_MAP solo la zona serigrafiada (mapv[0]..mapv[ult]);
       // por encima el puntero SATURA a las 5 h -- el tope aceptado por el titular (HPF
       // 350 Hz de dial; el param 0..1 del host sigue hasta 500 Hz, ver abajo).
@@ -147,6 +148,70 @@ int main() {
             "HPF: a las 5 h el dial lee 350 Hz (tope del frontal)",
             kh ? knobVal(1.0, *kh) : -1.0, 0.8873, 1e-9);
     }
+  }
+
+  // ---- 2b) THRESHOLD del compresor (F6.2 paso 4, 1-dic, dictado del titular):
+  // +10(7h) +5(9h) 0(10h30) -5(12h) -10(1h30) -15(3h) -20(5h), en VU (0 VU = -18 dBFS).
+  // Son 7 cifras a pasos IGUALES de 5 dB, pero las 7 posiciones del patron no estan
+  // equiespaciadas: con la ley lineal invertida antigua el «+5» paraba a las 8h40, el «0»
+  // a las 10h20, el «-10» a las 1h40 y el «-15» a las 3h20.  CALIBRACION §36.  El param sigue siendo dBFS -38..-8; solo cambia la
+  // curva angulo<->valor del mando (TAP_MAPDEC, tabla decreciente como la del Q).
+  {
+    const KnobUI *kt = knobOf(P_CMP_THR);
+    CHECK(kt && kt->taper == TAP_MAPDEC && kt->ticks == D_THR && kt->nticks == 7,
+          "THRESH comp: TAP_MAPDEC con la tabla D_THR de 7 puntos",
+          kt ? (double)kt->nticks : -1.0, 7.0, 0.0);
+    // el valor interno es dBFS y la serigrafia VU: THR_V tiene que ser THR_VU - 18
+    double wVu = 0;
+    for (int i = 0; i < 7; ++i) wVu = std::max(wVu, std::fabs(THR_V[i] - (THR_VU[i] - 18.0)));
+    CHECK(wVu < 1e-12, "THRESH: param dBFS = VU del frontal - 18 (0 VU = -18 dBFS)",
+          wVu, 0.0, 1e-9);
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    const char *lab[7]   = { "+10", "+5", "0", "-5", "-10", "-15", "-20" };
+    double worst = 0, worstAng = 0, worstLab = 0;
+    printf("\n    THRESHOLD   n       angulo      param(dBFS)   numero pintado\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(THR_V[i], *kt);
+      double a = knobAngleN(n);
+      if (std::fabs(n - THR_N[i]) > worst) worst = std::fabs(n - THR_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      const char *tx = kt->ticks[i].text;
+      if (std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+      printf("    %+6.1f VU  %.4f  %+8.2f deg   %+8.2f    %s\n", THR_VU[i], n, a,
+             knobVal(n, *kt), tx ? tx : "(null)");
+    }
+    CHECK(worst < 1e-9, "THRESH: el puntero pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)",
+          worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "THRESH: esas 7 cifras caen en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    CHECK(worstLab == 0.0, "THRESH: los numeros pintados son +10 +5 0 -5 -10 -15 -20",
+          worstLab, 0.0, 1.0);
+    // la serigrafia pintada (VU) tiene que caer en la posicion de su valor (dBFS)
+    worst = 0;
+    for (int t = 0; t < kt->nticks; ++t) {
+      double vu = atof(kt->ticks[t].text);
+      double err = std::fabs(knobPos(vu - 18.0, *kt) - kt->ticks[t].n);
+      if (err > worst) worst = err;
+    }
+    CHECK(worst < 1e-9, "THRESH: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    // inversas exactas en todo el recorrido (arrastrar no se desvia del numero)
+    double wInv = 0;
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *kt), *kt) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "THRESH: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    // extremos: el param max (+10 VU = -8 dBFS) a las 7h y el min (-20 VU = -38) a las 5h
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_CMP_THR].max, *kt) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_CMP_THR].min, *kt) - 150.0) < 1e-9,
+          "THRESH: extremos del param en 7h (+10 VU) y 5h (-20 VU)", 0.0, 0.0, 1e-9);
+    // Ojo con el centro del dial: con estas 7 cifras el «0» no cae a las 12 h sino a las
+    // 10h30; a las 12 h (n=0.5) lo serigrafiado es «-5».  Se comprueban los dos.
+    CHECK(std::fabs(knobVal(0.5, *kt) - (-23.0)) < 1e-9,
+          "THRESH: a las 12 h el dial lee -5 VU (-23 dBFS)", knobVal(0.5, *kt), -23.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.35, *kt) - (-18.0)) < 1e-9,
+          "THRESH: a las 10h30 el dial lee 0 VU (-18 dBFS)", knobVal(0.35, *kt), -18.0, 1e-9);
   }
 
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin

@@ -43,7 +43,9 @@ struct DialTick { const char *text; double n; };
 //              UAD/Waves/PA). El LPF se invierte dentro de su propia ley de Hz
 //              (ver dsp.h lpfHzFromKnob), no aquí.
 enum { TAP_LIN = 0, TAP_LOG = 1, TAP_INV = 2, TAP_INVLOG = 3, TAP_QMAP = 4,
-       TAP_MAP = 5 };   // ley a trozos por la tabla mapv/mapn del propio mando
+       TAP_MAP = 5,     // ley a trozos por la tabla mapv/mapn del propio mando
+       TAP_MAPDEC = 6 };  // idem, pero con la tabla de valores DECRECIENTE (eje al revés:
+                          //  THRESHOLD, que sube en VU hacia las 7h). Ver decPos/decVal.
 
 // interpolacion lineal a trozos (tabla con xs estrictamente creciente)
 static inline double interpFwd(double v, const double *xs, const double *ys, int n) {
@@ -60,30 +62,32 @@ static inline double interpFwd(double v, const double *xs, const double *ys, int
 // ahi (2 caia a las 11h, 1.5 a las 12h36).  TAP_QMAP = ley de puntero lineal a trozos
 // que PISA exactamente esos 5 puntos.  El VALOR del param (0.5..3, law del DSP) NO
 // cambia: es solo la curva angulo<->valor del mando (control/GUI).
+// Interpolación lineal a trozos para mandos cuyo eje va AL REVÉS: la tabla de valores
+// V es DECRECIENTE mientras las posiciones N crecen (Q: 3(7h)…0.5(5h); THRESHOLD:
+// +10 VU(7h)…-20 VU(5h)).  OJO con la condición de entrada del tramo: hay que entrar
+// cuando v >= V[i+1] (con `v <= V[i]` se entraba SIEMPRE en el tramo 0 y la ley salía
+// lineal con la pendiente del primer tramo -- el bug real del Q, 30-nov, CALIBRACION §31).
+static inline double decPos(double v, const double *V, const double *N, int n) {
+  if (v >= V[0]) return N[0];
+  if (v <= V[n - 1]) return N[n - 1];
+  for (int i = 0; i < n - 1; ++i)
+    if (v >= V[i + 1])
+      return N[i] + (N[i + 1] - N[i]) * (V[i] - v) / (V[i] - V[i + 1]);
+  return N[n - 1];
+}
+static inline double decVal(double p, const double *V, const double *N, int n) {
+  if (p <= N[0]) return V[0];
+  if (p >= N[n - 1]) return V[n - 1];
+  for (int i = 0; i < n - 1; ++i)
+    if (p <= N[i + 1])
+      return V[i] + (V[i + 1] - V[i]) * (p - N[i]) / (N[i + 1] - N[i]);
+  return V[n - 1];
+}
+
 static const double QMAP_V[5] = { 3.0, 2.0, 1.5, 1.0, 0.5 };   // decreciente
 static const double QMAP_N[5] = { 0.0, 0.35, 0.50, 0.65, 1.0 };
-static inline double qPos(double v) {
-  if (v >= QMAP_V[0]) return QMAP_N[0];
-  if (v <= QMAP_V[4]) return QMAP_N[4];
-  // V es DECRECIENTE: el tramo i va de V[i] (arriba) a V[i+1] (abajo), o sea
-  // hay que entrar cuando v >= V[i+1].  Con `v <= V[i]` entraba SIEMPRE en el
-  // tramo 0 (3->2) y la ley quedaba lineal con pendiente 0.35/unidad: 1.5 caia
-  // a n=0.525 (12h15) en vez de 0.50 y el puntero no pisaba la serigrafia.
-  for (int i = 0; i < 4; ++i)
-    if (v >= QMAP_V[i + 1])
-      return QMAP_N[i] + (QMAP_N[i + 1] - QMAP_N[i]) *
-                         (QMAP_V[i] - v) / (QMAP_V[i] - QMAP_V[i + 1]);
-  return QMAP_N[4];
-}
-static inline double qVal(double n) {
-  if (n <= QMAP_N[0]) return QMAP_V[0];
-  if (n >= QMAP_N[4]) return QMAP_V[4];
-  for (int i = 0; i < 4; ++i)
-    if (n <= QMAP_N[i + 1])
-      return QMAP_V[i] + (QMAP_V[i + 1] - QMAP_V[i]) *
-                         (n - QMAP_N[i]) / (QMAP_N[i + 1] - QMAP_N[i]);
-  return QMAP_V[4];
-}
+static inline double qPos(double v) { return decPos(v, QMAP_V, QMAP_N, 5); }
+static inline double qVal(double n) { return decVal(n, QMAP_V, QMAP_N, 5); }
 
 struct KnobUI {
   int param;
@@ -117,6 +121,7 @@ static inline double knobPos(double v, const KnobUI &k) {
   double n;
   if (k.taper == TAP_QMAP) return qPos(v);
   if (k.taper == TAP_MAP)  return interpFwd(v, k.mapv, k.mapn, k.nmap);
+  if (k.taper == TAP_MAPDEC) return decPos(v, k.mapv, k.mapn, k.nmap);
   if (k.taper == TAP_LOG || k.taper == TAP_INVLOG) {
     double lo = d.min > 1e-9 ? d.min : 1e-9;
     n = log((v < lo ? lo : v) / lo) / log(d.max / lo);
@@ -129,6 +134,8 @@ static inline double knobPos(double v, const KnobUI &k) {
 static inline double knobVal(double n, const KnobUI &k) {   // inverse de knobPos
   const ParamDef &d = PARAM_DEFS[k.param];
   if (k.taper == TAP_QMAP) { double v = qVal(n); return v < d.min ? d.min : (v > d.max ? d.max : v); }
+  if (k.taper == TAP_MAPDEC) { double v = decVal(n, k.mapv, k.mapn, k.nmap);
+                               return v < d.min ? d.min : (v > d.max ? d.max : v); }
   if (k.taper == TAP_MAP)  { double v = interpFwd(n, k.mapn, k.mapv, k.nmap);
                              return v < d.min ? d.min : (v > d.max ? d.max : v); }
   if (k.taper == TAP_INV || k.taper == TAP_INVLOG) n = 1.0 - n;
@@ -222,11 +229,27 @@ static const DialTick D_RATIO[] = {                                     {"1", 0.
 static const double RAT_V[7] = { 1.0,  2.0,  3.0,  5.0,  8.0,  20.0, RATIO_TOP };
 static const double RAT_N[7] = { 0.0,  0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 
-// THRESHOLD del compresor, serigrafiado en VU (0 VU = -18 dBFS), ley invertida
+// THRESHOLD del compresor -- F6.2 paso 4 (1-dic, dictado del titular): el frontal lleva
+//   +10(7h)  +5(9h)  0(10h30)  -5(12h)  -10(1h30)  -15(3h)  -20(5h)
+// en VU (0 VU = -18 dBFS; SMPTE/EBU, ESPEC §2).  Son 7 cifras a PASOS IGUALES de 5 dB,
+// pero las 7 posiciones del patron NO estan equiespaciadas (0 / .20 / .35 / .50 / .65 /
+// .80 / 1): con la ley LINEAL invertida de antes (+10 y -20 si caian bien) el «+5» paraba
+// a las 8h40, el «0» a las 10h20, el «-10» a las 1h40 y el «-15» a las 3h20 -- el puntero
+// no pisaba la serigrafia (y faltaban las cifras -5 y -15).  Puntero TAP_MAPDEC (tabla DECRECIENTE, como
+// el Q) por THR_V/THR_N: pisa exacto las 7 cifras.  El VALOR del param no cambia: sigue
+// siendo dBFS -38..-8 (lo que come el DSP y lo que mueve el host); solo es la curva
+// angulo<->valor del mando.  CALIBRACION §36.
+static const double THR_VU[7] = { 10.0, 5.0, 0.0, -5.0, -10.0, -15.0, -20.0 };
+static const double THR_V[7]  = { -8.0, -13.0, -18.0, -23.0, -28.0, -33.0, -38.0 };
+                                  // = THR_VU - 18 (0 dB VU = -18 dBFS)
+static const double THR_N[7]  = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
+// (probe_dials comprueba que THR_V == THR_VU - 18 para los 7 puntos)
 static const DialTick D_THR[] = {                                     {"+10", 0.0000},
-                                    {"+5", 0.1667},
-                                    {"0", 0.3333},
-                                    {"-10", 0.6667},
+                                    {"+5", 0.2000},
+                                    {"0", 0.3500},
+                                    {"-5", 0.5000},
+                                    {"-10", 0.6500},
+                                    {"-15", 0.8000},
                                     {"-20", 1.0000} };
 
 // RELEASE 0.1..4 s, ley log exacta
@@ -338,7 +361,8 @@ static const KnobUI KNOBS[] = {
   // COMPRESS: RATIO (200) - RELEASE (274); THRESHOLD (237) a media altura
   { P_RATIO,    PC_L(0), 200.0, 12, "RATIO",     KC_WHITE,  -1, 0, TAP_MAP, D_RATIO, 7,
                 7, RAT_V, RAT_N, 0.0 },
-  { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_INV, D_THR, 5 },
+  { P_CMP_THR,  PC_R(0), 237.0, 12, "THRESHOLD", KC_WHITE,  -1, 0, TAP_MAPDEC, D_THR, 7,
+    7, THR_V, THR_N, 0.0 },
   { P_CMP_REL,  PC_L(0), 274.0, 12, "RELEASE",   KC_WHITE,  -1, 0, TAP_LOG, D_REL, 5 },
   { P_CMP_FATK, 12.0,    274.0, 10, "F.ATK",     KC_WHITE,  4, 11, TAP_LIN, nullptr, 0 },
 

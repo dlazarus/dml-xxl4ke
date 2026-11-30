@@ -1764,3 +1764,48 @@ con mk recalculado por ratio); RT 39/39 exacto; instalado `ed6276…` idéntico 
 trae como controles); sensing Peak+RMS (F3) — con Peak la curva cambia y el mk debería seguir;
 y reverificación por oído en REAPER del mk con ratio (ahora 0 dB en 1:1: el canal ya no
 "engorda" solo por bajar el umbral).
+
+
+## 36. THRESHOLD del compresor: las 7 cifras VU del frontal (1‑dic)
+
+**Dictado del titular:** «vamos a por la perilla de threshold del compresor. Los valores
+son: **+10, +5, 0, −5, −10, −15, −20**».  Son pasos iguales de 5 dB — pero el patrón de 7
+posiciones (7h/9h/10h30/12h/1h30/3h/5h) **no está equiespaciado** (n = 0 / .20 / .35 / .50 /
+.65 / .80 / 1), así que una ley lineal no puede poner las 7 cifras en sus puntos.
+
+**Lo que hacía la ley lineal invertida (`TAP_INV`, la vigente hasta ahora).** Medido con el
+propio `knobPos` (programa de comparación, mismo `layout.h`):
+
+| VU del frontal | param (dBFS) | n **antes** | ángulo antes | n **ahora** | ángulo ahora |
+|---|---|---|---|---|---|
+| +10 | −8 | 0.0000 | −150,0° (7 h) ✓ | 0.0000 | −150,0° ✓ |
+| +5 | −13 | 0.1667 | −100,0° = **8h40** | 0.2000 | −90,0° = **9 h** |
+| 0 | −18 | 0.3333 | −50,0° = **10h20** | 0.3500 | −45,0° = **10h30** |
+| −5 | −23 | 0.5000 | 0,0° (12 h) ✓ | 0.5000 | 0,0° ✓ |
+| −10 | −28 | 0.6667 | +50,0° = **1h40** | 0.6500 | +45,0° = **1h30** |
+| −15 | −33 | 0.8333 | +100,0° = **3h20** | 0.8000 | +90,0° = **3 h** |
+| −20 | −38 | 1.0000 | +150,0° (5 h) ✓ | 1.0000 | +150,0° ✓ |
+
+O sea: acertaba los extremos y el centro, y se desviaba **10° (20 min de reloj)** en las
+otras cuatro; además la serigrafía vieja (`D_THR`, 5 cifras) no tenía «−5» ni «−15».
+
+**Solución: taper nuevo `TAP_MAPDEC`** — interpolación lineal a trozos con la tabla de
+valores **decreciente** (el eje va al revés), exactamente el caso del Q.  Para no duplicar
+código, `qPos/qVal` se han generalizado a **`decPos(v,V,N,n)/decVal(p,V,N,n)`** y `qPos/qVal`
+son ahora llamadas a esas dos (matemática idéntica; `probe_dials` sigue exigiendo inversas
+exactas al 1e‑16 y pasa).  Tablas en `layout.h`: `THR_VU` (VU del frontal), `THR_V` = VU − 18
+(param dBFS), `THR_N` (posiciones del patrón) y `D_THR` con las 7 cifras pintadas.
+
+**Qué NO cambia (importante):** el **valor del parámetro** sigue siendo **dBFS −38…−8**
+con default **−8 = +10 VU** (mínima compresión, puntero a las 7 h).  `TAP_MAPDEC` es solo la
+curva **ángulo ↔ valor del mando** (GUI: puntero, arrastre, rueda) — el DSP, lo que manda el
+host y la ley del make-up (§35) no se tocan.  Consecuencia visual nueva: el «0» cae a las
+**10h30**, no a las 12 h; **a las 12 h lo serigrafiado es «−5»**.
+
+**Verificado** (`probe_dials`, sección 2b nueva): las 7 cifras pisan n = 0/.2/.35/.5/.65/.8/1
+y sus ángulos −150/−90/−45/0/+45/+90/+150 exactos (<1e‑9); los textos pintados son
+exactamente `+10 +5 0 -5 -10 -15 -20`; `THR_V == THR_VU − 18` en los 7 puntos;
+`knobPos∘knobVal` inversa exacta (0 en 400 muestras); extremos del param en 7h/5h; a las 12 h
+el dial lee −23 dBFS (−5 VU) y a las 10h30 −18 dBFS (0 VU).  Batería completa **19/19**, host
+TODO OK, roundtrip 39/39 exacto.  Render: las 7 cifras caben sin solaparse (3 caracteres con
+la talla reducida del pintor, `txtTick`).
