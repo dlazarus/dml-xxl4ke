@@ -72,26 +72,39 @@ int main() {
     double want = 0.95 * 14;   // (1-1/20)*x (x=14 fuera de rodilla)
     CHECK(std::fabs(gr - want) < 1.0, "R=20 (cifra serigrafiada a las 3 h): GR = 0.95*x", gr, want, 1.0);
   }
-  // «∞» del fondo del dial (F6.2 paso 4, 1-dic): param max = RATIO_TOP (100:1 interno).
-  // GR = 0.99*x, o sea 1 % por debajo del limitador IDEAL (14,00 dB): error 0,14 dB con
-  // x=14 -- documentado en params.h/dsp.h; el techo viejo (20:1) se recupera con
-  // XXL_CMP_RATIO_TOP=20.
+  // «∞» del fondo del dial (F6.2 paso 4 + 1-dic, opcion B del titular).  Fuentes S2/S4/S6
+  // literales: «a TRUE LIMITER at the fully clockwise position» -> con el param en su
+  // maximo la GR es el sobre-paso EXACTO (factor 1,0).  Por debajo sigue 1-1/R, asi que el
+  // salto solo existe en el ultimo punto (14/top = 0,14 dB con 100:1).
+  // A/B: XXL_CMP_TRUE_INF=0 = opcion A (tope 100:1 = 0,99*x); XXL_CMP_RATIO_TOP=20 = techo
+  // viejo (20:1), sin tramo «∞».
   {
     double top = cmpRatioTop();                    // consciente del A/B (lea del entorno)
+    bool inf = cmpTrueInf();
     double gr = steadyGr(14, 0, PARAM_DEFS[P_RATIO].max);
     double wantIdeal = 14.0;                       // limitador puro: GR = x
-    double want = (1.0 - 1.0 / top) * 14.0;
-    char msg[96]; snprintf(msg, sizeof msg, "«∞» del dial (techo interno %g:1): GR = (1-1/R)*x", top);
-    CHECK(std::fabs(gr - want) < 1.0, msg, gr, want, 1.0);
+    double want = inf ? wantIdeal : (1.0 - 1.0 / top) * 14.0;
+    char msg[96]; snprintf(msg, sizeof msg, "«∞» del dial (top %g:1): GR = %s", top,
+                           inf ? "x exacta (true limiter)" : "(1-1/R)*x");
+    CHECK(std::fabs(gr - want) < 0.5, msg, gr, want, 0.5);
     if (top >= 50.0) {
-      CHECK(std::fabs(gr - wantIdeal) < 0.5, "«∞» queda a <0,5 dB del limitador ideal", gr,
-            wantIdeal, 0.5);
+      double grJust = steadyGr(14, 0, top * 0.999);          // justo antes del fondo
+      double salto = gr - grJust;
+      double wantSalto = inf ? 14.0 / top : 0.0;
+      CHECK(std::fabs(salto - wantSalto) < 0.2,
+            "el salto a limitador solo existe en el ultimo punto", salto, wantSalto, 0.2);
+      double grEps = steadyGr(14, 0, top * (1.0 - 1e-9));   // redondeo del host en el fondo
+      CHECK(std::fabs(grEps - gr) < 0.05,
+            "un 1e-9 por debajo del maximo cuenta como fondo (mismo lado)", grEps - gr,
+            0.0, 0.05);
       double gr50 = steadyGr(14, 0, 50.0), gr20 = steadyGr(14, 0, 20.0);
       CHECK(gr50 > gr20 && gr50 <= gr + 1e-9, "monotono 20 < 50 <= ∞ (sin mesetas)",
             gr50 - gr20, 0.42, 0.25);
+      printf("     modo «∞»: %s | GR@fondo %.2f dB (ideal %.2f) | GR@0,999*top %.2f\n",
+             inf ? "TRUE LIMITER (factor 1,0)" : "100:1 (factor 0,99)", gr, wantIdeal, grJust);
     } else {
       printf("     INFO: techo %g:1 (legacy XXL_CMP_RATIO_TOP) -> no hay tramo «∞»;\n"
-             "           los checks del 100:1 se omiten en este modo\n", top);
+             "           los checks del limitador verdadero se omiten en este modo\n", top);
     }
     char b1[64]; paramToText(P_RATIO, 20.0, b1, sizeof b1);
     printf("     texto del host @20 = \"%s\", @fondo = ", b1);

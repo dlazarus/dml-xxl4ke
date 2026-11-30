@@ -159,7 +159,25 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
 
 **Compresor (specs)**
 - RATIO: **1 → ∞** (a 1 la sección está inactiva; tope horario = limitador verdadero)
-  (S6/S2/S3/S8). Sin marcas intermedias en el panel.
+  (S6/S2/S3/S8). Sin marcas intermedias en el panel.  **Citas textuales (1‑dic, PDFs
+  descargados + `pdftotext`; modelos E‑específicos):**
+  - **S4 X‑Rack E Series Dynamics** (sección RATIO): *«RATIO – When turned to 1:1, the
+    compressor/limiter section is inactive. Turning the control clockwise increases the
+    compression ratio, giving a **true limiter** at the fully clockwise position. The
+    compressor normally has an 'over‑easy' characteristic.»*  Y en su tabla de specs
+    (L.3.3): *«Ratio (slope) — Variable from **1 to infinity (limit)**»*.
+  - **S2 Revival 4000** (consola E con EQ conmutable 02/'242 Black): *«Turning the control
+    clockwise increases the compression ratio to give a **true limiter** at the fully
+    clockwise position»*; specs: *«Ratio — Variable from 1 to infinity (limit)»*.
+  - **S6 «manual de consola»**: *«RATIO – When turned to 1:1 the section is inactive.
+    Turning the control clockwise increases the compression ratio to give a **true peak
+    limiter** in the fully clockwise position»*.  ⚠ **Procedencia corregida 1‑dic**: el PDF
+    que teníamos por «SL4000 G/E» es en realidad el **`SL 4000 G Series Console Operator's
+    Manual`** (portada l.5‑7); cubre E porque, en sus palabras, E y G *«are basically very
+    similar»*.  Para lo nuestro (4000 E con '242 Black) valen sobre todo S4 y S2, que son
+    E‑explícitos y dicen lo mismo.
+  - **Modelo adoptado** (ESPEC §7, opción B del titular, 1‑dic): el fondo del param
+    (1..100) = **factor 1,0 exacto** = GR = sobre‑paso exacto; por debajo, `1 − 1/R`.
 - THRESHOLD: panel **de +10 a −20 dB** (S6/S7/S8/S9); specs de módulo **+10…−30 dB**
   (S4/S5) y **+4…−26 dB** (S2/S3). Ver §8.
 - ATTACK: consola *"programme controlled (3ms–30ms)… a steep wavefront is met with a
@@ -184,7 +202,18 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
   declara program-dependent 3…30 ms. Nosotros: consola (default), y con **`XXL_ATK_SLO=40`** el
   normal se queda en 30 ms/20 dB fijos como el rack (medido 31,25 ms/20 dB con cualquier frente).
 - KNEE: *"over-easy"* (soft) normal; el botón de **peak sensing** convierte a hard knee
-  (S4/S5/S14). Nosotros: **solo soft-knee**.
+  (S4/S5/S14). Nosotros: **solo soft-knee** (W = 6 dB).  **Comprobado 1‑dic**: la rodilla
+  es un **MODO**, no una función del ratio — no hay ninguna fuente que diga que la rodilla
+  se endurezca al subir el ratio hacia ∞:
+  - S4: *«The compressor normally has an 'over‑easy' characteristic. Pressing the [PK]
+    button switches this to peak sensing, and replaces the 'over‑easy' characteristic with
+    a 'hard knee', providing an alternative for some instruments»* + specs *«Attack Slope —
+    Normally 'Over Easy', switchable to 'Hard Knee'»*.
+  - S2: *«The compressor ordinarily has a soft‑knee. Engaging the [PK] button changes this
+    to a hard knee, providing an alternative, more aggressive character»* + specs *«Attack
+    Slope — Normally 'Soft Knee', switchable to 'Hard Knee'»*.
+  → **over‑easy también con el ratio en ∞ es fiel**; el `PK` (peak sensing → rodilla dura)
+  sigue **sin modelar** (candidato a paso futuro).
 - **AUTO MAKE-UP**: no hay perilla; lo aporta el propio Threshold. Textuales:
   S6 *"This control also provides automatic gain make-up, i.e. as you lower the threshold and
   introduce more compression, the output level is increased. This effectively maintains a

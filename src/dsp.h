@@ -1030,6 +1030,33 @@ static inline double cmpRatioTop() {
     return d; }();
   return v;
 }
+
+// «∞» = LIMITADOR VERDADERO en el fondo del dial (1-dic, opcion B; el titular quiere
+// emular la 4000 E lo mejor posible).  Tres fuentes lo dicen literal:
+//   S4 X-Rack E Series Dynamics: «Turning the control clockwise increases the compression
+//     ratio, giving a TRUE LIMITER at the fully clockwise position» + specs «Ratio (slope)
+//     Variable from 1 to infinity (limit)».
+//   S2 Revival 4000 (consola E, EQ 02/242): «…to give a TRUE LIMITER at the fully
+//     clockwise position» + specs idem.
+//   Manual de consola (cap. 611G; ojo: el PDF es el manual G Series, que cubre E porque
+//     «son basicamente muy similares»): «…to give a TRUE PEAK LIMITER in the fully
+//     clockwise position».
+// O sea: al final del pote la GR = sobre-paso EXACTO (factor 1,0), no 0,99.  Solo rige en
+// el ultimo punto: por debajo sigue la ley continua 1-1/R (el salto en el fondo es 1/R^2,
+// ~1 %: con x=14 dB, 0,14 dB).  No hay evidencia de que la rodilla cambie con el ratio: la
+// rodilla es un MODO (PK = peak sensing -> hard knee), y ahi seguimos con over-easy W=6 dB.
+// A/B: XXL_CMP_TRUE_INF=0 deja el tope en 100:1 (comportamiento de la opcion A).
+// El modo legacy XXL_CMP_RATIO_TOP=20 (techo viejo) NO activa limitador verdadero: la «∞»
+// solo existe si el techo cae en el tramo serigrafiado (>= RATIO_LIM_TXT = 50:1).
+static inline bool cmpTrueInf() {
+  static const bool v = [] {
+    double top = cmpRatioTop();
+    if (top < 50.0) return false;                 // modo legacy (techo 20:1) = sin «∞»
+    if (const char *e = getenv("XXL_CMP_TRUE_INF")) return atof(e) != 0.0;
+    return true;
+  }();
+  return v;
+}
 static inline double atkDetMs() {    // envolvente rapida del seguidor de pendiente (ms)
   static const double v = [] { double d = 1.0;
     if (const char *e = getenv("XXL_ATK_DET")) { double x = atof(e); if (x >= 0.05 && x <= 10) d = x; }
@@ -1098,8 +1125,13 @@ struct Dyn {
       else if (xg >= W / 2) f = xg;
       else f = (xg + W / 2) * (xg + W / 2) / (2 * W);
       double R = ratio; if (R < 1) R = 1;
-      double rTop = cmpRatioTop(); if (R > rTop) R = rTop;   // «∞» = 100:1 (ver arriba)
-      dC = (1.0 - 1.0 / R) * f;
+      double rTop = cmpRatioTop();
+      double kInf;                                  // factor de la ley (1-1/R o 1,0)
+      // «∞» del dial = true limiter.  La tolerancia 1e-6 relativa es solo para el redondeo
+      // del host (un 99.9999 del dial o de automation cuenta como fondo); 99.9 NO.
+      if (R >= rTop * (1.0 - 1e-6) && cmpTrueInf()) kInf = 1.0;
+      else { if (R > rTop) R = rTop; kInf = 1.0 - 1.0 / R; }
+      dC = kInf * f;
     }
     double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms (solo modo exponencial)
     levelPrev = level;

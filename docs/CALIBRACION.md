@@ -1618,3 +1618,64 @@ fondo = `LIMIT`, `"inf"` = param max, `"20"` = 20:1); `roundtrip.sh` **39/39** c
 `make_rt_rpp.py` ya resuelve constantes nombradas (`RATIO_TOP`) al leer params.h;
 `./build.sh install` hash unico (`2e727493…`); renders regenerados: el RATIO mira a las
 7 h (defecto 1:1) y sus 7 cifras quedan en su angulo.
+
+## 34. El «∞» del RATIO pasa a ser LIMITADOR VERDADERO (1‑dic, opcion B del titular)
+
+El titular pidio comprobar como funcionaba el original en los dos puntos abiertos del
+paso 33 (rodilla arriba y techo del ratio).  Fuentes descargadas y pasadas por
+`pdftotext` (temporales en `/tmp/sslsrc`: `xrack_dyn.pdf` = S4, `revival.pdf` = S2,
+`console_g_e.pdf` = S6).  Citas textuales, ya volcadas en CIRCUITO §5:
+
+**Rodilla (no cambia nada).**  S4: *«The compressor normally has an 'over‑easy'
+characteristic. Pressing the [PK] button switches this to peak sensing, and replaces the
+'over‑easy' characteristic with a 'hard knee'»* + specs *«Attack Slope — Normally 'Over
+Easy', switchable to 'Hard Knee'»*.  S2: *«The compressor ordinarily has a soft‑knee.
+Engaging the [PK] button changes this to a hard knee»*.  → **la rodilla es un MODO (PK),
+no una funcion del ratio**: no hay fuente que endurezca la rodilla al subir el ratio.
+Nuestro W = 6 dB tambien con ∞ es fiel.  El conmutador PK (peak sensing → rodilla dura)
+sigue **sin modelar** y queda como candidato a paso futuro.
+
+**Ratio (aqui sí había diferencia).**  S4: *«…giving a **true limiter** at the fully
+clockwise position»* y specs *«Ratio (slope) — Variable from 1 to infinity (limit)»*; S2
+Revival idem; S6 *«a true peak limiter in the fully clockwise position»*.  El techo
+anterior (100:1 = factor 0,99) se quedaba a 1 % del limitador.  **Correccion (opcion B)**:
+en `dsp.h`, con el param en su maximo (que es la «∞» serigrafiada a las 5 h, `knobVal(1)=
+RATIO_TOP`) el factor pasa a **1,0 exacto**; por debajo sigue `1 − 1/R` continua:
+
+```
+double R = ratio; if (R < 1) R = 1;
+double rTop = cmpRatioTop();
+double kInf;
+if (R >= rTop && cmpTrueInf()) kInf = 1.0;    // «∞» del dial = true limiter
+else { if (R > rTop) R = rTop; kInf = 1.0 - 1.0 / R; }
+dC = kInf * f;
+```
+
+**Medido** (`probe_dyn_curve`, seno 1 kHz, thr 0, x = 14 dB sobre el umbral, x fuera de
+rodilla; el +0,3 dB del modo ∞ es el sesgo del seguidor con tono puro, ya documentado en
+§25):
+
+| modo | GR en el fondo del dial | GR a 0,999·max | salto en el ultimo punto |
+|---|---|---|---|
+| defecto (∞ = true limiter) | **14,33 dB** (ideal 14,00) | 14,19 dB | **0,14 dB = 14/100 exacto** |
+| `XXL_CMP_TRUE_INF=0` (opcion A) | 14,19 dB (0,99·x) | 14,19 dB | 0,00 dB |
+| `XXL_CMP_RATIO_TOP=20` (legacy) | 13,62 dB (0,95·x, R=20) | — | sin tramo «∞» (pisa INFO) |
+
+Monotonia intacta: 20:1 → 50:1 suma 0,43 dB de GR y el fondo sigue por encima, **sin
+mesetas**.  A/B: `XXL_CMP_TRUE_INF=0` recupera la opcion A y `XXL_CMP_RATIO_TOP=20` el
+techo viejo (en legacy `cmpTrueInf()` devuelve false: la «∞» solo existe si el techo cae
+en el tramo serigrafiado, >= 50:1).
+
+**Anotacion de procedencia**: el PDF que en CIRCUITO pasamos por «manual SL4000 G/E» es el
+**`SL 4000 G Series Console Operator's Manual`** (portada l.5‑7); dice que E y G *«are
+basically very similar»*, pero para nuestro objetivo (4000 **E** con '242 Black) mandan
+S4 (X‑Rack **E** Series Dynamics) y S2 (Revival 4000, consola E con EQ 02/'242), que son
+E‑explícitos y coinciden.
+
+Verificacion (1‑dic): build sin warnings; **19/19 probes TODO OK en los TRES modos**
+(defecto, `XXL_CMP_TRUE_INF=0`, `XXL_CMP_RATIO_TOP=20`); `clap_host_test` TODO OK;
+`roundtrip.sh` 39/39 con `P_RATIO=64` y RT2==RT1; `./build.sh install` hash unico
+(`d0b33043…` build == `~/.clap`); renders regenerados (la GUI no cambia: el ∞ ya estaba).  Queda
+apuntado en PLAN el **F6.4: techo real de Q = 4 en el DSP manteniendo 3 en la GUI**
+(specs '242 de S2: Q «0.5 to 4») y la decision de que **x3 // ÷3 se quedan** pese a que el
+E original no los llevaba.

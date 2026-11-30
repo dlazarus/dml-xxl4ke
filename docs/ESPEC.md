@@ -556,17 +556,20 @@ THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
 
 - **Compresor**: `GR = (1 − 1/R) · softknee(level_det − thr_ctrl)` con rodilla "over-easy"
   (suave; curvatura mayor con ratios bajos). `thr_ctrl` = thr + offset de make-up según §6.
-  - **RATIO y la «∞» del fondo del dial** (F6.2 paso 4, 1‑dic): el frontal marca
-    **1 2 3 5 8 20 ∞** (medido en `uad.webp`) y CIRCUITO §5 pide *«tope horario =
-    limitador verdadero»*. Como un parámetro no puede valer ∞, la posición **∞ (las 5 h)
-    = 100:1, techo interno** del modelo — igual que el `∞:1` de la puerta se modela con
-    techo. Con 100:1 la GR queda a **1 % del limitador ideal**: 0,14 dB de error con
-    14 dB de sobre‑paso (medido en `probe_dyn_curve`). La ley sigue siendo continua y
-    monótona (sin meseta). El parámetro pasa de 1..20 a **1..100**; el texto del host dice
-    `LIMIT` desde 50:1 y `"inf"/"limit"` siguen valiendo el fondo del dial.
-    A/B: **`XXL_CMP_RATIO_TOP=20`** recupera el techo viejo (20:1 = LIMIT). La rodilla
-    W = 6 dB **no** se cierra con ∞ (si el titular pide limitador de rodilla dura, se
-    haría como ley aparte).
+  - **RATIO y la «∞» del fondo del dial** (F6.2 paso 4 + 1‑dic, **opción B**):
+    el frontal marca **1 2 3 5 8 20 ∞** (medido en `uad.webp`). Tres fuentes dicen que el
+    fondo del pote es un **limitador verdadero** (CIRCUITO §5, citas textuales):
+    S4 *"giving a **true limiter** at the fully clockwise position"* · S2 Revival idem ·
+    manual de consola *"a **true peak limiter** in the fully clockwise position"*; specs
+    S2/S4: *"Ratio (slope) — Variable from **1 to infinity (limit)**"*.
+    Como un parámetro no puede valer ∞: el valor interno sube **1..20 → 1..100** y en el
+    **último punto** (param = máximo = la «∞» serigrafiada a las 5 h) el factor pasa a
+    **1,0 exacto**, o sea **GR = sobre‑paso exacto**. Por debajo rige la ley continua
+    `1 − 1/R`, así que el salto sólo existe en ese punto: **0,14 dB** con 14 dB de
+    sobre‑paso (medido en `probe_dyn_curve`: GR 14,19 dB a 0,999·max → 14,33 dB en el max).
+    Texto del host: `LIMIT` desde 50:1; escribir `"inf"`/`"limit"` = fondo del dial.
+    A/B: **`XXL_CMP_TRUE_INF=0`** = opción A (tope 100:1, GR = 0,99·x) y
+    **`XXL_CMP_RATIO_TOP=20`** = techo viejo (20:1, sin tramo «∞»).
 - **Attack**: **rampa LINEAL en dB**, que es como lo cifra SSL (en el gate dice literalmente
   *"a controlled **linear** attack time of 1.5 ms per 40 dB"*):
   - **FAST = 3 ms por 20 dB de GR** (S2/S3/S4/S5/S9) → 6,67 dB/ms fijos.
