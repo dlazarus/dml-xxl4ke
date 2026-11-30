@@ -281,11 +281,26 @@ static const DialTick D_EXPREL[] = {                                    {".1", 0
                                     {"2", 0.8121},
                                     {"4", 1.0000} };
 
-// THRESHOLD del expansor/gate, en VU (0 VU = -18 dBFS), lineal
-static const DialTick D_EXPTHR[] = {                                     {"-30", 0.0000},
-                                    {"-20", 0.2500},
-                                    {"-10", 0.5000},
-                                    {"0", 0.7500},
+// THRESHOLD del EXPANSOR/GATE -- F6.2 paso 4 (2-dic, dictado del titular): el frontal lleva
+//   -30(7h)  -25(9h)  -20(10h30)  -12(12h)  -4(1h30)  +5(3h)  +10(5h)   en VU.
+// Pasos DESIGUALES (5, 5, 8, 8, 9, 5 dB), como en la mesa: la escala del expansor se
+// comprime arriba.  Con la ley LINEAL antigua solo acertaba los extremos y el «-4» (que
+// caia justo a las 1h30): medido con knobPos, el «-25» paraba a las 8h15, el «-20» a las
+// 9h30, el «-12» a las 11h30 y el «+5» a las 3h45.  Puntero TAP_MAP (valores CRECIENTES,
+// como RATIO y el RELEASE del compresor): lineal a trozos entre las 7 cifras, exacto en
+// ellas.  El param no cambia: dBFS -48..-8 (-30..+10 VU) con def -48 = -30 VU a las 7 h.
+// Ojo: el eje va AL REVES que el del THRESHOLD del compresor (aqui -30 esta a la
+// izquierda; alli +10).  CALIBRACION §38.
+static const double EXPTH_VU[7] = { -30.0, -25.0, -20.0, -12.0, -4.0, 5.0, 10.0 };
+static const double EXPTH_V[7]  = { -48.0, -43.0, -38.0, -30.0, -22.0, -13.0, -8.0 };
+                                  // = EXPTH_VU - 18 (0 dB VU = -18 dBFS)
+static const double EXPTH_N[7]  = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
+static const DialTick D_EXPTHR[] = {                                    {"-30", 0.0000},
+                                    {"-25", 0.2000},
+                                    {"-20", 0.3500},
+                                    {"-12", 0.5000},
+                                    {"-4", 0.6500},
+                                    {"+5", 0.8000},
                                     {"+10", 1.0000} };
 
 // RANGE 0..40 dB, lineal
@@ -392,7 +407,8 @@ static const KnobUI KNOBS[] = {
   // EXPAND: THRESHOLD (297) subido sobre la fila de RANGE (348) -- como el raise
   // del selector de graves; GATE/EXP en la fila de RANGE (el SELECT original) y
   // debajo de esa tecla, las dos tiras de LED (MET_X/Y/W/H).
-  { P_EXP_THR,  PC_R(0), 297.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_LIN, D_EXPTHR, 5 },
+  { P_EXP_THR,  PC_R(0), 297.0, 12, "THRESHOLD", KC_GREEN, -1, 0, TAP_MAP, D_EXPTHR, 7,
+    7, EXPTH_V, EXPTH_N, 0.0 },
   { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_LIN, D_RANGE, 5 },
   { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
   { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_EXPREL, 5 },

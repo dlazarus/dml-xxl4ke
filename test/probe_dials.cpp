@@ -273,6 +273,73 @@ int main() {
           "RELEASE: a las 1h30 el dial lee 1 s", knobVal(0.65, *kr), 1.0, 1e-9);
   }
 
+  // ---- 2d) THRESHOLD del EXPANSOR/GATE (F6.2 paso 4, 2-dic, dictado del titular):
+  // -30(7h) -25(9h) -20(10h30) -12(12h) -4(1h30) +5(3h) +10(5h)  en VU.
+  // Pasos desiguales (5,5,8,8,9,5 dB): con la ley LINEAL antigua el «-25» paraba a las
+  // 8h15, el «-20» a las 9h30, el «-12» a las 11h30 y el «+5» a las 3h45 (acertaba los
+  // extremos y el «-4»).  TAP_MAP con EXPTH_V/EXPTH_N.  CALIBRACION §38.
+  {
+    const KnobUI *ke = knobOf(P_EXP_THR);
+    CHECK(ke && ke->taper == TAP_MAP && ke->ticks == D_EXPTHR && ke->nticks == 7 && ke->nmap == 7,
+          "THRESH exp: TAP_MAP con la tabla D_EXPTHR de 7 puntos",
+          ke ? (double)ke->nticks : -1.0, 7.0, 0.0);
+    double wVu = 0;
+    for (int i = 0; i < 7; ++i) wVu = std::max(wVu, std::fabs(EXPTH_V[i] - (EXPTH_VU[i] - 18.0)));
+    CHECK(wVu < 1e-12, "THRESH exp: param dBFS = VU del frontal - 18", wVu, 0.0, 1e-9);
+    // El eje de este mando va AL REVES que el del compresor: -30 VU a las 7 h, +10 a las 5 h.
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    const char *lab[7]   = { "-30", "-25", "-20", "-12", "-4", "+5", "+10" };
+    double worst = 0, worstAng = 0, worstLab = 0, wInv = 0;
+    printf("\n    THRESH exp    n       angulo     param(dBFS)   numero pintado\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(EXPTH_V[i], *ke);
+      double a = knobAngleN(n);
+      if (std::fabs(n - EXPTH_N[i]) > worst) worst = std::fabs(n - EXPTH_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      const char *tx = ke->ticks[i].text;
+      if (std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+      printf("    %+6.1f VU  %.4f  %+8.2f deg   %+8.2f      %s\n", EXPTH_VU[i], n, a,
+             knobVal(n, *ke), tx ? tx : "(null)");
+    }
+    CHECK(worst < 1e-9, "THRESH exp: el puntero pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)",
+          worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "THRESH exp: esas 7 cifras caen en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    CHECK(worstLab == 0.0, "THRESH exp: los numeros pintados son -30 -25 -20 -12 -4 +5 +10",
+          worstLab, 0.0, 1.0);
+    worst = 0;
+    for (int t = 0; t < ke->nticks; ++t) {          // el texto esta en VU -> a dBFS
+      double v = atof(ke->ticks[t].text) - 18.0;
+      double err = std::fabs(knobPos(v, *ke) - ke->ticks[t].n);
+      if (err > worst) worst = err;
+    }
+    CHECK(worst < 1e-9, "THRESH exp: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *ke), *ke) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "THRESH exp: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_EXP_THR].min, *ke) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_EXP_THR].max, *ke) - 150.0) < 1e-9,
+          "THRESH exp: -30 VU a las 7 h y +10 VU a las 5 h", 0.0, 0.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.5, *ke) - (-30.0)) < 1e-9,
+          "THRESH exp: a las 12 h el dial lee -12 VU (-30 dBFS)", knobVal(0.5, *ke), -30.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.35, *ke) - (-38.0)) < 1e-9,
+          "THRESH exp: a las 10h30 el dial lee -20 VU (-38 dBFS)", knobVal(0.35, *ke), -38.0, 1e-9);
+    // Direccion CONTRARIA a la del compresor (los dos se llaman THRESHOLD y es facil
+    // liarlos): el expansor sube con el puntero (-30 VU a las 7 h), el compresor baja
+    // (+10 VU a las 7 h).  Se comprueba con la propia ley de cada mando.
+    {
+      const KnobUI *kc = knobOf(P_CMP_THR);
+      bool expSube = knobPos(EXPTH_V[0], *ke) < knobPos(EXPTH_V[6], *ke);
+      bool cmpBaja = knobPos(PARAM_DEFS[P_CMP_THR].max, *kc)
+                   < knobPos(PARAM_DEFS[P_CMP_THR].min, *kc);
+      CHECK(expSube && cmpBaja, "THRESH: expansor sube con el puntero, compresor baja",
+            (expSube ? 1.0 : 0.0) + (cmpBaja ? 1.0 : 0.0), 2.0, 0.0);
+    }
+  }
+
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin
   // (las frecuencias usan el CENTRO LOGARITMICO redondeado a numero entero en
   //  params.h: 4900/2050/707/116 Hz -> el puntero se desvia ~0.2 grados, tolerable)
@@ -296,6 +363,7 @@ int main() {
     { P_RATIO, -150, 1e-9, "RATIO 1:1 = 7 h" },
     { P_CMP_THR, -150, 1e-9, "THRESH comp +10 VU (inv) = 7 h" },
     { P_CMP_REL, -150, 1e-9, "RELEASE comp 0.1 = 7 h" },
+    { P_EXP_THR, -150, 1e-9, "THRESH exp -30 VU = 7 h" },
     { P_EXP_REL, -150, 1e-9, "RELEASE exp 0.1 = 7 h" },
   };
   for (const Exp &e : exps) {

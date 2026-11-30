@@ -28,7 +28,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | RELEASE | 0.1 … 4 s (continuo) · serigrafía **.1/.15/.2/.4/1/2/4** | **0,1 s** (7 h) | gris | ley a trozos `TAP_MAP`: pisa las 7 cifras (§7; log solo entre mandos) |
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
 | RANGE | 0 … 40 dB (0 = inactivo) | 0 | verde | gate/expander |
-| EXP THRESHOLD | −30 … +10 dBu | −20 | verde | histéresis 5 dB |
+| EXP THRESHOLD | −30 … +10 dBu · serigrafía **−30/−25/−20/−12/−4/+5/+10** | **−30** (7 h) | verde | histéresis 5 dB; eje **normal** (sube con el puntero, al revés que el del compresor) |
 | EXP RELEASE | 0.1 … 4 s · serigrafía vieja .1/.5/1/2/4 (ley **log**, pendiente de numerar) | **0,1 s** (7 h; decisión sesión 6) | verde | interactúa con RANGE |
 | EXP / GATE (`SELECT`) | EXP = 2:1 · GATE = ∞:1 | GATE | botón/LED | un solo gate (sin G2) |
 | F.ATK (exp) | 0/1 (LED) | off | botón | off = 1.5 ms/40 dB; on = **100 µs/40 dB** |
@@ -252,7 +252,7 @@ que ve el host y la serigrafía se dan en **VU**:
 | dial | valor interno (dBFS) | VU |
 |---|---|---|
 | Cmp THRESHOLD — 7 h / 9 h / 10h30 / 12 h / 1h30 / 3 h / 5 h | −8 / −13 / −18 / −23 / −28 / −33 / −38 | **+10 / +5 / 0 / −5 / −10 / −15 / −20** |
-| Exp THRESHOLD | −48 … −8 | **−30 … +10** |
+| Exp THRESHOLD — 7 h / 9 h / 10h30 / 12 h / 1h30 / 3 h / 5 h | −48 / −43 / −38 / −30 / −22 / −13 / −8 | **−30 / −25 / −20 / −12 / −4 / +5 / +10** |
 
 `paramToText()` imprime `%+.1f dB VU` sumando 18; la serigrafía del frontal usa
 los números VU.  El make-up se deriva del **rango del parámetro** (`PARAM_DEFS`),
@@ -443,7 +443,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | THRESHOLD comp (VU, invertido) | **+10, +5, 0, −5, −10, −15, −20** (7 posiciones, pasos de 5 dB; dictado 1‑dic. Ojo: el «0» cae a las **10h30**, no a las 12 h — a las 12 h es «−5») |
 | RELEASE comp | **.1, .15, .2, .4, 1, 2, 4** s (7 posiciones; dictado 2‑dic. NO es progresión geométrica, por eso se dejó la ley log y se pasó a `TAP_MAP`) |
 | RELEASE exp | .1, .5, 1, 2, 4 (5 cifras, ley log exacta — **tabla propia `D_EXPREL`**; pendiente de dictado) |
-| THRESHOLD exp (VU) | −30, −20, −10, 0, +10 |
+| THRESHOLD exp (VU) | **−30, −25, −20, −12, −4, +5, +10** (7 posiciones, dictado 2‑dic. Pasos DESIGUALES 5/5/8/8/9/5 dB — la escala del expansor se comprime arriba; `TAP_MAP`. El «−12» a las 12 h) |
 | RANGE | 0, 10, 20, 30, 40 |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |
 | LF Hz | 30, 50, 100, 200, 300, 450 |

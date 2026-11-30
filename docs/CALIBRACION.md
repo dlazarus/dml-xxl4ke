@@ -1848,3 +1848,37 @@ y 4 s en 5 h, a las 12 h lee **.4 s** y a las 1h30 lee **1 s**; release del expa
 `TAP_LOG` + `D_EXPREL` de 5 puntos.  Batería **19/19** (y `probe_mk` en los modos legacy y
 K=1), host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben; la «F» del FAST y su LED no
 se solapan con el «.1».
+
+
+## 38. THRESHOLD del expansor: −30 · −25 · −20 · −12 · −4 · +5 · +10 VU (2‑dic)
+
+**Dictado del titular:** «el threshold del expansor: **−30, −25, −20, −12, −4, +5, +10**».
+Pasos **desiguales** (5, 5, 8, 8, 9, 5 dB) — fiel a la mesa, donde la escala del expansor se
+comprime en la parte alta.  Con la ley lineal (`TAP_LIN`, −30…+10 VU) el puntero solo
+acertaba los extremos y el «−4»; medido con el propio `knobPos`:
+
+| VU | param (dBFS) | n lineal | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|---|
+| −30 | −48 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| −25 | −43 | 0.1250 | −112,5° | **8h15** | 0.2000 | −90,0° = **9 h** |
+| −20 | −38 | 0.2500 | −75,0° | **9h30** | 0.3500 | −45,0° = **10h30** |
+| −12 | −30 | 0.4500 | −15,0° | **11h30** | 0.5000 | 0,0° = **12 h** |
+| −4 | −22 | 0.6500 | +45,0° | **1h30** ✓ | 0.6500 | +45,0° ✓ |
+| +5 | −13 | 0.8750 | +112,5° | **3h45** | 0.8000 | +90,0° = **3 h** |
+| +10 | −8 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `EXPTH_V = {−48,−43,−38,−30,−22,−13,−8}` dBFS (= VU − 18) y
+`EXPTH_N = {0,.2,.35,.5,.65,.8,1}`, más `D_EXPTHR` con las 7 cifras.  **El param no cambia**
+(−48…−8 dBFS, default −48 = −30 VU a las 7 h, la ley de puerta/expansor y la histéresis de
+5 dB intactas); solo la curva ángulo↔valor del mando.
+
+**Ojo con la dirección del eje** — y por eso hay un check explícito: este THRESHOLD va en el
+sentido **normal** (−30 VU a las 7 h y +10 VU a las 5 h, sube con el puntero), mientras el del
+**compresor** va **invertido** (+10 VU a las 7 h).  `probe_dials` comprueba los dos sentidos
+con la ley de cada mando, porque los dos mandos se llaman «THRESHOLD» y es fácil liarlos.
+
+**Verificado** (`probe_dials` §2d): las 7 cifras pisan n y ángulos exactos (<1e‑9), textos
+pintados `−30 −25 −20 −12 −4 +5 +10`, `EXPTH_V == EXPTH_VU − 18`, inversas exactas en 400
+muestras, extremos en 7h/5h, a las 12 h lee **−12 VU (−30 dBFS)** y a las 10h30 **−20 VU
+(−38 dBFS)**; default −30 VU = 7 h añadido a la lista de defaults de fábrica.  Batería
+**19/19**, host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben sin solaparse.
