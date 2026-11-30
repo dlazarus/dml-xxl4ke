@@ -37,7 +37,7 @@ static void run(double linkOn, double &grL, double &grR) {
   // ambos): se mide por niveles de salida, no por el envoltorio local
   double rmsL = 0, rmsR = 0;
   for (int i = 0; i < N; ++i) { rmsL += oL[i] * oL[i]; rmsR += oR[i] * oR[i]; }
-  double mk = makeupFromThr(-10);
+  double mk = makeupFromThr(-10, 4);        // pv[P_RATIO] = 4 en base()
   grL = mk + (-3.0 - 3.0103) - 20 * log10(sqrt(rmsL / N));
   grR = mk + (-20.0 - 3.0103) - 20 * log10(sqrt(rmsR / N));
 }

@@ -524,33 +524,54 @@ Si ningún bloque está "in", la señal pasa recta (bypass de sección), con ram
 - Detección y GR en **dB**, VCA con **ley dB-lineal** (los VCA dbx/THAT son dB-lineales).
 - 0 dBFS ≡ 0 dBu interno; headroom interno en float, techo de salida con límite blando.
 
-## 6. Make-up automático (decisión clave)
+## 6. Make-up automático (ley con RATIO — 1‑dic, opción B)
 
 ```
-makeup_dB = MK_FULL_DB * (THR_HI - thr_set) / (THR_HI - THR_LO)
-THR_HI = +10 dB   THR_LO = −20 dB   MK_FULL_DB = 5.0      // dsp.h mkFullDb()
+mk = MK_FULL · ratioFac(ratio) · f_knee(ref − thr) / (ref − THR_LO)   // dsp.h makeupFromThr()
+ratioFac = 1 − 1/R   (1,0 en la «∞» del dial)   f_knee = rodilla over-easy W=6 dB (la del compresor)
+ref = nivel de referencia = 0 dB VU = −18 dBFS (A/B XXL_MK_REF_VU)   MK_FULL = 5,0 dB (XXL_MK_FULL)
 ```
-- thr = +10 dB → **0 dB**; thr = 0 → **+1.67 dB**; thr = −20 dB → **+5 dB** (saturado por
-  debajo de −20). Perilla a la derecha = más compresión **y** algo más de make-up
-  (coherente con "rotate clockwise for more compression", S7/S8).
-- **MK_FULL_DB: 15 → 5 dB** (decisión de escucha F5, 2026-11-28). Con 15 dB (k = 0.5) y
-  RATIO 2 la salida quedaba *constante* al barrer THR: el usuario lo juzga excesivo (el
-  plugin se auto-compensa y sube el nivel de forma artificial). Con 5 dB (k = 1/6) la
-  salida cae (1 − 1/R − k)·30 = 10 dB en el barrido completo (medido 9.58): sigue
-  "más a la derecha = más compresión", pero sin colchón de nivel.
-- **A/B por oído sin recompilar**: `XXL_MK_FULL=<dB>` (0…40) en el entorno del host; si no
-  está, 5.0.
-- **Estático**: depende solo de la posición del umbral, **no del material** (unanime en S3–S15).
-  Solo actúa si el **compresor** está en circuito (gate/expander solos no aportan make-up).
-- El ratio **no** interviene en v1 (simplificación documentada; la alterna
-  `(1 − 1/R)·(L_ref − thr)` con `L_ref = +4 dBu` queda anotada en CIRCUITO §5 por si
-  quisiéramos la ley "4K E").
+
+Es, escalada a `MK_FULL`, **la definición del '4K E' (S9)**: *«the reference level used to
+calculate the auto make-up gain … the level at which the input and output levels are the
+**same on the compressor gain curve**»*. O sea **mk = la GR que habría en el nivel de
+referencia**, y por eso depende del **RATIO** (la pendiente de esa curva) además del umbral:
+S3/S4 *«The THRESHOLD **and RATIO** controls also provide automatic make-up gain … maintaining
+a steady output level regardless of the amount of compression»* · S7 (Waves E-Channel)
+*«make-up, **calculated from the Ratio and Threshold settings**»* · S14 (Duality) *«in
+conjunction with the Ratio setting»*. Y con **RATIO 1:1** la sección está **inactiva**
+(S4/S2/S6) ⇒ **mk = 0**: mover el umbral no afecta al sonido (que es lo que el titular oía
+mal en el plugin).
+
+- **mk con el pote al fondo (−20 VU)** con MK_FULL = 5: R=1 → **0 dB** · 1,5 → 1,67 ·
+  **2 → 2,50** · 4 → 3,75 · 20 → 4,75 · **∞ → 5,00 dB**. En el propio nivel de referencia
+  (0 VU) mk = 0,094 dB a R=2 (la rodilla lo hace entrar suave) y es 0 por encima de +2,5 VU.
+- **K = MK_FULL/(ref − THR_LO) = 5/20 = 0,25 → compensación PARCIAL** (decisión del titular
+  1‑dic). Con `XXL_MK_FULL=20` (K = 1) se recupera el *«steady output level»* literal de
+  S3/S4/S7: medido, al barrer el umbral con la señal en la referencia la salida se mueve
+  **0,017 dB**. La compensación total se rechazó por oído ya en F5 (MK_FULL 15 → 5): el
+  plugin se auto-compensa y sube el nivel de forma artificial.
+- **Medido** (`probe_mk`, señal en la referencia −18 dBFS, R=2): el barrido +10 → −20 VU baja
+  la salida **7,52 dB** (predicho `ratioFac·(span − MK_FULL)` = 7,50), monótono no creciente.
+  Con la ley vieja (`XXL_MK_LAW=0`) bajaba 10,00 dB y —lo importante— **con RATIO 1:1 subía
+  +5,00 dB** (make-up puro sin nada comprimido); la ley nueva lo deja en **0,00 dB**.
+- **MK_FULL_DB: 15 → 5 dB** (decisión de escucha F5, 2026-11-28), vigente como tope.
+- **A/B por oído sin recompilar**: `XXL_MK_LAW=0` (ley vieja, solo umbral),
+  `XXL_MK_FULL=<0…40>` (tope/K), `XXL_MK_REF_VU=<−20…+10>` (nivel de referencia).
+- **Estático**: depende de la **posición del umbral y del ratio**, **no del material**
+  (S3–S15). Solo actúa si el **compresor** está en circuito (gate/expander solos no aportan
+  make-up). *(Corregido 1‑dic: aquí ponía «depende solo de la posición del umbral», y
+  S3/S4/S7/S14 dicen lo contrario.)*
+- **Extras no modelados** (S9): el '4K E' trae **Auto Make-up on/off** y **Auto Make-up
+  Offset** (desplaza la referencia). Apuntados como posibles pasos.
 - El medidor muestra la **GR real** de cada sección (sin descontar el make-up, como en la
   mesa), en dos columnas de LEDs: GATE a la izquierda y COMP a la derecha.
-- Target de probe (`probe_mk`): mk exacto y lineal (0 / 1.67 / 5 dB en +10 / 0 / −20) y
-  saturado bajo −20; con senoidal a nivel de referencia y RATIO 2, la salida al barrer THR
-  debe ser **monótona no creciente** con caída total **(1 − 1/R − k)·30 dB**. El target
-  antiguo "variación ≤ ±2 dB" queda **derogado**: era propiedad de k = 0.5 (MK_FULL 15).
+- **Target de `probe_mk`**: matriz mk(umbral × ratio) exacta; **mk = 0 con RATIO 1:1** a
+  cualquier umbral; saturación bajo el fondo del pote; monotonía; señal a −60 dBFS (GR = 0)
+  sube exactamente mk; barrido del umbral con RATIO 1:1 = **0,00 dB**; y al nivel de
+  referencia, caída del barrido = `ratioFac(R)·(span − MK_FULL)` (7,50 dB con MK_FULL=5),
+  monótona no creciente; con K=1 (MK_FULL=20) la caída es ~0,02 dB. El target antiguo
+  «variación ≤ ±2 dB» sigue derogado (era propiedad de k = 0,5 con MK_FULL 15 y ratio 2).
 
 ## 7. Dinámica — leyes del modelo
 

@@ -1679,3 +1679,84 @@ Verificacion (1‑dic): build sin warnings; **19/19 probes TODO OK en los TRES m
 apuntado en PLAN el **F6.4: techo real de Q = 4 en el DSP manteniendo 3 en la GUI**
 (specs '242 de S2: Q «0.5 to 4») y la decision de que **x3 // ÷3 se quedan** pese a que el
 E original no los llevaba.
+
+
+## 35. Make-up automático: la ley entra del **umbral Y del ratio** (1‑dic)
+
+**Lo que planteó el titular:** «el make‑up debería depender más del ratio que del
+threshold — ¿cómo funciona en una SSL 4000 E?».  Tenía razón, y las fuentes lo dicen con
+las dos.
+
+**Ley que había (sesión 3, ESPEC §6 de entonces):** `mk = MK_FULL·(thr_hi − thr)/30`,
+**solo umbral**, con MK_FULL = 5 dB.  El propio ESPEC admitía «el ratio no interviene en v1
+(simplificación documentada)».  Medido antes del cambio (señal −6 dBFS, umbral +10 VU →
+−20 VU): con R=1 la salida **subía +5,00 dB** (make‑up puro sin nada comprimido), con R=2
+bajaba 8,17 dB y con R=∞ 21,33 dB: el mk era el mismo 5 dB en los tres casos, o sea la
+sensación de «el umbral manda más que el ratio».
+
+**Fuentes (descargadas y leídas en `/tmp/sslsrc/`; citas completas en CIRCUITO §5):**
+
+| Fuente | Pasaje |
+|---|---|
+| **S3** 500 Series E Dynamics (l.179‑183) | «The THRESHOLD **and RATIO** controls also provide automatic make‑up gain, so as you lower the threshold and introduce more compression, the output level is increased, maintaining a **steady output level regardless of the amount of compression**» |
+| **S4** X‑Rack E Dynamics (l.98‑103) | idéntico, literal |
+| **S7** Waves SSL E‑Channel (l.105) | «make‑up, **calculated from the Ratio and Threshold settings**, is applied by the compressor to maintain a steady output level» |
+| **S9** SSL 4K E (plugin, l.132‑135, 155‑158) | «**Auto Make‑up** … provides gain compensation based on the compressor settings … the **reference level** … is the level at which the input and output levels are the **same on the compressor gain curve**» |
+| **S14** Duality (l.1369) | «the Compressor output level can be maintained in conjunction with the **Ratio setting**» |
+| **S4/S2/S6** | con **RATIO 1:1** «the section is **inactive**» ⇒ sin GR ⇒ **mk = 0** |
+
+**Ley adoptada (opción B, elección del titular):**
+
+```
+mk = MK_FULL · ratioFac(ratio) · f_knee(ref − thr) / (ref − thr_lo)
+ratioFac = 1 − 1/R   (1,0 en la «∞» del dial, la misma del compresor)
+f_knee   = rodilla over-easy W = 6 dB  (la MISMA función del compresor)
+ref      = nivel de referencia = 0 dB VU = −18 dBFS   (A/B XXL_MK_REF_VU)
+MK_FULL  = 5 dB (tope con pote al fondo y ∞; A/B XXL_MK_FULL)
+```
+
+Es literalmente la definición de S9: **mk = la GR que habría en el nivel de referencia**,
+escalada a MK_FULL.  `K = MK_FULL/(ref − thr_lo) = 5/20 = 0,25` ⇒ compensación **parcial**.
+
+**mk resultante (medido, `probe_mk`), MK_FULL = 5:**
+
+| thr \ R | 1 | 1,5 | 2 | 4 | 20 | ∞ (100) |
+|---|---|---|---|---|---|---|
+| **+10 VU** | 0 | 0 | 0 | 0 | 0 | 0 |
+| **+5 VU** | 0 | 0,004 | 0,006 | 0,008 | 0,010 | 0,010 |
+| **0 VU** (ref) | 0 | 0,047 | 0,094 | 0,188 | 0,238 | 0,250 |
+| **−3 VU** | 0 | 0,300 | 0,500 | 0,900 | 1,235 | 1,300 |
+| **−10 VU** | 0 | 0,833 | 1,250 | 1,875 | 2,375 | 2,500 |
+| **−20 VU** | **0** | 1,667 | **2,500** | 3,750 | 4,750 | **5,000** |
+
+**Medición de salida — barrido del umbral (+10 → −20 VU), tres modos** (señal senoidal
+1 kHz; `probe_mk`):
+
+| Modo | RATIO 1:1 | RATIO 2 (caída del barrido) | Notes |
+|---|---|---|---|
+| **Ley nueva, MK_FULL=5** (VIGENTE) | **+0,00 dB** | **7,52 dB** (predicho 7,50) | compensación parcial K=0,25 |
+| Ley nueva, `XXL_MK_FULL=20` (K=1) | +0,00 dB | **0,017 dB** | «steady output level» literal de S3/S4/S7 |
+| Ley vieja, `XXL_MK_LAW=0` | **+5,00 dB** | 10,00 dB | ratio 1:1 = ganancia pura sin comprimir (artefacto) |
+
+Con la señal puesta **en la referencia (−18 dBFS = 0 VU)**, la ley nueva con K=1 deja la
+salida prácticamente constante al mover el umbral: eso es exactamente lo que prometen S3/S4/S7
+y ninguna de las dos leyes anteriores lo hacía.
+
+**Decisión de K (por qué 0,25 y no 1):** el titular ya rechazó por oído la compensación
+total en F5 (MK_FULL 15 → 5 dB: «el plugin se auto‑compensa y sube el nivel de forma
+artificial»).  Se mantiene MK_FULL = 5 y, por tanto, K = 0,25; con `XXL_MK_FULL=20` quien
+quiera la mesa literal la tiene sin recompilar.
+
+**Referencia = 0 dB VU:** es la interpretación de S9 («nivel en el que entrada y salida son
+iguales sobre la curva») alineada con la mesa: 0 VU = 0 dBu = +4 dBu nominal − 4 dB de margen
+= −18 dBFS en nuestro mapa.  `XXL_MK_REF_VU=<−20…+10>` permite moverla por oído (con
+ref = +10 VU la ley vuelve a cubrir todo el recorrido del pote).
+
+**Verificado:** 19 probes en **4 modos** (defecto, `XXL_MK_LAW=0`, `XXL_MK_FULL=20`,
+`XXL_MK_LAW=0 XXL_MK_FULL=15`) → 19/19 en los cuatro; host TODO OK (neta −8,17 dB = mk−GR,
+con mk recalculado por ratio); RT 39/39 exacto; instalado `ed6276…` idéntico build/​~/.clap.
+
+**Pendiente (apuntado en PLAN):** *Auto Make‑up* **on/off** y *Auto Make‑up Offset* (S9 los
+trae como controles); sensing Peak+RMS (F3) — con Peak la curva cambia y el mk debería seguir;
+y reverificación por oído en REAPER del mk con ratio (ahora 0 dB en 1:1: el canal ya no
+"engorda" solo por bajar el umbral).

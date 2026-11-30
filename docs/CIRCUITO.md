@@ -236,6 +236,28 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
   umbral de 30 dB (+10→−20) con enganche 1:2 ⇒ **0…+15 dB**, coherente además con una GR de
   ~15 dB a ratio 2:1 y nivel nominal +4 dBu. Analogía de SSL hablando de cifra fija: LMC
   *"adds an additional +20 dB of make-up gain"* (S15).
+- **DECISIÓN 1‑dic — el make-up SÍ lleva el RATIO (opción B del titular).**  La nota de
+  arriba («el ratio no interviene en v1», y en ESPEC §6 «depende solo de la posición del
+  umbral») queda **derogada**.  S3 y S4 lo dicen las dos: *«The THRESHOLD **and RATIO**
+  controls also provide automatic make-up gain, so as you lower the threshold and introduce
+  more compression, the output level is increased, maintaining a steady output level
+  regardless of the amount of compression»* (500 Series E Dynamics, l.179‑183; X-Rack E
+  Dynamics, l.98‑103).  S7 (Waves E-Channel, l.105): *«make-up, **calculated from the Ratio
+  and Threshold settings**, is applied by the compressor to maintain a steady output level»*.
+  S14 (Duality): *«in conjunction with the **Ratio setting**»*.  Y S9 (SSL 4K E) da la
+  definición operativa: *«the **reference level** used to calculate the auto make-up gain …
+  the level at which the input and output levels are the **same on the compressor gain
+  curve**»*.  Como S4/S2/S6 declaran que con **RATIO 1:1 «the section is inactive»**, el mk
+  con ratio 1:1 tiene que ser **0**.
+  **Ley adoptada** (ESPEC §6, medida en CALIBRACIÓN §35):
+  `mk = MK_FULL · (1 − 1/R) · f_knee(ref − thr) / (ref − thr_lo)`, con `ref` = 0 dB VU
+  (−18 dBFS, A/B `XXL_MK_REF_VU`) y la MISMA rodilla over-easy del compresor — o sea **la GR
+  que habría en el nivel de referencia**, escalada a MK_FULL (K = MK_FULL/20 = 0,25 con los
+  5 dB vigentes; compensación parcial).  Con `XXL_MK_FULL=20` (K = 1) se reproduce el *«steady
+  output level»* literal: medido, la salida se mueve **0,017 dB** al barrer el umbral con la
+  señal en la referencia.  A/B: `XXL_MK_LAW=0` = ley vieja (solo umbral; ratio 1:1 seguía
+  dando +5 dB de ganancia pura).  **Extras no modelados** de S9: *Auto Make-up* on/off y
+  *Auto Make-up Offset* (desplaza la referencia).
 
 **Gate / Expander (specs)**
 - Modo normal: **gate ∞:1** (S4/S5/S11); el módulo 500 dice **20:1** (S3) — mismo

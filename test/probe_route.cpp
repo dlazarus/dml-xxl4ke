@@ -63,11 +63,11 @@ int main() {
   // sus niveles de espera en la balistica LARGA de siempre: aqui se comprueba el RUTEO, no la
   // balistica (eso va en probe_fast / probe_atk).  Con el env fijado, los `want` valen igual.
   setenv("XXL_CMP_DET_FAST", "0", 1);
-  // make-up de la ley vigente para el THR de base() (-12): 11 dB con MK_FULL=15,
-  // 3.67 dB con MK_FULL=5. Todas las esperanzas de nivel se escriben con MK.
-  const double THR = -12.0, MK = makeupFromThr(THR), GR9 = (1.0 - 1.0 / 8.0) * 9.0;
+  // make-up CON ratio (ley 4K E, 1-dic): base() usa P_RATIO = 8, y MK es la GR de la
+  // referencia escalada a MK_FULL.  Todas las esperanzas de nivel se escriben con MK.
+  const double THR = -12.0, MK = makeupFromThr(THR, 8.0), GR9 = (1.0 - 1.0 / 8.0) * 9.0;
   printf("== probe_route :: matriz DYN_TO / EQ SC-PRE / FLT SC-TO-IN ==\n");
-  printf("   MK_FULL=%.2f dB -> mk(thr %.1f)=%.2f dB\n", mkFullDb(), THR, MK);
+  printf("   MK_FULL=%.2f dB -> mk(thr %.1f, R 8)=%.2f dB\n", mkFullDb(), THR, MK);
 
   // Referencia: sin EQ ni dyn = -3.00
   {

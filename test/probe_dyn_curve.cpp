@@ -36,7 +36,7 @@ static double steadyGr(double levelDb, double thr, double ratio, double rel = 0.
   // comparar RMS con RMS: la entrada de nivel levelDb (pico) tiene RMS =
   // levelDb - 3.01 dB
   double outDb = 20 * log10(sqrt(s / (double)((blocks - 8) * N)));
-  double mk = makeupFromThr(thr);
+  double mk = makeupFromThr(thr, ratio);   // mk CON ratio (ley 4K E, 1-dic)
   return mk + (levelDb - 3.0103) - outDb;   // GR aplicada
 }
 

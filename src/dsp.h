@@ -943,10 +943,76 @@ static inline double gateHystDb() {
   return v;
 }
 
-static inline double makeupFromThr(double thr) {
-  // El rango del pote cambia con la alinhacion VU (0 VU = -18 dBFS): en dBFS el
-  // recorrido va de -8 (= +10 VU, arriba) a -38 (= -20 VU, abajo).  Se deriva del
-  // propio PARAM_DEFS para que no vuelva a quedar un maximo/minimo hardcodeado.
+// --- MAKE-UP con RATIO (opcion B, 1-dic; fuentes y medida en CALIBRACION §35) ---------
+// S3/S4: «The THRESHOLD **and RATIO** controls also provide automatic make-up gain …
+// maintaining a steady output level regardless of the amount of compression» · S7 (Waves
+// E-Channel): «make-up, **calculated from the Ratio and Threshold settings**» · S9 (SSL 4K
+// E): «the **reference level** used to calculate the auto make-up gain … the level at which
+// the input and output levels are the **same on the compressor gain curve**» · S14
+// (Duality): «in conjunction with the **Ratio setting**».  Y S4/S2/S6: con RATIO 1:1 «the
+// section is **inactive**» -> sin GR, luego sin make-up.
+// Ley adoptada:  mk = MK_FULL * ratioFac(ratio) * f_knee(ref - thr) / (ref - thr_lo)
+// i.e. la GR que habria EN el nivel de referencia (S9), escalada a MK_FULL (que sigue
+// siendo el tope con el pote al fondo y ratio ∞).  MK_FULL=5 (escucha F5) => K = 5/20 =
+// 0,25; con XXL_MK_FULL=20 se recupera el «steady output level» literal del manual.
+// A/B: XXL_MK_LAW=0 = ley vieja (solo umbral, sesion 3); XXL_MK_REF_VU=<VU> desplaza la
+// referencia (def 0 VU = -18 dBFS).
+
+// Adelanto: la ley del make-up necesita la ley del RATIO, definida mas abajo.
+static inline double cmpRatioTop();
+static inline bool cmpTrueInf();
+
+// Rodilla over-easy del compresor E (W = 6 dB, ESPEC §7). Es la MISMA que usa el make-up:
+// la definicion del '4K E' es «la GR habria en el nivel de referencia sobre la curva».
+static inline double cmpKneeF(double x) {
+  const double W = 6.0;
+  if (x <= -W / 2) return 0.0;
+  if (x >=  W / 2) return x;
+  return (x + W / 2) * (x + W / 2) / (2 * W);
+}
+
+// Factor de la ley del ratio, (1 - 1/R), con el techo del dial y la «∞» (true limiter).
+static inline double ratioFac(double ratio) {
+  double R = ratio; if (R < 1) R = 1;
+  double rTop = cmpRatioTop();
+  if (R >= rTop * (1.0 - 1e-6) && cmpTrueInf()) return 1.0;   // «∞» = limitador exacto
+  if (R > rTop) R = rTop;
+  return 1.0 - 1.0 / R;
+}
+
+// 1 (DEFECTO) = make-up con RATIO; 0 = ley vieja (solo umbral). A/B XXL_MK_LAW.
+static inline bool mkLawRatio() {
+  double d = 1.0;
+  if (const char *e = getenv("XXL_MK_LAW")) { double x = atof(e); if (x >= 0 && x <= 1) d = x; }
+  return d != 0.0;
+}
+// Nivel de REFERENCIA del make-up (S9): 0 dB VU = -18 dBFS. A/B XXL_MK_REF_VU (en VU).
+static inline double mkRefDbfs() {
+  double vu = 0.0;
+  if (const char *e = getenv("XXL_MK_REF_VU")) { double x = atof(e); if (x >= -20 && x <= 10) vu = x; }
+  return PARAM_DEFS[P_CMP_THR].max - 10.0 + vu;   // +10 VU -> 0 VU = -18 dBFS, + offset
+}
+
+static inline double makeupFromThr(double thr, double ratio) {
+  double full = mkFullDb();
+  double hi = PARAM_DEFS[P_CMP_THR].max, lo = PARAM_DEFS[P_CMP_THR].min;
+  if (!mkLawRatio()) {                          // A/B: ley vieja, solo umbral
+    double m0 = full * (hi - thr) / (hi - lo);
+    if (m0 < 0) m0 = 0; if (m0 > full) m0 = full;
+    return m0;
+  }
+  double ref = mkRefDbfs();
+  double span = ref - lo; if (span < 1.0) span = 1.0;   // ref -> fondo del pote (20 dB)
+  double f = cmpKneeF(ref - thr);
+  if (f > span) f = span;
+  double mk = full * ratioFac(ratio) * f / span;
+  if (mk < 0) mk = 0; if (mk > full) mk = full;
+  return mk;
+}
+
+// (version antigua de la firma, solo umbral -- la usa el A/B XXL_MK_LAW=0 y los probes
+//  que quieren la ley vieja explicitamente)
+static inline double makeupStaticOnly(double thr) {
   double full = mkFullDb();
   double hi = PARAM_DEFS[P_CMP_THR].max, lo = PARAM_DEFS[P_CMP_THR].min;
   double mk = full * (hi - thr) / (hi - lo);
@@ -1118,20 +1184,10 @@ struct Dyn {
     // ---- compresor ----------------------------------------------------------
     double dC = 0;
     if (dynOn && cmpIn) {
-      double xg = level - cmpThr;
-      const double W = 6.0;                       // rodilla over-easy (v1)
-      double f;
-      if (xg <= -W / 2) f = 0;
-      else if (xg >= W / 2) f = xg;
-      else f = (xg + W / 2) * (xg + W / 2) / (2 * W);
-      double R = ratio; if (R < 1) R = 1;
-      double rTop = cmpRatioTop();
-      double kInf;                                  // factor de la ley (1-1/R o 1,0)
-      // «∞» del dial = true limiter.  La tolerancia 1e-6 relativa es solo para el redondeo
-      // del host (un 99.9999 del dial o de automation cuenta como fondo); 99.9 NO.
-      if (R >= rTop * (1.0 - 1e-6) && cmpTrueInf()) kInf = 1.0;
-      else { if (R > rTop) R = rTop; kInf = 1.0 - 1.0 / R; }
-      dC = kInf * f;
+      // Rodilla over-easy W=6 dB (cmpKneeF) y factor del ratio (ratioFac, con la «∞»
+      // = true limiter).  Helpers COMPARTIDOS con el make-up: la definicion del '4K E' (S9)
+      // es justo «la GR que habria en el nivel de referencia sobre la curva de ganancia».
+      dC = ratioFac(ratio) * cmpKneeF(level - cmpThr);
     }
     double dLms = (level - levelPrev) * sr / 1000.0;   // dB por ms (solo modo exponencial)
     levelPrev = level;
@@ -1307,7 +1363,9 @@ struct XxlDSP {
       }
     }
     link = v[P_LINK] > 0.5;
-    makeupDb = makeupFromThr(v[P_CMP_THR]);   // mk estático ligado al umbral (ESPEC §6)
+    // mk con RATIO (opcion B, 1-dic): mk = MK_FULL * ratioFac * f_knee(ref-thr)/span.
+    // Con RATIO 1:1 el mk es 0 (S4/S2/S6: «the section is inactive»).  ESPEC §6, CALIBRACION §35.
+    makeupDb = makeupFromThr(v[P_CMP_THR], v[P_RATIO]);
     for (int c = 0; c < 2; ++c) {
       XxlChannel &x = ch[c];
       x.trimDb = v[P_TRIM]; x.outDb = v[P_OUT_FADER]; x.invert = v[P_POLARITY] > 0.5;
