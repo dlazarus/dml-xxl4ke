@@ -122,7 +122,10 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
                                   // la ley a trozos de las 7 cifras caia a las 10h27.  §42
   { "HF Bell",           0.0,    1.0,   0.0, true  },
   { "HMF Gain",        -18.0,   18.0,   0.0, false },
-  { "HMF Freq",        600.0, 7000.0, 2050.0, false },  // centro logaritmo (12 h)
+  { "HMF Freq",        600.0, 7000.0, 3000.0, false },  // 3 kHz = cifra serigrafiada a las
+                                  // 12 h (regla del titular: toda la EQ a las 12 h, §42).
+                                  // Antes 2050 = centro log, que caia a las 12 h con la ley
+                                  // log pero no con la ley a trozos.  §43
   { "HMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LMF Gain",        -18.0,   18.0,   0.0, false },
   { "LMF Freq",        200.0, 2500.0,  707.0, false },  // centro logaritmo (12 h)

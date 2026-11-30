@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <algorithm>
 
 static int fails = 0;
@@ -44,6 +45,64 @@ static const KnobUI *knobOf(int param) {
   for (int i = 0; i < N_KNOBS; ++i) if (KNOBS[i].param == param) return &KNOBS[i];
   return nullptr;
 }
+
+// ---- Verificacion ESTANDAR de un mando con 7 cifras serigrafiadas (paso 4) ----------
+// Puntero a trozos (TAP_MAP / TAP_MAPDEC) que pisa las 7 posiciones del patron, numeros
+// pintados = los dictados, ley inversa exacta y la cifra de las 12 h = la esperada.
+//  scale/off: el texto pintado se pasa a valor del param con  v = atof(text)*scale + off
+//             (kHz -> Hz: scale=1000, off=0;  VU -> dBFS: scale=1, off=-18;  Hz/ms: 1, 0)
+//  withLog: imprime, informativo, donde habria caido cada cifra con la ley LOG antigua
+static void check7Marks(const char *name, int param, const double *V, const double *N,
+                        const char *const *lab, double scale, double off,
+                        double want12, bool withLog) {
+  const KnobUI *k = knobOf(param);
+  const ParamDef &d = PARAM_DEFS[param];
+  CHECK(k && (k->taper == TAP_MAP || k->taper == TAP_MAPDEC) && k->ticks && k->nticks == 7 &&
+        k->nmap == 7, (std::string(name) + ": puntero a trozos con 7 puntos").c_str(),
+        k ? (double)k->nticks : -1.0, 7.0, 0.0);
+  if (!k) return;
+  const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+  double worst = 0, worstAng = 0, worstLab = 0, wInv = 0, worstText = 0;
+  const double lo = d.min, hi = d.max;
+  printf("\n    %-11s valor      n       angulo     numero      (log antigua)\n", name);
+  for (int i = 0; i < 7; ++i) {
+    double n = knobPos(V[i], *k), a = knobAngleN(n);
+    if (std::fabs(n - N[i]) > worst) worst = std::fabs(n - N[i]);
+    if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+    const char *tx = k->ticks[i].text;
+    if (!tx || std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+    double nlog = log(V[i] / lo) / log(hi / lo);
+    printf("    %10.4g  %.4f  %+8.2f deg      %6s      %s\n", V[i], n, a, tx ? tx : "(null)",
+           withLog ? hourOf(knobAngleN(nlog)) : "");
+  }
+  CHECK(worst < 1e-9, (std::string(name) + ": pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)").c_str(),
+        worst, 0.0, 1e-9);
+  CHECK(worstAng < 1e-9, (std::string(name) + ": las 7 cifras en 7h/9h/10h30/12h/1h30/3h/5h").c_str(),
+        worstAng, 0.0, 1e-9);
+  CHECK(worstLab == 0.0, (std::string(name) + ": los numeros pintados son los dictados").c_str(),
+        worstLab, 0.0, 1.0);
+  for (int t = 0; t < 7; ++t) {
+    double v = atof(k->ticks[t].text) * scale + off;
+    double err = std::fabs(knobPos(v, *k) - k->ticks[t].n);
+    if (err > worstText) worstText = err;
+  }
+  CHECK(worstText < 1e-9, (std::string(name) + ": cada numero pintado = posicion de su valor").c_str(),
+        worstText, 0.0, 1e-9);
+  for (int s = 0; s <= 400; ++s) {
+    double n = s / 400.0;
+    double err = std::fabs(knobPos(knobVal(n, *k), *k) - n);
+    if (err > wInv) wInv = err;
+  }
+  CHECK(wInv < 1e-12, (std::string(name) + ": knobPos y knobVal son inversas exactas").c_str(),
+        wInv, 0.0, 1e-9);
+  CHECK(std::fabs(knobAngle(lo, *k) + 150.0) < 1e-9 &&
+        std::fabs(knobAngle(hi, *k) - 150.0) < 1e-9,
+        (std::string(name) + ": extremos del param en 7 h y 5 h").c_str(), 0.0, 0.0, 1e-9);
+  CHECK(std::fabs(knobVal(0.5, *k) - want12) <= 1e-9 * std::fabs(want12) + 1e-6,
+        (std::string(name) + ": a las 12 h el dial lee la cifra dictada").c_str(),
+        knobVal(0.5, *k), want12, 1e-3);
+}
+
 
 int main() {
   printf("== probe_dials :: leyes del puntero (valor <-> serigrafia) ==\n");
@@ -519,6 +578,19 @@ int main() {
           PARAM_DEFS[P_HF_FREQ].def, 8000.0, 1e-6);
   }
 
+  // ---- 2h) FRECUENCIA DE MEDIOS ALTOS, la perilla VERDE (dictado 2-dic):
+  // .6(7h) .8(9h) 1.5(10h30) 3(12h) 4.5(1h30) 6(3h) 7(5h) kHz.  Default = 3 kHz, la cifra
+  // de las 12 h (regla de §42).  No es geometrica: .6->.8 x1,33; .8->1.5 x1,875; 3->4.5
+  // x1,5; 6->7 x1,17.  CALIBRACION §43.
+  {
+    static const char *const lab[7] = { ".6", ".8", "1.5", "3", "4.5", "6", "7" };
+    check7Marks("HMF freq", P_HMF_FREQ, HMFV_V, HMFV_N, lab, 1000.0, 0.0, 3000.0, true);
+    double adef = knobAngle(PARAM_DEFS[P_HMF_FREQ].def, *knobOf(P_HMF_FREQ));
+    printf("    default %.0f Hz -> %s (%+.2f deg)\n", PARAM_DEFS[P_HMF_FREQ].def, hourOf(adef), adef);
+    CHECK(std::fabs(adef) < 1e-9 && std::fabs(PARAM_DEFS[P_HMF_FREQ].def - 3000.0) < 1e-9,
+          "HMF freq: default 3 kHz = las 12 h (regla EQ al centro)", adef, 0.0, 1e-9);
+  }
+
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin.
   // REGLA del titular (2-dic): TODAS las perillas del EQ a las 12 h.  En las frecuencias
   // eso es hoy la cifra serigrafiada a las 12 h (HF = 8 kHz) o, mientras el dial siga con
@@ -530,7 +602,7 @@ int main() {
     // HF freq: default = la cifra de las 12 h (8 kHz), regla EQ al centro (2-dic, §42)
     { P_HF_FREQ, 0, 1e-9, "HF freq 8 kHz = 12 h" },
     { P_HMF_GAIN, 0, 1e-9, "HMF gain 0 = 12 h" },
-    { P_HMF_FREQ, 0, 0.25, "HMF freq centro log = 12 h" },
+    { P_HMF_FREQ, 0, 1e-9, "HMF freq 3 kHz = 12 h" },
     { P_HMF_Q, 0, 1e-9, "HMF Q 1.5 = 12 h" },
     { P_LMF_GAIN, 0, 1e-9, "LMF gain 0 = 12 h" },
     { P_LMF_FREQ, 0, 0.25, "LMF freq centro log = 12 h" },

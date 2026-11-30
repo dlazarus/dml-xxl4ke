@@ -336,11 +336,20 @@ static const DialTick D_LMF[] = {                                     {".2", 0.0
                                     {"2", 0.9117},
                                     {"2.5", 1.0000} };
 
-// HMF 600..7000 Hz, ley log exacta
+// Frecuencia de MEDIOS ALTOS (la perilla VERDE) -- F6.2 paso 4 (2-dic, dictado del titular):
+//   .6(7h)  .8(9h)  1.5(10h30)  3(12h)  4.5(1h30)  6(3h)  7(5h)   en kHz.
+// Tampoco es geometrica (.6->.8 x1,33; .8->1.5 x1,875; 3->4.5 x1,5; 6->7 x1,17): la ley LOG
+// exacta (600..7000 Hz) solo acertaba los extremos.  Puntero TAP_MAP (Hz crecientes), como
+// HF.  El default es la cifra de las 12 h -- 3 kHz -- por la regla del titular (CALIBRACION
+// §42/§43).  El param sigue en Hz 600..7000 y el DSP come Hz reales.
+static const double HMFV_V[7] = { 600.0, 800.0, 1500.0, 3000.0, 4500.0, 6000.0, 7000.0 };
+static const double HMFV_N[7] = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_HMF[] = {                                     {".6", 0.0000},
-                                    {"1.5", 0.3730},
-                                    {"3", 0.6551},
-                                    {"5", 0.8630},
+                                    {".8", 0.2000},
+                                    {"1.5", 0.3500},
+                                    {"3", 0.5000},
+                                    {"4.5", 0.6500},
+                                    {"6", 0.8000},
                                     {"7", 1.0000} };
 
 // Frecuencia de AGUDOS (la perilla ROJA) -- F6.2 paso 4 (2-dic, dictado del titular):
@@ -459,7 +468,8 @@ static const KnobUI KNOBS[] = {
     7, HFF_V, HFF_N, 0.0 },
 
   { P_HMF_GAIN, PC_L(1), 126.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 3 },
-  { P_HMF_FREQ, PC_R(1), 163.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },
+  { P_HMF_FREQ, PC_R(1), 163.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_MAP, D_HMF, 7,
+    7, HMFV_V, HMFV_N, 0.0 },
   { P_HMF_Q,    PC_L(1), 200.0, 12, "Q",        KC_GREEN, -1, 0, TAP_QMAP, D_Q, 5 },
 
   { P_LMF_GAIN, PC_L(1), 274.0, 12, "LMF",      KC_BLUE,  -1, 0, TAP_LIN, D_GAIN, 3 },

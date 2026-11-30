@@ -2012,3 +2012,40 @@ que el default es la cifra de las 12 h; la lista de defaults de fábrica exige `
 12 h` con tolerancia 1e‑9.  **Ningún probe dependía del valor 4900**: batería **19/19**, host
 TODO OK, roundtrip 39/39, instalado idéntico en build y `~/.clap`.  Render: el puntero rojo
 apunta exacto al «8» de las 12 h.
+
+
+## 43. Frecuencia de MEDIOS ALTOS (verde): .6 · .8 · 1.5 · 3 · 4.5 · 6 · 7 kHz (2‑dic)
+
+**Dictado del titular:** la de medios altos «**.6, .8, 1.5, 3, 4.5, 6, 7**».  Tampoco es
+progresión geométrica (.6→.8 ×1,33; .8→1.5 ×1,875; 1.5→3 ×2; 3→4.5 ×1,5; 6→7 ×1,17), así que
+la `TAP_LOG` de 600…7000 Hz solo acertaba los extremos.  Medido con `knobPos` (lo imprime
+`probe_dials` con la columna «log antigua»):
+
+| kHz | n log | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|
+| .6 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| .8 | 0.1171 | −114,9° | **8h10** | 0.2000 | −90,0° = **9 h** |
+| 1.5 | 0.3730 | −38,1° | **10h44** | 0.3500 | −45,0° = **10h30** |
+| 3 | 0.6551 | +46,5° | **1h33** | 0.5000 | 0,0° = **12 h** |
+| 4.5 | 0.8202 | +96,0° | **3h12** | 0.6500 | +45,0° = **1h30** |
+| 6 | 0.9373 | +131,2° | **4h22** | 0.8000 | +90,0° = **3 h** |
+| 7 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `HMFV_V = {600, 800, 1500, 3000, 4500, 6000, 7000}` Hz y `HMFV_N` del
+patrón; `D_HMF` con las 7 cifras (.6/.8/1.5/3/4.5/6/7).  Param en Hz intacto (600…7000).
+
+**Default por la regla de §42**: **3 kHz**, la cifra serigrafiada a las 12 h.  El anterior,
+2050 Hz (centro log), con la ley nueva se habría ido a **−28,50° = 11h03** — medido —, o sea
+una posición sin cifra en el frontal.  Con 3 kHz el puntero del default cae a **0,00° exacto**.  Audible: con GAIN 0 sigue sonando plano; al mover la ganancia
+de medios-altos la campana arranca centrada en 3 kHz en vez de 2,05 kHz (≈ ½ octava más arriba).
+
+**Reutilización de la verificación** (novedad de esta sesión): las comprobaciones de un dial de
+7 cifras se han factorizado en **`check7Marks()`** dentro de `probe_dials` — pisa las 7
+posiciones, números pintados = dictados, text→valor, inversas exactas, extremos y la cifra de
+las 12 h — y sirve ya para HMF y para los que faltan (LMF/LF).  Imprime además dónde habrían
+caído las cifras con la ley log, que es la prueba de por qué había que cambiar la ley.
+
+**Verificado**: `probe_dials` §2h (todo exacto, `default 3000 Hz -> 12h00 (+0.00 deg)`) + la
+lista de defaults de fábrica (`HMF freq 3 kHz = 12 h`, tol 1e‑9).  Batería **19/19** (ningún
+probe dependía de 2050), host TODO OK, roundtrip 39/39, instalado idéntico.  Render: el puntero
+verde apunta al «3» de las 12 h y las 7 cifras caben.
