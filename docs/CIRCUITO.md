@@ -120,8 +120,14 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
   for a fixed Q parametric response (Bell)"* (S5); el manual de consola (S6) describe los
   estantes como **12 dB/oct**; y la guía Duality/ORIGIN (S1) dice que los estantes E tienen
   *"steeper shelving curves with undershoot/overshoot at the turnover frequency"* → los
-  estantes del '242 llevan un realce/caída junto a la rodilla (a cuantificar con visión del
-  82E242 y con las curvas de S12).
+  estantes del '242 llevan un realce/caída junto a la rodilla.  **Cuantificado y modelado en
+  sesión 13 (F6.7, CALIBRACIÓN §48)**: contra la curva LF trazada de bx242 (S12) el hombro real
+  es −0.7…+0.9 dB (signo contrario a la ganancia) alrededor de 2.4–3·fc, espejo en corte; se
+  modela como peaking en serie (Q 1, −0.05·gain en 2.4·fc) con A/B `XXL_EQ_SHELF_OS`.  OJO en la
+  relectura del texto completo de S1: la frase sale al describir el conmutador **E/G** de Duality
+  («switch between E Series and G Series curves. This offers steeper shelving curves with…»), así
+  que el literal describe sobre todo las curvas **G**; el hombro que modelamos es el **medido en
+  la traza del módulo 242**, no el de la cita.
 - **Puntos de anclaje de ganancia máxima** (S5, procedimiento de calibración): con gain al
   máximo y **BELL**, el pico debe dar **+15 dBu** ('02) y **+18 dBu** ('242) a
   **LF 80 Hz**, **LMF 1 kHz**, **HMF 3 kHz**, **HF 12 kHz** → nos da el techo de gain y
@@ -213,7 +219,16 @@ de audio y mandarlo al sidechain; `PRE DYN` indisponible con `DYN SC`).
     to a hard knee, providing an alternative, more aggressive character»* + specs *«Attack
     Slope — Normally 'Soft Knee', switchable to 'Hard Knee'»*.
   → **over‑easy también con el ratio en ∞ es fiel**; el `PK` (peak sensing → rodilla dura)
-  sigue **sin modelar** (candidato a paso futuro).
+  queda **sin modelar y CERRADA la pregunta (sesión 13, 2‑dic)**: **el PK NO era de la mesa
+  4000 E original**.  Comprobado contra la fuente primaria: el manual SL4000 G/E (S6, cap.
+  1–2, módulo SL611G, p. 2‑4) **no menciona PK ni peak sensing en toda la sección Dynamics**
+  (la única «peak» del capítulo es el *«true peak limiter»* del ratio y el botón «peak/BELL»
+  del EQ G).  Y el Channel Strip Guide (S1) lo fechta: *«The 9000 Series dynamics introduced
+  several new features, including **Peak vs. RMS (soft-knee) sensing** in the compressor and
+  a HOLD control»* (9000 = 1994).  Las citas de PK (S4 X‑Rack XR418, S5 XLogic E Signature
+  2005, S2 Revival 4000, S14 Duality) son **remakes y consolas posteriores**, que añaden al
+  circuito E funciones del 9000/Duality.  En un modelo «E pura» NO va; no reaparece como
+  candidato.
 - **AUTO MAKE-UP**: no hay perilla; lo aporta el propio Threshold. Textuales:
   S6 *"This control also provides automatic gain make-up, i.e. as you lower the threshold and
   introduce more compression, the output level is increased. This effectively maintains a

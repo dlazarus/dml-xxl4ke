@@ -2180,3 +2180,42 @@ precede the EQ**"*.
   1.93 → out ~16 dB más alto; sin FLT: GR 23.6 → out ~6 dB más bajo) y que ninguna toque el
   audio.  El ORDEN en sí no es medible por nivel (conmutatividad LTI): se vigila la
   presencia y se documenta el orden.
+
+---
+
+## 48. F6.7 — Hombro de overshoot/undershoot del estante (sesión 13; A/B XXL_EQ_SHELF_OS)
+
+Petición del titular: implementar el «overshoot/undershoot at the turnover frequency» que
+SSL cita para los estantes de la familia '242 (S1 Channel Strip Guide / ORIGIN / Duality).
+
+**Contexto honesto**: al releer S1 entero, la frase sale al describir el conmutador E/G de
+Duality («…switch between E Series and G Series curves. **This offers** steeper shelving
+curves with undershoot/overshoot…»), o sea describe sobre todo las curvas **G**.  Lo que sí
+es medible del 242: la **traza bx242 (S12)** de la curva LF (100 Hz ±15 dB) muestra frente a
+nuestro estante de 1er orden un **hombro de signo contrario a la ganancia**:
+
+| curva (dial 100 Hz, ajuste +16.25) | residuo traza−1P en la zona 200–300 Hz |
+|---|---|
+| boost +15 | **−0.6…−0.8 dB** |
+| corte −15 | **+0.7…+0.9 dB** (espejo) |
+
+**Modelo implementado** (`dsp.h`, segunda etapa por banda `EqBand::bqOs`): un **peaking RBJ
+(Q = 1) en serie** con el estante, en `2.4·fc` (LF) o `fc/2.4` (HF), con ganancia
+`−FRAC·gain` (FRAC = 0.05 → ∓0.75 dB con el pote a 15 dB).  Etapa siempre en el camino
+(identidad con BELL, FRAC=0 o gain=0) → la conmutación shelf↔bell entra en el crossfade de
+6 ms existente sin pasos extra; `probe_eq_pop` (transitorios ≤6 dB) pasa con el A/B puesto.
+La **SC usa la misma cadena** (`eqS`), y el crossfade de reconfigura copia también las
+etapas OS (`lfXo…`).
+
+**rms contra la traza** (con el ajuste de ganancia de bx, como en §10): boost **0.37 → 0.25**,
+corte **0.52 → 0.39** dB; máx. desvío en la zona de esquina 0.6 dB.  La falda del peaking
+sesga la meseta ~0.4 dB dentro de la zona de transición del propio estante (incluido en el
+ajuste).  **HF**: sin traza útil (ley del dial de bx, §24.3); espejo por simetría, anotado
+como supuesto.
+
+**A/B**: `XXL_EQ_SHELF_OS=<frac>` (0…0.2).  **Defecto actual = 0 (OFF)**: el sonido aprobado
+no cambia; se pasará a 0.05 cuando el titular lo apruebe de oído en REAPER (`XXL_EQ_SHELF_OS=0.05
+./ab.sh`).  Checks nuevos en `probe_eq` (en ambos modos): con OS=0 la etapa es identidad
+exacta; con OS=0.05 el hombro pisa −0.75 dB en 2.4·fc (LF boost), +0.75 espejo (corte), −0.75
+en fc/2.4 (HF), mesetas ~intactas (tol 0.5) y BELL sin tocar.  Batería completa verde en los
+dos modos + host + RT 39/39 byte-idéntico.

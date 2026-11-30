@@ -196,6 +196,25 @@ static inline double eqShelfK() {
   }();
   return v;
 }
+// OVERSHOOT/UNDERSHOOT del estante cerca de la esquina (F6.7, sesion 13, CALIBRACION 48).
+// S1 (SSL Channel Strip Guide, '242 en ORIGIN/Duality): "steeper shelving curves with
+// undershoot/overshoot at the turnover frequency".  MEDIDO contra la curva LF trazada de
+// bx242 (S12, 100 Hz +/-15): frente al estante de 1er orden la curva real tiene un HOMBRO de
+// -0.7..+0.9 dB (signo CONTRARIO a la ganancia) alrededor de ~2.4-3 fc, espejo en boost/cut.
+// Modelo: una etapa PEAKING (setBell, Q=1) en serie con el estante, en 2.4*fc (LF) o fc/2.4
+// (HF), con ganancia -FRAC*gain (FRAC 0.05 -> -/+0.75 dB con pote a 15).  rms contra la
+// traza: boost 0.37->0.25 dB, cut 0.52->0.39 dB (max desvio en la zona de esquina 0.6 dB).
+// El HF no tiene traza util (la ley del dial de bx difiere, sesion 9): espejo por simetria,
+// anotado como supuesto.  A/B por oido: XXL_EQ_SHELF_OS=<frac> (0..0.2).  DEFECTO 0 = OFF
+// (el sonido aprobado); se pasara a 0.05 cuando el titular lo apruebe de oido.
+static inline double eqShelfOs() {
+  static const double v = [] {
+    double d = 0.0;
+    if (const char *e = getenv("XXL_EQ_SHELF_OS")) { double x = atof(e); if (x >= 0.0 && x <= 0.2) d = x; }
+    return d;
+  }();
+  return v;
+}
 // Coeficiente digital de una esquina de 1er orden en f (BLT con prewarp en esa f).
 // H = (z + p)/(z + p) trivial; p(f) = (tan(pi f/sr) - 1)/(tan(pi f/sr) + 1), creciente en f.
 static inline double shelfCornerPole(double f, double sr) {
@@ -325,10 +344,18 @@ static inline double eqBellCeilForQ(double q, bool qVar, double full = eqBellCei
 // ---- EQ por banda -----------------------------------------------------------
 struct EqBand {
   Biquad bq;
+  Biquad bqOs;                // segunda etapa del estante: hombro overshoot/undershoot
+                              // (eqShelfOs; flat con bell, OS=0 o gain 0)
   double gain = 0, freq = 1000, q = 1.4;
   bool bell = false;
   bool lowShelf = false;      // en modo shelf: LF=low, HF=high
   bool qVar = false;          // LMF/HMF: Q del usuario -> techo según Q (Rev.4)
+  // respuesta total de la banda (bq x bqOs) en dB, para probes
+  double mag(double f, double sr) const {
+    double a, c;
+    bq.response(f, sr, &a, nullptr); bqOs.response(f, sr, &c, nullptr);
+    return a + c;
+  }
 
   void update(double sr) {
     if (!(q >= 0.05)) q = 0.5;      // NaN/0/inf de un host -> Q de fabrica (evita division por cero)
@@ -343,13 +370,20 @@ struct EqBand {
       const double bw = eqBwLaw();
       if (bw > 0) qe /= (1.0 + bw * std::fabs(g) / 18.0);
     }
+    double fcS = std::max(10.0, std::min(freq * eqShelfK(), 0.45 * sr));
     if (bell) setBell(bq, freq, sr, g, qe);
-    else if (eqShelf1Pole()) {
-      double fc = std::max(10.0, std::min(freq * eqShelfK(), 0.45 * sr));
-      setShelf1P(bq, fc, sr, g, lowShelf);
-    }
+    else if (eqShelf1Pole()) setShelf1P(bq, fcS, sr, g, lowShelf);
     else if (lowShelf) setLowShelf(bq, freq, sr, g, eqShelfS(true));
     else setHighShelf(bq, freq, sr, g, eqShelfS(false));
+    // Segunda etapa del estante: hombro de overshoot/undershoot (ver eqShelfOs).  Flat
+    // fuera de shelf o con FRAC=0: la etapa queda en el camino con ganancia 0 (no hay
+    // que la TOQUE, cero riesgo de click al conmutar BELL).
+    const double osf = eqShelfOs();
+    if (!bell && osf > 0.0 && std::fabs(g) > 1e-6) {
+      double fos = lowShelf ? fcS * 2.4 : fcS / 2.4;
+      fos = std::max(20.0, std::min(fos, 0.45 * sr));
+      setBell(bqOs, fos, sr, -osf * g, 1.0);
+    } else { bqOs.b0 = 1; bqOs.b1 = bqOs.b2 = bqOs.a1 = bqOs.a2 = 0; }
   }
 };
 
@@ -716,6 +750,7 @@ struct XxlChannel {
   // la configuracion guardamos el juego de biquads ANTERIOR (con su estado), el nuevo
   // arranca SIN estado y se cruzan en XXL_EQ_XFADE ms (6 ms de defecto).
   Biquad lfX, lmfX, hmfX, hfX;
+  Biquad lfXo, lmfXo, hmfXo, hfXo;       // idem para las etapas OS de los estantes
   double eqWet = 1.0, eqRamp = 0.0;      // 1 = solo camino nuevo (nada cruzando)
   double eqAudW = 0.0;                   // presencia de la EQ en el AUDIO (crossfade)
   bool eqCfgKnown = false;
@@ -725,8 +760,11 @@ struct XxlChannel {
     hp1.reset(); hp2.reset(); lp.reset();
     hp1s.reset(); hp2s.reset(); lps.reset();
     lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
+    lf.bqOs.reset(); lmf.bqOs.reset(); hmf.bqOs.reset(); hf.bqOs.reset();
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
+    slf.bqOs.reset(); slmf.bqOs.reset(); shmf.bqOs.reset(); shf.bqOs.reset();
     lfX.reset(); lmfX.reset(); hmfX.reset(); hfX.reset();
+    lfXo.reset(); lmfXo.reset(); hmfXo.reset(); hfXo.reset();
     eqWet = 1.0; eqRamp = 0.0; eqCfgKnown = false; eqAudW = 0.0;
     polCur = 1.0; polKnown = false; fltW = 0.0;
     fltSite = 0; driveW = 0.0; driveWasOn = false;
@@ -787,6 +825,7 @@ struct XxlChannel {
       double ms = eqXfadeMs();
       if (ms > 0.0) {
         lfX = lf.bq; lmfX = lmf.bq; hmfX = hmf.bq; hfX = hf.bq;   // camino viejo, CON su estado
+        lfXo = lf.bqOs; lmfXo = lmf.bqOs; hmfXo = hmf.bqOs; hfXo = hf.bqOs;
         eqRamp = 1.0 / (ms * 1e-3 * sr);
         eqWet = 0.0;
       } else { eqWet = 1.0; eqRamp = 0.0; }   // XXL_EQ_XFADE=0 -> salto duro (el viejo)
@@ -795,9 +834,11 @@ struct XxlChannel {
     if (changed && eqWet < 1.0) {
       // el camino nuevo arranca SIN energia almacenada: el golpe lo absorbe la rampa
       lf.bq.reset(); lmf.bq.reset(); hmf.bq.reset(); hf.bq.reset();
+      lf.bqOs.reset(); lmf.bqOs.reset(); hmf.bqOs.reset(); hf.bqOs.reset();
     }
     slf = lf; slmf = lmf; shmf = hmf; shf = hf;
     slf.bq.reset(); slmf.bq.reset(); shmf.bq.reset(); shf.bq.reset();
+    slf.bqOs.reset(); slmf.bqOs.reset(); shmf.bqOs.reset(); shf.bqOs.reset();
   }
   // EQ con entra/sale del camino de audio CRUZADA (EQ IN / EQ AL SC).  eqA sigue
   // corriendo mientras la mezcla no este a 0, asi que el estado de la EQ esta vivo en los
@@ -823,11 +864,16 @@ struct XxlChannel {
   // EQ/audio y EQ/SC (unidades por separado)
   inline double eqA(double v) {
     double a = v;
-    a = lf.bq.process(a); a = lmf.bq.process(a);
-    a = hmf.bq.process(a); a = hf.bq.process(a);
+    a = lf.bq.process(a); a = lf.bqOs.process(a);
+    a = lmf.bq.process(a); a = lmf.bqOs.process(a);
+    a = hmf.bq.process(a); a = hmf.bqOs.process(a);
+    a = hf.bq.process(a); a = hf.bqOs.process(a);
     if (eqWet < 1.0) {
       double b = v;
-      b = lfX.process(b); b = lmfX.process(b); b = hmfX.process(b); b = hfX.process(b);
+      b = lfX.process(b); b = lfXo.process(b);
+      b = lmfX.process(b); b = lmfXo.process(b);
+      b = hmfX.process(b); b = hmfXo.process(b);
+      b = hfX.process(b); b = hfXo.process(b);
       double w = eqWet;
       eqWet = eqWet + eqRamp >= 1.0 ? 1.0 : eqWet + eqRamp;
       double s = w * w * (3.0 - 2.0 * w);        // smoothstep: sin rodilla en la pendiente
@@ -836,8 +882,10 @@ struct XxlChannel {
     return a;
   }
   inline double eqS(double v) {
-    v = slf.bq.process(v); v = slmf.bq.process(v);
-    v = shmf.bq.process(v); v = shf.bq.process(v); return v;
+    v = slf.bq.process(v); v = slf.bqOs.process(v);
+    v = slmf.bq.process(v); v = slmf.bqOs.process(v);
+    v = shmf.bq.process(v); v = shmf.bqOs.process(v);
+    v = shf.bq.process(v); v = shf.bqOs.process(v); return v;
   }
   // filtros con crossfade ~2 ms (audio) y sin crossfade (SC, inaudible)
   inline double fltA(double v, double sr) {

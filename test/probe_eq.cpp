@@ -329,6 +329,57 @@ int main() {
     printf("    %-6.2f %-9.2f %-9.2f\n", q, pk, log2(hi / lo));
   }
 
+  // ---- F6.7 hombro overshoot/undershoot del estante (A/B XXL_EQ_SHELF_OS, ses 13)
+  // Con el A/B apagado (defecto) la etapa OS debe ser IDENTIDAD; con XXL_EQ_SHELF_OS=0.05
+  // pisa el hombro medido contra la traza bx242 (CALIBRACION 48): -0.75 dB en 2.4 fc (LF
+  // boost), espejos el corte y el HF (fc/2.4), sin tocar mesetas ni campanas.
+  {
+    const double osf = eqShelfOs();
+    const double SR = 44100;
+    Eq e; e.lf.gain = 15; e.lf.freq = 100; e.lf.bell = false; e.lf.lowShelf = true; e.upd();
+    if (osf <= 0.0) {
+      double a, a20;
+      e.lf.bq.response(240, SR, &a, nullptr);
+      e.lf.bq.response(20000, SR, &a20, nullptr);
+      CHECK(std::fabs(e.lf.mag(240, SR) - a) < 1e-9,
+            "OS=0 (defecto): etapa hombro es identidad, estante intacto",
+            e.lf.mag(240, SR), a, 1e-9);
+      CHECK(std::fabs(e.lf.mag(20000, SR) - a20) < 1e-9,
+            "OS=0: tambien identidad lejos de la esquina (20 kHz)",
+            e.lf.mag(20000, SR), a20, 1e-9);
+    } else {
+      const double want = -osf * 15.0;                 // profundidad del peaking a 2.4 fc
+      double pure;
+      e.lf.bq.response(240, SR, &pure, nullptr);
+      double droop = e.lf.mag(240, SR) - pure;
+      CHECK(std::fabs(droop - want) < 0.15, "OS: LF shelf +15 hombro -0.75 dB en 2.4 fc",
+            droop, want, 0.15);
+      // La falda del peaking (Q=1) sesga la meseta ~-0.4 dB dentro de la zona de transicion
+      // del propio estante (en 30 Hz, con fc 100); el ajuste contra la traza de bx incluye ya
+      // ese sesgo (rms 0.25 dB).  Tolerancia 0.5 dB = "la meseta NO se destruye".
+      double p20 = e.lf.mag(30, SR), p3k = e.lf.mag(3000, SR);
+      CHECK(std::fabs(p20 - 15.0) < 0.5, "OS: LF shelf +15 meseta ~intacta (30 Hz, falda -0.4)", p20, 15, 0.5);
+      CHECK(std::fabs(p3k) < 0.2, "OS: LF shelf +15 lado lejano intacto (3 kHz)", p3k, 0, 0.2);
+      Eq ec; ec.lf.gain = -15; ec.lf.freq = 100; ec.lf.lowShelf = true; ec.upd();
+      double pureC;
+      ec.lf.bq.response(240, SR, &pureC, nullptr);
+      double lift = ec.lf.mag(240, SR) - pureC;
+      CHECK(std::fabs(lift + want) < 0.15, "OS: LF shelf -15 hombro espejo +0.75 dB", lift, -want, 0.15);
+      Eq eh; eh.hf.gain = 15; eh.hf.freq = 8000; eh.hf.bell = false; eh.hf.lowShelf = false; eh.upd();
+      double pureH;
+      eh.hf.bq.response(8000 / 2.4, SR, &pureH, nullptr);
+      double droopH = eh.hf.mag(8000 / 2.4, SR) - pureH;
+      CHECK(std::fabs(droopH - want) < 0.15, "OS: HF shelf +15 hombro espejo en fc/2.4", droopH, want, 0.15);
+      CHECK(std::fabs(eh.hf.mag(16000, SR) - 15.0) < 0.5, "OS: HF shelf +15 meseta ~intacta (16 kHz, falda -0.4)",
+            eh.hf.mag(16000, SR), 15, 0.5);
+      Eq eb; eb.lf.gain = 18; eb.lf.freq = 80; eb.lf.bell = true; eb.lf.q = 1.7; eb.upd();
+      double pb;
+      eb.lf.bq.response(80, SR, &pb, nullptr);
+      CHECK(std::fabs(eb.lf.mag(80, SR) - pb) < 1e-9 && std::fabs(eb.lf.mag(80, SR) - 18.0) < 0.3,
+            "OS: BELL no afectada (LF bell +18 en 80 Hz = 18)", eb.lf.mag(80, SR), 18, 0.3);
+    }
+  }
+
   printf(fails ? "\nprobe_eq: HAY FALLOS\n" : "\nprobe_eq: TODO OK\n");
   return fails;
 }
