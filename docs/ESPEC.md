@@ -43,7 +43,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
 | HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · serigrafía **.6/.8/1.5/3/4.5/6/7** · Q **0.5–3** | 0 · **3 kHz** (cifra de las 12 h) · **1.5** | **verde** |
 | LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · serigrafía **.2/.3/.8/1/1.5/2/2.5** · Q **0.5–3** | 0 · **1 kHz** (cifra de las 12 h) · **1.5** | **azul** |
-| LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** | 0 · 100 Hz | **negra** |
+| LF GAIN / FREQ | ±15 dB shelf / ±18 bell · **30–450 Hz** · serigrafía **30/50/100/200/300/400/450** | 0 · **200 Hz** (cifra de las 12 h) | **gris** |
 | LF BELL | shelf ↔ bell (Q **1.7**) | shelf | botón |
 
 **Disposición de cada banda = la de la consola**: GANANCIA a la izquierda,
@@ -102,7 +102,7 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 27 | LMF Freq | **200..2500 Hz** · `TAP_MAP` con las 7 cifras | **1000** (cifra serigrafiada a las 12 h; antes 707 = centro log) |
 | 28 | LMF Q | **0.5..3** (dial invertido; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
 | 29 | LF Gain | ±15 dB (shelf) | 0 |
-| 30 | LF Freq | **30..450 Hz** | 116 (centro log = 12 h) |
+| 30 | LF Freq | **30..450 Hz** · `TAP_MAP` con las 7 cifras | **200** (cifra serigrafiada a las 12 h; antes 116 = centro log) |
 | 31 | LF Bell | 0 = shelf, 1 = bell | 0 |
 | 32 | Output Fader | **−20..+20 dB** (igual que el TRIM; sin −inf) | 0 |
 | 33 | Polarity | 0/1 | 0 |
@@ -460,7 +460,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | THRESHOLD exp (VU) | **−30, −25, −20, −12, −4, +5, +10** (7 posiciones, dictado 2‑dic. Pasos DESIGUALES 5/5/8/8/9/5 dB — la escala del expansor se comprime arriba; `TAP_MAP`. El «−12» a las 12 h) |
 | RANGE | **0, 5, 10, 20, 30, 35, 40** dB (7 posiciones, dictado 2‑dic; pasos desiguales 5/5/10/10/5/5 — arriba va apretado. El «20» sí cae a las 12 h) |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |
-| LF Hz | 30, 50, 100, 200, 300, 450 |
+| LF Hz | **30, 50, 100, 200, 300, 400, 450** (7 posiciones, dictado 2‑dic; `TAP_MAP`; el «200» a las 12 h = default. Antes 6 cifras con ley log) |
 | LMF kHz | **.2, .3, .8, 1, 1.5, 2, 2.5** (7 posiciones, dictado 2‑dic; `TAP_MAP`; el «1» a las 12 h = default) |
 | HMF kHz | **.6, .8, 1.5, 3, 4.5, 6, 7** (7 posiciones, dictado 2‑dic; no es geométrica ⇒ `TAP_MAP`; el «3» a las 12 h = default) |
 | HF kHz | **1.5, 2, 5, 8, 10, 14, 16** (7 posiciones, dictado 2‑dic; no es geométrica ⇒ `TAP_MAP`) |

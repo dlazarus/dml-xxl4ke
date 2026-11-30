@@ -603,6 +603,19 @@ int main() {
           "LMF freq: default 1 kHz = las 12 h (regla EQ al centro)", adef, 0.0, 1e-9);
   }
 
+  // ---- 2j) FRECUENCIA DE GRAVES, la perilla GRIS (dictado 2-dic, el ultimo dial):
+  // 30(7h) 50(9h) 100(10h30) 200(12h) 300(1h30) 400(3h) 450(5h) Hz.  Default 200 Hz (§42).
+  // Con la LOG antigua: 50 a las 8h53, 100 a las 11h27, 200 a las 2h00, 300 a las 3h30 y
+  // 400 (que no estaba serigrafiado) a las 4h34.  §45.
+  {
+    static const char *const lab[7] = { "30", "50", "100", "200", "300", "400", "450" };
+    check7Marks("LF freq", P_LF_FREQ, LFF_V, LFF_N, lab, 1.0, 0.0, 200.0, true);
+    double adef = knobAngle(PARAM_DEFS[P_LF_FREQ].def, *knobOf(P_LF_FREQ));
+    printf("    default %.0f Hz -> %s (%+.2f deg)\n", PARAM_DEFS[P_LF_FREQ].def, hourOf(adef), adef);
+    CHECK(std::fabs(adef) < 1e-9 && std::fabs(PARAM_DEFS[P_LF_FREQ].def - 200.0) < 1e-9,
+          "LF freq: default 200 Hz = las 12 h (regla EQ al centro)", adef, 0.0, 1e-9);
+  }
+
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin.
   // REGLA del titular (2-dic): TODAS las perillas del EQ a las 12 h.  En las frecuencias
   // eso es hoy la cifra serigrafiada a las 12 h (HF = 8 kHz) o, mientras el dial siga con
@@ -620,7 +633,7 @@ int main() {
     { P_LMF_FREQ, 0, 1e-9, "LMF freq 1 kHz = 12 h" },
     { P_LMF_Q, 0, 1e-9, "LMF Q 1.5 = 12 h" },
     { P_LF_GAIN, 0, 1e-9, "LF gain 0 = 12 h" },
-    { P_LF_FREQ, 0, 0.25, "LF freq centro log = 12 h" },
+    { P_LF_FREQ, 0, 1e-9, "LF freq 200 Hz = 12 h" },
     { P_TRIM, 0, 1e-9, "TRIM 0 dB = 12 h" },
     { P_OUT_FADER, 0, 1e-9, "SALIDA 0 = 12 h" },
     { P_DRIVE, -150, 1e-9, "DRIVE OFF = 7 h" },

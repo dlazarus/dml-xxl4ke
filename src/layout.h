@@ -321,12 +321,20 @@ static const DialTick D_RANGE[] = {                                     {"0", 0.
                                     {"35", 0.8000},
                                     {"40", 1.0000} };
 
-// Frecuencia de GRAVES 30..450 Hz (serigrafia de la mesa, 6 numeros), ley log exacta
+// Frecuencia de GRAVES (perilla GRIS) -- F6.2 paso 4 (2-dic, dictado del titular, el ultimo
+// dial por numerar):  30(7h)  50(9h)  100(10h30)  200(12h)  300(1h30)  400(3h)  450(5h)  Hz.
+// Antes 6 numeros con ley LOG exacta; las 7 posiciones nuevas siguen sin ser geometricas
+// (30->50 x1,67; 50->100 x2; 200->300 x1,5; 400->450 x1,125), asi que el puntero pasa a
+// TAP_MAP (Hz crecientes), como HF/HMF/LMF.  Default = la cifra de las 12 h = 200 Hz
+// (regla del titular, §42).  El param sigue en Hz 30..450; el DSP come Hz reales. §45.
+static const double LFF_V[7] = { 30.0, 50.0, 100.0, 200.0, 300.0, 400.0, 450.0 };
+static const double LFF_N[7] = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_LFF[] = {                                     {"30", 0.0000},
-                                    {"50", 0.1886},
-                                    {"100", 0.4446},
-                                    {"200", 0.7005},
-                                    {"300", 0.8503},
+                                    {"50", 0.2000},
+                                    {"100", 0.3500},
+                                    {"200", 0.5000},
+                                    {"300", 0.6500},
+                                    {"400", 0.8000},
                                     {"450", 1.0000} };
 
 // Frecuencia de MEDIOS BAJOS (la perilla AZUL) -- F6.2 paso 4 (2-dic, dictado del titular):
@@ -486,7 +494,8 @@ static const KnobUI KNOBS[] = {
     7, LMFF_V, LMFF_N, 0.0 },
   { P_LMF_Q,    PC_L(1), 348.0, 12, "Q",        KC_BLUE,  -1, 0, TAP_QMAP, D_Q, 5 },
 
-  { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_LOG, D_LFF, 6 },
+  { P_LF_FREQ,  PC_R(1), 385.0, 12, "Hz",       KC_GRAY,  -1, 0, TAP_MAP, D_LFF, 7,
+    7, LFF_V, LFF_N, 0.0 },
   { P_LF_GAIN,  PC_L(1), 422.0, 12, "LF",       KC_GRAY,  -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_LF_BELL,  PC_R(1), 436.0, 10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
   // ruteo del EQ (fila inferior)

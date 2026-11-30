@@ -132,7 +132,8 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
                                   // 12 h (regla de la EQ, §42).  Antes 707 = centro log.
   { "LMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LF Gain",         -18.0,   18.0,   0.0, false },
-  { "LF Freq",          30.0,  450.0, 116.0, false },   // centro logaritmo (12 h)
+  { "LF Freq",          30.0,  450.0, 200.0, false },   // 200 Hz = cifra serigrafiada a las
+                                  // 12 h (regla de la EQ, §42).  Antes 116 = centro log.
   { "LF Bell",           0.0,    1.0,   0.0, true  },
   { "Output Fader",    -20.0,   20.0,   0.0, false },   // igual que el TRIM (sesion 4)
   { "Polarity",          0.0,    1.0,   0.0, true  },

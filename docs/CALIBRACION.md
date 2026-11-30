@@ -2084,3 +2084,35 @@ ESPEC/CIRCUITO.
 lista de defaults (`LMF freq 1 kHz = 12 h`, tol 1e‑9).  Batería **19/19** (ningún probe dependía
 de 707), host TODO OK, roundtrip 39/39, instalado idéntico.  Render: el puntero azul apunta al
 «1» de las 12 h y las 7 cifras caben.
+
+
+## 45. Frecuencia de GRAVES (gris): 30 · 50 · 100 · 200 · 300 · 400 · 450 Hz — **cierra el paso 4** (2‑dic)
+
+**Dictado del titular:** LF «**30, 50, 100, 200, 300, 400, 450**» — el último dial por numerar.
+Antes tenía 6 cifras con `TAP_LOG`; la nueva serie tampoco es geométrica (30→50 ×1,67; 50→100
+×2; 100→200 ×2; 200→300 ×1,5; 400→450 ×1,125) y añade el **400**, que no estaba serigrafiado.
+Medido con `knobPos` (columna «log antigua» de `probe_dials`):
+
+| Hz | n log | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|
+| 30 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| 50 | 0.1886 | −93,4° | **8h53** | 0.2000 | −90,0° = **9 h** |
+| 100 | 0.4446 | −16,6° | **11h27** | 0.3500 | −45,0° = **10h30** |
+| 200 | 0.7005 | +60,2° | **2h00** | 0.5000 | 0,0° = **12 h** |
+| 300 | 0.8503 | +105,1° | **3h30** | 0.6500 | +45,0° = **1h30** |
+| 400 | 0.9565 | +137,0° | **4h34** | 0.8000 | +90,0° = **3 h** |
+| 450 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `LFF_V = {30,50,100,200,300,400,450}` Hz y `LFF_N` del patrón; `D_LFF`
+con las 7 cifras.  Param en Hz intacto (30…450).  Verificación con `check7Marks()` (§43).
+
+**Default por la regla de §42**: **200 Hz** (antes 116 Hz = centro log, √(30·450) = 116,19, que
+con la ley nueva se habría ido a +34,5° ≈ 1h09, sin cifra en el frontal).  Con 200 Hz el puntero
+cae a **0,00° exacto**.  Audible: con GAIN 0 sigue plano; al mover la ganancia de graves el
+estante/campana arranca en 200 Hz en vez de 116 Hz (≈ ¾ octava más arriba).
+
+**Con esto queda CERRADO el paso 4** (numeración de todos los diales contra la referencia UAD):
+HPF, LPF, RATIO, THRESHOLD comp/exp, RELEASE comp/exp, RANGE, los Q y las cuatro frecuencias del
+EQ.  El único frente abierto del paso 4 era el **DRIVE**, y el titular lo ha **cerrado sin
+cambios** («ya está bien como está»).  Queda, del paso 3, el repaso de la «F» del FAST contra la
+numeración nueva (en los renders recientes se ve correcto; comprobar al cerrar el paso 3).
