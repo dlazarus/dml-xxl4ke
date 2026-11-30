@@ -39,7 +39,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 
 | Control | Rango | Default | Color |
 |---|---|---|---|
-| HF GAIN / FREQ | ±15 dB shelf / ±18 bell · **1.5–16 kHz** · serigrafía **1.5/2/5/8/10/14/16** | 0 · **4,9 kHz** | **roja** |
+| HF GAIN / FREQ | ±15 dB shelf / ±18 bell · **1.5–16 kHz** · serigrafía **1.5/2/5/8/10/14/16** | 0 · **8 kHz** (cifra de las 12 h) | **roja** |
 | HF BELL | shelf ↔ bell (Q **1.0**, Rev.4) | shelf | botón |
 | HMF GAIN / FREQ / Q | ±18 dB · **600 Hz–7 kHz** · Q **0.5–3** | 0 · 3 kHz · 1.4 | **verde** |
 | LMF GAIN / FREQ / Q | ±18 dB · **200 Hz–2.5 kHz** · Q **0.5–3** | 0 · 1 kHz · 1.4 | **azul** |
@@ -93,7 +93,7 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 18 | Filters To Input | 0/1 | 0 |
 | 19 | Filters Dyn SC | 0/1 | 0 |
 | 20 | HF Gain | ±15 dB (shelf) | 0 |
-| 21 | HF Freq | **1500..16000 Hz** (frontal de consola) · `TAP_MAP` con las 7 cifras | 4900 (centro log; con la ley a trozos cae a las **10h27**, no a las 12 h) |
+| 21 | HF Freq | **1500..16000 Hz** (frontal de consola) · `TAP_MAP` con las 7 cifras | **8000** (cifra serigrafiada a las 12 h; regla EQ al centro. Antes 4900 = centro log, que caía a las 10h27) |
 | 22 | HF Bell | 0 = shelf, 1 = bell | 0 |
 | 23 | HMF Gain | ±18 dB | 0 |
 | 24 | HMF Freq | **600..7000 Hz** | 2050 (centro log = 12 h) |
@@ -275,12 +275,14 @@ logarítmico** de su rango (4900 / 2050 / 707 / 116 Hz) y las Q a **1.5**, que e
 serigrafía de las **12 h** en la ley TAP_QMAP (antes 1.75, que con la ley nueva
 cayía a las 11h35; corregido 1-dic, CALIBRACIÓN §31).
 
-**Consecuencia en HF Freq (2-dic):** al pasar su dial a la ley a trozos de las 7 cifras
-serigrafiadas (1.5/2/5/**8**/10/14/16), el centro del dial es **8 kHz**, y el default
-4900 Hz —que era el centro *logarítmico* del rango— se va a las **10h27** (−46,5°).  El
-default no se ha tocado (el valor interno y la ley del estante siguen intactos); **pendiente
-de que el titular decida** si prefiere el default en la cifra de las 12 h (8 kHz) o dejar
-4,9 kHz.  El probe fija ahora −46,5° para que el cambio sea visible.
+**Regla de los defaults del EQ (decisión del titular, 2‑dic):** *«siempre por defecto todas
+las perillas de la EQ a las 12 h»*.  Al pasar los diales a leyes a trozos por la serigrafía,
+eso ya **no** equivale al centro logarítmico del rango: **el default es la cifra serigrafiada
+que cae a las 12 h**.  HF Freq pasa de 4900 Hz (centro log, que con la ley nueva caía a las
+10h27) a **8000 Hz**, la cifra de las 12 h, y su puntero queda a 0,0° exacto.  Mientras un dial
+siga con ley log (HMF 2050 / LMF 707 / LF 116 Hz), su centro log sigue cayendo a las 12 h ✓;
+**al numerarlos, su default pasa a ser la cifra que quede a las 12 h**.  `probe_dials` lo
+vigila en su lista de defaults de fábrica (§2g y la tabla de defaults).
 
 ### 2.3 Recorrido de salida
 

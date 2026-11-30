@@ -1983,3 +1983,32 @@ pintados `1.5 2 5 8 10 14 16`, `knobPos∘knobVal` inversa exacta en 400 muestra
 kHz en 7 h y 16 kHz en 5 h, a las 12 h lee **8 kHz** y a las 10h30 **5 kHz**.  Batería
 **19/19**, host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben; el puntero del default
 se ve entre «5» y las 10h30, coherente con 10h27.
+
+
+## 42. Default de HF Freq: **8 kHz** (regla: toda la EQ arranca a las 12 h) — 2‑dic
+
+Cierre de la pregunta abierta en §41.  **Dictado del titular:** «default 8 kHz, siempre por
+defecto todas las perillas de la EQ a las 12 h».  Ese queda como criterio general del proyecto:
+
+> **El default de cada mando del EQ es la cifra serigrafiada que cae a las 12 h.**  Con leyes
+> log coincidía con el centro logarítmico del rango; con las leyes a trozos (`TAP_MAP` /
+> `TAP_QMAP`) coincide con la marca serigrafiada del centro del dial.
+
+**Cambio**: `PARAM_DEFS["HF Freq"].def` **4900 → 8000 Hz** (`src/params.h`).  8 kHz es la cifra
+de las 12 h de la ley nueva (1.5/2/5/**8**/10/14/16), así que el puntero del default cae a
+**0,0° exacto** (con 4900 Hz se iba a −46,5° = 10h27).
+
+**Consecuencia audible** (la única del cambio): con GAIN 0 la respuesta sigue siendo plana,
+así que al abrir el plugin no suena distinto; pero en cuanto se mueve la ganancia de agudos,
+el estante/campana actúa centrado en **8 kHz** — una octava más arriba que antes, que es además
+lo que espera quien mira el frontal.
+
+**Resto de la EQ** con la misma regla: HMF 2050 / LMF 707 / LF 116 Hz siguen con ley log y
+caen a las 12 h (desvío <0,04°) ✓; **al numerarlos se les pondrá el default en la cifra de sus
+12 h**.  GANANCIAS 0 dB = 12 h ✓ y Q **1.5** = 12 h ✓ (cifra serigrafiada, §31).
+
+**Verificado**: `probe_dials` §2g imprime `default 8000 Hz -> 12h00 (+0.00 deg)` y comprueba
+que el default es la cifra de las 12 h; la lista de defaults de fábrica exige `HF freq 8 kHz =
+12 h` con tolerancia 1e‑9.  **Ningún probe dependía del valor 4900**: batería **19/19**, host
+TODO OK, roundtrip 39/39, instalado idéntico en build y `~/.clap`.  Render: el puntero rojo
+apunta exacto al «8» de las 12 h.

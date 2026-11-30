@@ -116,7 +116,10 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Filters To Input",  0.0,    1.0,   0.0, true  },
   { "Filters Dyn SC",    0.0,    1.0,   0.0, true  },
   { "HF Gain",         -18.0,   18.0,   0.0, false },
-  { "HF Freq",        1500.0, 16000.0, 4900.0, false },  // centro logaritmo (12 h)
+  { "HF Freq",        1500.0, 16000.0, 8000.0, false },  // 8 kHz = cifra serigrafiada a las
+                                  // 12 h.  Regla del titular (2-dic): TODAS las perillas del
+                                  // EQ arrancan a las 12 h.  Antes 4900 (centro log), que con
+                                  // la ley a trozos de las 7 cifras caia a las 10h27.  §42
   { "HF Bell",           0.0,    1.0,   0.0, true  },
   { "HMF Gain",        -18.0,   18.0,   0.0, false },
   { "HMF Freq",        600.0, 7000.0, 2050.0, false },  // centro logaritmo (12 h)

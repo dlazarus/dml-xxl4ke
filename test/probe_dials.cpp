@@ -507,25 +507,28 @@ int main() {
           "HF freq: a las 12 h el dial lee 8 kHz", knobVal(0.5, *kf), 8000.0, 1e-3);
     CHECK(std::fabs(knobVal(0.35, *kf) - 5000.0) < 1e-6,
           "HF freq: a las 10h30 el dial lee 5 kHz", knobVal(0.35, *kf), 5000.0, 1e-3);
-    // El DEFAULT (4900 Hz, centro LOG de 1,5..16 k) ya NO cae a las 12 h con la ley a
-    // trozos: 4900 Hz -> n = .2 + .15*(4900-2000)/3000 = .345 -> -46,5 deg (10h27).
-    // Se fija aqui para que el cambio sea visible; el titular decide si el default debe
-    // moverse a la cifra serigrafiada de las 12 h (8 kHz).  CALIBRACION §41.
+    // DEFAULT: regla del titular (2-dic, §42) -- TODAS las perillas del EQ arrancan a las
+    // 12 h, asi que HF Freq vale 8000 Hz, la cifra serigrafiada a las 12 h.  (El antiguo
+    // 4900 Hz, centro LOG del rango, con la ley a trozos caia a las 10h27: n = .345.)
     double adef = knobAngle(PARAM_DEFS[P_HF_FREQ].def, *kf);
     printf("    default %.0f Hz -> %s (%+.2f deg)\n", PARAM_DEFS[P_HF_FREQ].def, hourOf(adef), adef);
-    CHECK(std::fabs(adef + 46.5) < 1e-3, "HF freq: default 4,9 kHz a las 10h27 (no 12 h)",
-          adef, -46.5, 1e-3);
+    CHECK(std::fabs(adef) < 1e-9, "HF freq: default 8 kHz = las 12 h (regla EQ al centro)",
+          adef, 0.0, 1e-9);
+    CHECK(std::fabs(PARAM_DEFS[P_HF_FREQ].def - 8000.0) < 1e-9,
+          "HF freq: el default es la cifra serigrafiada de las 12 h (8 kHz)",
+          PARAM_DEFS[P_HF_FREQ].def, 8000.0, 1e-6);
   }
 
-  // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin
-  // (las frecuencias usan el CENTRO LOGARITMICO redondeado a numero entero en
-  //  params.h: 4900/2050/707/116 Hz -> el puntero se desvia ~0.2 grados, tolerable)
+  // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin.
+  // REGLA del titular (2-dic): TODAS las perillas del EQ a las 12 h.  En las frecuencias
+  // eso es hoy la cifra serigrafiada a las 12 h (HF = 8 kHz) o, mientras el dial siga con
+  // ley log, el centro logaritmo redondeado (2050/707/116 Hz -> ~0,2 grados de desvio,
+  // tolerable).  Al numerar HMF/LMF/LF, su default pasa a ser la cifra de las 12 h.
   struct Exp { int param; double ang, tol; const char *what; };
   const Exp exps[] = {
     { P_HF_GAIN, 0, 1e-9, "HF gain 0 = 12 h" },
-    // HF freq: con la ley a trozos de las 7 cifras (2-dic), el default 4900 Hz (centro LOG
-    // de 1,5..16 k) ya NO cae a las 12 h: cae a las 10h27 (-46,5 deg).  Ver §41.
-    { P_HF_FREQ, -46.5, 1e-3, "HF freq 4,9 kHz = 10h27 (antes 12 h)" },
+    // HF freq: default = la cifra de las 12 h (8 kHz), regla EQ al centro (2-dic, §42)
+    { P_HF_FREQ, 0, 1e-9, "HF freq 8 kHz = 12 h" },
     { P_HMF_GAIN, 0, 1e-9, "HMF gain 0 = 12 h" },
     { P_HMF_FREQ, 0, 0.25, "HMF freq centro log = 12 h" },
     { P_HMF_Q, 0, 1e-9, "HMF Q 1.5 = 12 h" },
