@@ -389,6 +389,40 @@ int main() {
           thB - thA, 188, 60);
   }
 
+  // H) OS conmutable por P_OS (opcion 2, 2-dic): el boton del logo APOLO manda de verdad.
+  // On  = DRIVE a x4 con anti-alias 20 kHz: el 3er armonico de 10 kHz (30 kHz) llega muy
+  //         atenuado al bajar (transicion 20-24 kHz del LP) -> imagen en 18 kHz <= -20 dB rel.
+  // Off = etapa DIRECTA a 48 kHz: 30 kHz pliega a 18 kHz sin filtro -> alias claro.
+  {
+    const double srA = 48000.0; const int NA = 4800;   // bin 10 Hz: H1=1000, alias=1800
+    static double bufL[NA], bufR[NA], oL[NA], oR[NA];
+    auto meas = [&](int osOn, double *h1, double *h18) {
+      XxlDSP d; d.setSampleRate(srA); d.reset();
+      base(1.0, true); pv[P_OS] = osOn; d.refresh(pv);
+      double *ins[2] = { bufL, bufR };      // ESTEREO: XxlDSP lee siempre in[0] y in[1]
+      double *outs[2] = { oL, oR };
+      for (int pass = 0; pass < 3; ++pass) {
+        for (int i = 0; i < NA; ++i) {
+          double sg = 0.95 * sin(2 * M_PI * 10000.0 * ((double)(pass * NA + i) / srA));
+          bufL[i] = sg; bufR[i] = sg;
+        }
+        d.process(ins, outs, NA);
+      }
+      *h1 = goertzel(oL, NA, 1000); *h18 = goertzel(oL, NA, 1800);
+    };
+    double h1a, h18a, h1b, h18b;
+    meas(1, &h1a, &h18a);
+    meas(0, &h1b, &h18b);
+    double onRel  = 20 * log10(h18a / h1a + 1e-12);
+    double offRel = 20 * log10(h18b / h1b + 1e-12);
+    printf("\n  H) OS conmutable (10 kHz a -0.4 dBFS, drive 1.0; el 3er armonico 30 kHz pliega a 18 kHz)\n");
+    printf("     OS x4 (logo ON):  18 kHz rel H1 = %+6.1f dB   (anti-alias 20 kHz)\n", onRel);
+    printf("     OS x1 (logo OFF): 18 kHz rel H1 = %+6.1f dB   (directo, alias sin filtrar)\n", offRel);
+    CHECK(offRel > onRel + 10.0, "OS off deja PASAR mas alias que OS on (> 10 dB de diferencia)",
+          offRel - onRel, 0, 10);
+    CHECK(onRel <= -20.0, "OS on mantiene la imagen de 18 kHz <= -20 dB rel H1", onRel, -25.8, 8);
+  }
+
   printf(fails ? "\nprobe_drive: HAY FALLOS\n" : "\nprobe_drive: TODO OK\n");
   return fails;
 }

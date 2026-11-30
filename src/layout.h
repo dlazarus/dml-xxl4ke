@@ -108,8 +108,10 @@ struct KnobUI {
   int nmap;
   const double *mapv;      // valores, creciente
   const double *mapn;      // posiciones n, creciente
-  double ldy;              // offset vertical del nombre bajo el mando (F6.2: HPF/LPF
-                           //  subidos, muy pegados a las teclas x3 // /3; 30-nov)
+  double ldy;              // offset vertical del nombre bajo el mando.  30-nov: HPF/LPF
+                           //  llevaban -4 (iban ya subidos); F6.2 paso 9 (2-dic) SUBIO el
+                           //  offset global de 18 a 11.5, asi que ese extra se PUSO A 0 para
+                           //  que los filtros queden igual que el resto)
 };
 
 // Barrido 300° PASANDO POR ARRIBA con hueco abajo: n=0 → las 7h (−150°),
@@ -422,7 +424,10 @@ static const double Y_DYN_ROUTING = 470.0;                    // regla a 460 (fi
 static const double Y_INPUT    = 68.0, Y_OUTPUT = 170.0;
 // Serigrafia de grupo, impresa en la columna izquierda ENTRE los mandos (como en
 // la mesa y en UAD: "RATIO / COMPRESS" y "RANGE / EXPAND").
-static const double Y_SILK_COMPRESS = 238.0, Y_SILK_EXPAND = 392.0;
+// COMPRESS 238 = punto medio entre RATIO (200) y RELEASE (274).  EXPAND: antes 392
+// (demasiado bajo, queja del titular 2-dic) -> 385 = punto medio entre RANGE (348) y
+// RELEASE (422), la misma receta que COMPRESS en su zona.
+static const double Y_SILK_COMPRESS = 238.0, Y_SILK_EXPAND = 385.0;
 // Altura de tecla balancin: ANTES era 20 y sobrava boton por todos lados.
 // El ancho ahora se autoajusta al texto (ver drawButton), asi que la tecla
 // queda apretada como en los frontales originales sin tocar el tamano de letra.
@@ -442,9 +447,9 @@ static const KnobUI KNOBS[] = {
   // HPF a la IZQUIERDA y LPF a la DERECHA (orden del usuario, sesion 4 - al reves
   // que en la mesa: aqui manda la mano que arrastra, no el silk).
   { P_HPF,      PC_L(0), 90.0,  12, "HPF - Hz",   KC_WHITE, -1, 0, TAP_MAP, D_HPF, 7,
-                7, HPF_T, HPF_N, -4.0 },
+                7, HPF_T, HPF_N, 0.0 },
   { P_LPF,      PC_R(0), 90.0,  12, "LPF - KHz",  KC_WHITE, -1, 0, TAP_MAP, D_LPF, 7,
-                7, LPF_T, LPF_N, -4.0 },
+                7, LPF_T, LPF_N, 0.0 },
   // x3 // /3 (F6.2 paso 1, decisión del usuario): debajo de su filtro, teclas
   // pequeñas con LED verde como el resto.  El dial de papel es FIJO; el botón
   // x3 multiplica por 3 la frecuencia del HPF; /3 la divide por 3 en el LPF.

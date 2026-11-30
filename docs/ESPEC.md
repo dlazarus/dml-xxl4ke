@@ -70,8 +70,11 @@ OUTPUT, el **doble medidor de LEDs** estilo consola: dos columnas de 6 LEDs con 
 escala **20 · 14 · 10 · 6 · 3 dB** impresa entre ellas — **GATE** (verde, GR de
 puerta/expander) y **COMP** (rojo→ámbar→amarillo, GR del compresor) — más **OVL**
 rojo (peak detector + retención 250 ms), **fader de salida** −∞ … +10 dB,
-**Ø (polaridad)** y **POWER/IN** (bypass global). No hay botón OS pintado: el
-estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro).
+**Ø (polaridad)** y **POWER/IN** (bypass global). No hay botón OS pintado: **clicar la
+palabra "APOLO" del logo** conmuta el oversampling del DRIVE (parámetro 36).  Con OS
+**activado** (defecto): "APOLO" en rojo con halo y cartel **"OS x4"** rojo; con OS
+**apagado**: logo blanco y **nada pintado** (2‑dic, titular).  El cartel no es decorativo:
+manda de verdad — ver §9.
 
 ## 2. Parámetros CLAP (`clap.params`)
 
@@ -461,8 +464,18 @@ Ahora: **todos los números van sobre el mismo anillo**, a `r + 12.5` (justo fue
 de los puntos de la falda), en el ángulo que resulta de aplicar la **ley exacta**
 del mando a ese valor.  Las tablas se han recalculado con las mismas funciones del
 DSP (`hpfHzFromKnob`, `lpfHzFromKnob`, log de cada banda, `TAP_INV` de umbral y Q),
-así que un número cae donde el puntero señala ese valor.  El nombre queda a
-`cy + r + 18`, 9 px más abajo: ya no se solapa nunca.
+así que un número cae donde el puntero señala ese valor.  El nombre queda debajo.
+**F6.2 paso 9 (2‑dic, titular: "están demasiado abajo, subirlas a la perilla")**: de
+`cy + r + 18` a **`cy + r + 11.5`** — los números de las 7h/5h van AL LADO de su punto
+(a la altura de ±150°, `y ≈ cy+15` con r=12), así que el centro bajo la perilla está libre
+y el nombre sube sin solapar (verificado en el render mando por mando).  El extra `ldy=−4`
+que HPF/LPF traían desde el 30‑nov se **puso a 0**: con la subida global quedaban demasiado
+altas; ahora TODOS los nombres comparten el mismo desnivel.  Serigrafías de sección:
+**EXPAND subido de 392 a 385** = punto medio entre RANGE (348) y RELEASE (422), la misma
+receta que COMPRESS (238 = medio de RATIO 200 y RELEASE 274).  **Paso 10 (2‑dic)**: fuera
+la etiqueta «A P O L O   X X L   4 k   E» del pie del panel 1 (el nombre ya vive en el logo
+del panel 3); `paint_ui` y `layout.h`, cero DSP.  OK en vivo del titular: «ahora sí, todo
+está bien».
 
 Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 
@@ -735,13 +748,27 @@ línea; `docs/CIRCUITO.md` §11.4: par de zener **D1–D4 6V8 en antiparalelo** 
   demás etapas (no saturarlas en v1, salvo el LED EQ OVL como indicador).
 - Sin XFMR/MIC/LINE/PAD (alcance acordado).
 
-## 9. Oversampling
+## 9. Oversampling (reescrito 2‑dic: el botón manda de verdad)
 
-×4 en las etapas no lineales (DRIVE y, si se activa, el límite de salida), reutilizando el
-**FIR polifásico lineal de fase del Neve** (Blackman 256 taps, corte ~21.9 kHz, subida/bajada
-con ganancia unity). Conmutación **sin clicks**: dip coseno ~2 ms + carga del FIR en silencio +
-~2 ms arriba (Patrón probado en `../1073` con `probe_clicks.cpp`). Toggle: clic en la palabra
-**"Apolo"** del logo; guardado en el estado y automatizable (parámetro 39).
+El único bloque **no lineal** de la cadena es el DRIVE (clipper zener del 82E149); EQ, filtros
+y dinámica son LTI y no generan alias, así que el OS vive **dentro de DriveStage** (el FIR
+polifásico global que prometía esta sección en la fase 1 nunca hizo falta):
+
+- **OS activado (parámetro 36 = 1, DEFECTO)**: subida ×4 por interpolación lineal, clipper a
+  4·sr, y **2 biquad Butterworth 20 kHz** (`XXL_DRIVE_LP` 2–6) antes de bajar a tasa base.
+- **OS apagado (= 0)**: etapa **DIRECTA a tasa base**, sin interpolador ni anti-alias.  El
+  efecto es real y medido (`probe_drive` H, 10 kHz a −0.4 dBFS, drive 1.0, sr 48 k): el 3er
+  armónico (30 kHz) pliega en 18 kHz a **−27.1 dB rel H1 con OS on** y a **−11.0 dB con OS
+  off** — 16 dB de diferencia, audible en material brillante.
+- **Conmutación sin click**: crossfade de **3 ms** desde la última salida de la ruta vieja
+  (hold congelado, `XxlChannel::osX/osHold`), la misma técnica de la polaridad.  Cuidado:
+  soltar el duck de presencia del DRIVE (`driveW=0`) en su lugar **empeora** el click (paso a
+  raw de golpe: +27 dB medidos) — el primer intento lo cazó `probe_toggles`, que ahora vigila
+  los dos sentidos del toggle (+0.2 dB sobre el slew, margen ≤ 6 dB).
+- **UI**: clic en "APOLO" (logo del panel 3); guardado en el estado CLAP y automatizable; el
+  display del host dice "OS x4 On/Off".  El cartel "OS x4" solo se pinta con OS on (rojo).
+- El OS interno se afinó en su día con `XXL_DRIVE_OS`/`XXL_DRIVE_LP` (subir el OS no mejora el
+  alias: lo limita la pendiente del filtro, transición 20→24 kHz; ESPEC §8).
 
 ## 10. Targets de calibración (fase 2)
 

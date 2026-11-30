@@ -2228,3 +2228,34 @@ identidad exacta; con el defecto 0.05 el hombro pisa −0.75 dB en 2.4·fc (LF b
 espejo (corte), −0.75 en fc/2.4 (HF), mesetas ~intactas (tol 0.5) y BELL sin tocar.  Batería
 completa verde en defecto (con hombro) **y** con `XXL_EQ_SHELF_OS=0` (viejo) + host + RT
 39/39 byte-idéntico + install hash único.
+
+---
+
+## 49. OS conmutable de verdad + subida de etiquetas (sesión 13, 2-dic; OK en vivo)
+
+**OS (opción 2 del titular)**. Hallazgo previo: el parámetro `P_OS` (id 36, clic en el logo
+APOLO) **no lo leía el DSP** — el OS ×4 del DRIVE corría siempre por dentro y el cartel
+"OS x4" era decorativo (la ESPEC §9 vieja prometía además un FIR polifásico global que nunca
+existió). Ahora el botón manda:
+
+| P_OS | camino del DRIVE | imagen 18 kHz (10 kHz @ −0.4 dBFS, drive 1.0, sr 48 k) |
+|---|---|---|
+| 1 (DEFECTO) | ×4 interp. lineal + clipper + 2×Butterworth 20 kHz | **−27.1 dB rel H1** |
+| 0 | etapa directa a tasa base, sin interpolador ni LP | **−11.0 dB rel H1** |
+
+El **defecto es ON** para conservar el sonido aprobado; con off el alias es audible (16 dB de
+diferencia). Conmutar en caliente: crossfade 3 ms desde la salida congelada de la ruta vieja
+(`osX/osHold`, técnica de la polaridad). **Trampa medida**: soltar el duck de presencia
+(`driveW=0`) en lugar del crossfade da **+27 dB de click** (el paso a raw de golpe es mayor
+que el propio cambio de OS); `probe_toggles` vigila los dos sentidos del toggle (ahora
++0.2 dB sobre el slew). `probe_drive` sección H mide la tabla de arriba (Goertzel bins 1000/1800,
+estéreo: ojo, `XxlDSP::process` lee siempre 2 entradas — el primer intento con 1 vía voló el
+proceso). GUI: "OS x4" solo pintado con OS on (rojo); apagado = logo blanco sin cartel.
+
+**Etiquetas (pasos 9 y 10 de F6.2, solo GUI)**: nombres de mando de `cy+r+18` a
+**`cy+r+11.5`** (los números 7h/5h van a los lados, el centro está libre); `ldy=−4` de
+HPF/LPF a **0** (con la subida global doblegaban y quedaban altas); serigrafía **EXPAND
+392→385** (punto medio RANGE/RELEASE, espejo de COMPRESS=238); fuera la etiqueta «APOLO XXL
+4k E» del pie del panel 1.  Render mando a mando + OK en vivo del titular: «ahora sí, todo
+está bien».  (Lección de protocolo: tras el último retoque **no instalé** antes de reiniciar
+REAPER y el titular no vio nada — `./build.sh install` + hash único antes del visto bueno.)

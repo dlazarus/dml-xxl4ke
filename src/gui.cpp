@@ -234,8 +234,10 @@ void drawKnob(cairo_t *cr, const KnobUI &k, double v) {
       txtTick(cr, dx, dy - dotr - 3.1, t.text, 5.2, 0, 0.82, 0.82, 0.82);
     }
   }
-  // nombre del mando, debajo de los numeros de los extremos
-  if (k.label) txt(cr, cx, cy + r + 18.0 + k.ldy, k.label, 6.2, true, 0.86, 0.86, 0.86);
+  // nombre del mando, debajo de los numeros de los extremos.  F6.2 paso 9 (2-dic, titular:
+  // "estan demasiado abajo, subirlas a la perilla"): de cy+r+18 a cy+r+13 (el hueco libre
+  // bajo el arco queda entre los numeros de las 7h/5h; probado sin solapes en el render).
+  if (k.label) txt(cr, cx, cy + r + 11.5 + k.ldy, k.label, 6.2, true, 0.86, 0.86, 0.86);
 
   double cr_, cg, cb, chi, pR, pG, pB;
   knobRGB(k.color, &cr_, &cg, &cb, &chi, &pR, &pG, &pB);
@@ -606,8 +608,10 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
     txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.95, 0.95, 0.95);
   }
   txt(cr, LOGO_X, LOGO_Y + 15, "XXL 4k E", 10.5, true, 0.9, 0.9, 0.9);
-  txt(cr, LOGO_X, LOGO_Y + 27, "OS x4", 5.6, true, v[P_OS] > 0.5 ? 0.98 : 0.38,
-      v[P_OS] > 0.5 ? 0.18 : 0.38, v[P_OS] > 0.5 ? 0.12 : 0.38);
+  // "OS x4" solo se ve CON el oversampling activado (rojo); apagado = nada (2-dic, titular).
+  // El param manda de verdad: on = DRIVE x4 + anti-alias; off = etapa directa x1.
+  if (v[P_OS] > 0.5)
+    txt(cr, LOGO_X, LOGO_Y + 27, "OS x4", 5.6, true, 0.98, 0.18, 0.12);
   hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
   sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
   sectionHeader(cr, 2 * PANEL_W, "OUTPUT", Y_OUTPUT, 8.0);
@@ -636,8 +640,8 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
   // tiras de reduccion COMP | GATE: panel 1, bajo la tecla GATE/EXP
   drawMeterDouble(cr, MET_X, MET_Y, MET_W, MET_H, m);
 
-  txt(cr, PANEL_W / 2, UI_H - 16, "A P O L O   X X L   4 k   E", 7.2, true,
-      0.55, 0.55, 0.55);
+  // (2-dic, titular) FUERA la etiqueta "APOLO XXL 4k E" del pie del panel 1: el nombre
+  // ya vive arriba del panel 3 (logo APOLO / XXL 4k E, clic = OS x4).
 
   // mandos: perillas continuas y balances/botones steppers (estilo bx)
   for (int i = 0; i < N_KNOBS; ++i) {
