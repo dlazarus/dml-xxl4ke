@@ -64,8 +64,12 @@ static const double QMAP_N[5] = { 0.0, 0.35, 0.50, 0.65, 1.0 };
 static inline double qPos(double v) {
   if (v >= QMAP_V[0]) return QMAP_N[0];
   if (v <= QMAP_V[4]) return QMAP_N[4];
+  // V es DECRECIENTE: el tramo i va de V[i] (arriba) a V[i+1] (abajo), o sea
+  // hay que entrar cuando v >= V[i+1].  Con `v <= V[i]` entraba SIEMPRE en el
+  // tramo 0 (3->2) y la ley quedaba lineal con pendiente 0.35/unidad: 1.5 caia
+  // a n=0.525 (12h15) en vez de 0.50 y el puntero no pisaba la serigrafia.
   for (int i = 0; i < 4; ++i)
-    if (v <= QMAP_V[i])
+    if (v >= QMAP_V[i + 1])
       return QMAP_N[i] + (QMAP_N[i + 1] - QMAP_N[i]) *
                          (QMAP_V[i] - v) / (QMAP_V[i] - QMAP_V[i + 1]);
   return QMAP_N[4];

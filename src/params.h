@@ -110,10 +110,10 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "HF Bell",           0.0,    1.0,   0.0, true  },
   { "HMF Gain",        -18.0,   18.0,   0.0, false },
   { "HMF Freq",        600.0, 7000.0, 2050.0, false },  // centro logaritmo (12 h)
-  { "HMF Q",             0.5,    3.0,   1.75, false },  // centro del recorrido (12 h)
+  { "HMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LMF Gain",        -18.0,   18.0,   0.0, false },
   { "LMF Freq",        200.0, 2500.0,  707.0, false },  // centro logaritmo (12 h)
-  { "LMF Q",             0.5,    3.0,   1.75, false },  // centro del recorrido (12 h)
+  { "LMF Q",             0.5,    3.0,   1.5,  false },  // 1.5 = las 12 h (serigrafia TAP_QMAP)
   { "LF Gain",         -18.0,   18.0,   0.0, false },
   { "LF Freq",          30.0,  450.0, 116.0, false },   // centro logaritmo (12 h)
   { "LF Bell",           0.0,    1.0,   0.0, true  },

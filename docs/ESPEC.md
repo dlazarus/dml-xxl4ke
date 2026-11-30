@@ -97,10 +97,10 @@ estado se lee en el cartel "OS x4" del logo (DRIVE corre siempre ×4 por dentro)
 | 22 | HF Bell | 0 = shelf, 1 = bell | 0 |
 | 23 | HMF Gain | ±18 dB | 0 |
 | 24 | HMF Freq | **600..7000 Hz** | 2050 (centro log = 12 h) |
-| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda) | 1.75 (12 h) |
+| 25 | HMF Q | **0.5..3** (dial invertido: 3 a la izquierda; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
 | 26 | LMF Gain | ±18 dB | 0 |
 | 27 | LMF Freq | **200..2500 Hz** | 707 (centro log = 12 h) |
-| 28 | LMF Q | **0.5..3** (dial invertido) | 1.75 (12 h) |
+| 28 | LMF Q | **0.5..3** (dial invertido; ley de puntero TAP_QMAP) | **1.5** (las 12 h) |
 | 29 | LF Gain | ±15 dB (shelf) | 0 |
 | 30 | LF Freq | **30..450 Hz** | 116 (centro log = 12 h) |
 | 31 | LF Bell | 0 = shelf, 1 = bell | 0 |
@@ -273,8 +273,9 @@ Petición del usuario: **todas las perillas del panel izquierdo al mínimo (las
 En concreto cambian: Ratio 2→**1**, Cmp Release 0.5→**0.1**, Exp Release 0.2→**0.1**,
 Cmp Threshold →**+10 VU** (neutro, no comprime), Exp Threshold →**−30 VU** (puerta
 cerrada del todo pero RANGE 0 = sin efecto), y las frecuencias del EQ al **centro
-logarítmico** de su rango (4900 / 2050 / 707 / 116 Hz) y las Q a **1.75**, que es
-lo que corresponde a las 12 h en sus leyes.
+logarítmico** de su rango (4900 / 2050 / 707 / 116 Hz) y las Q a **1.5**, que es la
+serigrafía de las **12 h** en la ley TAP_QMAP (antes 1.75, que con la ley nueva
+cayía a las 11h35; corregido 1-dic, CALIBRACIÓN §31).
 
 ### 2.3 Recorrido de salida
 
@@ -302,6 +303,10 @@ Leyes de dial (display ≠ valor interno; `layout.h`, `TAP_*`): THRESHOLD y Q va
 **invertidos** como en la mesa (+10 dB y Q 3 a la izquierda); LPF igual con la
 cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que
 OFF→máxima cutoff es un salto mínimo en vez del salto brutal OFF→3 kHz.
+El **Q no es lineal**: usa **`TAP_QMAP`**, ley lineal a trozos que pisa los 5
+números del frontal (**3**·7h, **2**·10h30, **1.5**·12h, **1**·1h30, **.5**·5h);
+`qPos`/`qVal` son inversas exactas y el **default de fábrica es 1.5 = las 12 h**
+(CALIBRACIÓN §31).  HPF/LPF usan `TAP_MAP` (tabla valor↔n por mando, §2.0.4).
 
 `get_value_to_text()` devuelve dB / Hz / ms / s / OFF-ON según el parámetro.
 El **make-up no es parámetro** (constante interna, ver §6).

@@ -154,7 +154,8 @@ int main() {
     };
     double c1 = band(0.5, 18).mag(1000), c2 = band(1.75, 18).mag(1000), c3 = band(3.0, 18).mag(1000);
     CHECK(std::fabs(c1 - 15.0) < 0.3, "HMF Q0.5 (banda ancha): techo +15 dB (Rev.4)", c1, 15.0, 0.3);
-    CHECK(std::fabs(c2 - 16.5) < 0.3, "HMF Q1.75 (12 h): techo +16.5 dB (interpolado)", c2, 16.5, 0.3);
+    // (1.75 ya NO es las 12 h: con TAP_QMAP las 12 h son Q 1.5 -- probe_dials)
+    CHECK(std::fabs(c2 - 16.5) < 0.3, "HMF Q1.75: techo +16.5 dB (interpolado)", c2, 16.5, 0.3);
     CHECK(std::fabs(c3 - 18.0) < 0.3, "HMF Q3.0 (banda estreta): techo +18 dB", c3, 18.0, 0.3);
     // monotono y acotado en todo el recorrido
     double worstMono = 0, prev = 0; bool first = true;

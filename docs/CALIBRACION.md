@@ -1519,3 +1519,54 @@ Verificacion (cero DSP): build sin warnings; probe_fast + clap_host_test + round
 **Quedan del paso 4**: RATIO, THRESHOLD comp/exp, RANGE, DRIVE, frecuencias HF/HMF/
 LMF/LF.  Y el repaso final del paso 3 (el «.1» subio al anillo cy+15; la «F» del FAST
 esta en cy+21).
+
+## 31. Bug en la ley del puntero de Q + default a las 12 h (1-dic, queja del titular)
+
+Queja en vivo: **las perillas de Q del EQ arrancan con «algo menos de recorrido»**
+en vez de estar exactas a las 12 h.  Dos causas, las dos solo GUI (`layout.h`,
+`params.h`; cero DSP de ley):
+
+**1) `qPos` estaba mal (bug real, no de calibración).**  La tabla del frontal es
+DECRECIENTE (`QMAP_V = {3, 2, 1.5, 1, .5}`) y el bucle probaba `if (v <= V[i])`:
+para cualquier v ≤ 3 entraba en el **tramo 0 (3→2)** y devolvía una recta de
+pendiente 0.35/unidad.  Consecuencias medidas (comprobador aparte, mismo criterio
+que un probe):
+
+| Q | n que daba (mal) | n de la serigrafía | ángulo |
+|---|---|---|---|
+| 2.0 | 0.3500 | 0.35 | –45° (10h30) ✓ por casualidad |
+| 1.5 | 0.5250 | 0.50 | +7,5° (12h15) ✗ |
+| 1.0 | 0.7000 | 0.65 | +60° (1h40) ✗ |
+
+Además `qPos` y `qVal` **no eran inversas** (qVal(qPos(1.0)) = 0.928): al arrastrar
+el puntero se iba respecto del número.  Arreglo: entrar en el tramo cuando
+`v >= V[i+1]`.  Verificado con un programa aparte (mismo criterio que un probe):
+los 5 números caen exactos (n = 0/.35/.5/.65/1 ↔ –150/–45/0/+45/+150°) y el
+ida-y-vuelta valor↔puntero es identidad (**máx 6,7e-16**).
+
+**2) El default seguía en 1.75.**  Con la ley arreglada, 1.75 = n 0.425 = **−12,75°
+(≈ las 11h35)**: de ahí el «menos recorrido».  El default de fábrica pasa a **1.5**,
+que es el número serigrafiado a las 12 h y el centro del rango 0.5–3 (más cerca
+además del Q 1.4 del memorando Rev.4, ESPEC §2.1, que el 1.75 viejo).
+
+**Qué toca sí el DSP**: el Q inicial de HMF/LMF en modo campana pasa de 1.75 a 1.5
+(más ancho de banda al abrir el plugin).  Los probes pasan Q explícitos, así que
+ninguna medida cambia.
+
+Probe nuevo **`probe_dials`** (19.º de la batería, `layout.h` puro, cero DSP) deja
+vigiladas las leyes de los mandos: los 5 números del Q caen exactos y coinciden con
+la tabla `D_Q` que se pinta; `qPos`/`qVal` inversas exactas; en TODOS los mandos
+continuos el puntero se queda en 0..1, es monotono (la dirección la fijan sus
+propios extremos: QMAP, LPF y THRESHOLD van al revés) y el ida-y-vuelta es
+identidad; HPF/LPF pisaron su tabla `TAP_MAP`; y los defaults de fábrica caen en el
+ángulo de ESPEC §2.2 (EQ a las 12 h con las Q en 1.5, TRIM/SALIDA 0 a las 12 h,
+DRIVE/HPF/LPF/RATIO/RELEASES a las 7 h).  Nota: el HPF satura a las 5 h con el param
+1.0 del host (500 Hz) y el dial lee 350 Hz — tope aceptado en el paso 4, el probe lo
+verifica como comportamiento conocido.
+
+Verificación (1-dic): build limpio sin warnings; **19/19 probes TODO OK** (desde la
+raíz del repo, que `probe_fast`/`probe_demos` abren `build/xxl4ke.clap` y
+`test/rt/...` en relativo), `clap_host_test` TODO OK, `roundtrip.sh` **39/39** y
+RT2 == RT1 byte a byte, `./build.sh install` con hash único
+(`b1658f13…` build == `~/.clap`); `gui_default.png` regenerado: los dos Q miran a las
+12 h sobre el «1.5».
