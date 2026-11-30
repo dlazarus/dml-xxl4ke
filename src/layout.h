@@ -271,15 +271,15 @@ static const DialTick D_REL[] = {                                     {".1", 0.0
                                     {"2", 0.8000},
                                     {"4", 1.0000} };
 
-// RELEASE del EXPANSOR: sigue con la ley LOG vieja y sus 5 cifras (0,1/0,5/1/2/4 s), que
-// son EXACTAS para esa ley.  Queda pendiente del dictado del titular (paso 4); cuando se
-// numere como la del compresor, se le pasa REL_V/REL_N y TAP_MAP.  OJO: no compartir la
-// tabla D_REL con el compresor -- las posiciones de una ley no sirven para la otra.
-static const DialTick D_EXPREL[] = {                                    {".1", 0.0000},
-                                    {".5", 0.4363},
-                                    {"1", 0.6242},
-                                    {"2", 0.8121},
-                                    {"4", 1.0000} };
+// RELEASE del EXPANSOR (2-dic, dictado del titular): las MISMAS 7 cifras y la MISMA ley que
+// el del compresor -- .1(7h) .15(9h) .2(10h30) .4(12h) 1(1h30) 2(3h) 4(5h), TAP_MAP con
+// REL_V/REL_N y la tabla D_REL.  En la mesa los dos potenciometros de release son identicos
+// (0,1..4 s), asi que aqui SI comparten frontal y ley: es el unico caso del proyecto en que
+// dos mandos comparten tabla, y es legitimo porque comparten tambien la ley.
+// OJO con la historia: D_REL la compartian ANTES con leyes DISTINTAS (log el del expansor,
+// TAP_MAP el del compresor) y eso pintaba las cifras del expansor en angulos falsos -- el
+// mismo bug del Q.  Por eso la tabla propia D_EXPREL (log) se ha BORRADO y probe_dials
+// comprueba que los dos release usen la MISMA ley con la MISMA tabla (CALIBRACION §40).
 
 // THRESHOLD del EXPANSOR/GATE -- F6.2 paso 4 (2-dic, dictado del titular): el frontal lleva
 //   -30(7h)  -25(9h)  -20(10h30)  -12(12h)  -4(1h30)  +5(3h)  +10(5h)   en VU.
@@ -423,7 +423,8 @@ static const KnobUI KNOBS[] = {
   { P_EXP_RANGE,PC_L(0), 348.0, 12, "RANGE",     KC_GREEN, -1, 0, TAP_MAP, D_RANGE, 7,
     7, RNG_V, RNG_N, 0.0 },
   { P_EXP_MODE, PC_R(0), 348.0, 10, "GATE/EXP",  KC_GREEN, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_LOG, D_EXPREL, 5 },
+  { P_EXP_REL,  PC_L(0), 422.0, 12, "RELEASE",   KC_GREEN, -1, 0, TAP_MAP, D_REL, 7,
+    7, REL_V, REL_N, 0.0 },
   { P_EXP_FATK, 12.0,    422.0, 10, "F.ATK",     KC_GREEN, 4, 11, TAP_LIN, nullptr, 0 },
 
   // Fila de ruteo al pie del panel (regla a 460, sin rotulo: los botones se

@@ -25,6 +25,21 @@ static void CHECK(bool ok, const char *msg, double got, double want, double tol)
   if (!ok) fails = 1;
 }
 
+// Angulo del puntero -> hora del reloj ("9h30"), solo para imprimir tablas legibles.
+static const char *hourOf(double ang) {
+  // Buffer ROTATORIO: con uno solo, varias llamadas dentro del mismo printf comparten la
+  // memoria y se pinta la misma hora tres veces (paso por el que ya pasamos en este probe).
+  static char buf[4][16];
+  static int slot = 0;
+  slot = (slot + 1) & 3;
+  char *b = buf[slot];
+  double h = 12.0 + ang / 30.0;                 // 0 deg = las 12 h; 1 hora = 30 deg
+  int hh = (int)std::floor(h + 1e-9), mm = (int)std::lround((h - hh) * 60.0);
+  if (mm == 60) { mm = 0; hh += 1; }
+  snprintf(b, 16, "%dh%02d", hh > 12 ? hh - 12 : hh, mm);
+  return b;
+}
+
 static const KnobUI *knobOf(int param) {
   for (int i = 0; i < N_KNOBS; ++i) if (KNOBS[i].param == param) return &KNOBS[i];
   return nullptr;
@@ -224,13 +239,26 @@ int main() {
     CHECK(kr && kr->taper == TAP_MAP && kr->ticks == D_REL && kr->nticks == 7 && kr->nmap == 7,
           "RELEASE comp: TAP_MAP con la tabla D_REL de 7 puntos",
           kr ? (double)kr->nticks : -1.0, 7.0, 0.0);
-    // TRAMPA que hay que vigilar: la tabla de una ley no vale para la otra.  El release
-    // del expansor sigue con la log y su PROPIA tabla (D_EXPREL, 5 cifras).
+    // TRAMPA historica (2-dic): D_REL la compartian los dos releases con leyes DISTINTAS
+    // (log el del expansor, TAP_MAP el del compresor) y eso pinta cifras en angulos falsos.
+    // Ahora los dos releases son IDENTICOS en la mesa (0,1..4 s), asi que comparten ley Y
+    // tabla -- legitimo, pero hay que vigilar que sigan siendo la misma pareja.
     const KnobUI *kx = knobOf(P_EXP_REL);
-    CHECK(kx && kx->taper == TAP_LOG && kx->ticks == D_EXPREL && kx->nticks == 5 &&
-          kx->ticks != kr->ticks,
-          "RELEASE exp: sigue con log y tabla propia D_EXPREL (no comparte D_REL)",
-          kx ? (double)kx->nticks : -1.0, 5.0, 0.0);
+    CHECK(kx && kx->taper == TAP_MAP && kx->ticks == kr->ticks && kx->nticks == 7 &&
+          kx->nmap == 7 && kx->mapv == kr->mapv && kx->mapn == kr->mapn,
+          "RELEASE exp: MISMA ley y MISMA tabla que el del compresor (7 puntos)",
+          kx ? (double)kx->nticks : -1.0, 7.0, 0.0);
+    // y si alguna vez se separan las leyes, la tabla separada es obligatoria: dos leyes
+    // distintas no pueden compartir posiciones.  Se comprueba que no haya mandos con la
+    // misma tabla y taper distinto en TODA la tabla KNOBS.
+    {
+      int bad = 0;
+      for (int i = 0; i < N_KNOBS; ++i) for (int j = i + 1; j < N_KNOBS; ++j) {
+        if (KNOBS[i].ticks && KNOBS[i].ticks == KNOBS[j].ticks &&
+            KNOBS[i].taper != KNOBS[j].taper) bad++;
+      }
+      CHECK(bad == 0, "Ningun mando comparte serigrafia con otro de ley distinta", (double)bad, 0.0, 0.0);
+    }
     const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
     const char *lab[7]   = { ".1", ".15", ".2", ".4", "1", "2", "4" };
     double worst = 0, worstAng = 0, worstLab = 0, wInv = 0;
@@ -388,6 +416,45 @@ int main() {
           "RANGE: a las 12 h el dial lee 20 dB", knobVal(0.5, *kg), 20.0, 1e-9);
     CHECK(std::fabs(knobVal(0.35, *kg) - 10.0) < 1e-9,
           "RANGE: a las 10h30 el dial lee 10 dB", knobVal(0.35, *kg), 10.0, 1e-9);
+  }
+
+  // ---- 2f) RELEASE del EXPANSOR (dictado 2-dic): .1 .15 .2 .4 1 2 4 s, igual que el del
+  // compresor.  Antes tenia ley log con 5 cifras (.1/.5/1/2/4); con la log, si le hubieramos
+  // pintado las 7 cifras nuevas, .15 habria caido a las 8h06 y el «1» a las 1h15. §40.
+  {
+    const KnobUI *kx = knobOf(P_EXP_REL);
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    double worst = 0, worstAng = 0, wInv = 0;
+    printf("\n    RELEASE exp   s       n       angulo     numero pintado\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(REL_V[i], *kx);
+      double a = knobAngleN(n);
+      if (std::fabs(n - REL_N[i]) > worst) worst = std::fabs(n - REL_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      printf("    %6.2f s  %.4f  %+8.2f deg        %s\n", REL_V[i], n, a,
+             kx->ticks[i].text ? kx->ticks[i].text : "(null)");
+    }
+    CHECK(worst < 1e-9, "RELEASE exp: el puntero pisa las 7 cifras", worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "RELEASE exp: las 7 cifras en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *kx), *kx) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "RELEASE exp: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_EXP_REL].min, *kx) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_EXP_REL].max, *kx) - 150.0) < 1e-9,
+          "RELEASE exp: 0,1 s a las 7 h y 4 s a las 5 h", 0.0, 0.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.5, *kx) - 0.4) < 1e-9,
+          "RELEASE exp: a las 12 h el dial lee .4 s", knobVal(0.5, *kx), 0.4, 1e-9);
+    // con la ley LOG antigua, ¿donde caian las cifras nuevas?  (solo informativo: explica
+    // por que habia que cambiar la ley, no es un check de fidelidad)
+    const double lo = PARAM_DEFS[P_EXP_REL].min, hi = PARAM_DEFS[P_EXP_REL].max;
+    printf("    (log antigua: .15 -> %s, .4 -> %s, 1 -> %s)\n",
+           hourOf(knobAngleN(log(REL_V[1] / lo) / log(hi / lo))),
+           hourOf(knobAngleN(log(REL_V[3] / lo) / log(hi / lo))),
+           hourOf(knobAngleN(log(REL_V[4] / lo) / log(hi / lo))));
   }
 
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin

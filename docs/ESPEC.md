@@ -29,7 +29,7 @@ vivo; la escala serigrafiada (−15/0/+15, 1.5–16k…) es fija, como en la mes
 | F.ATK (comp) | 0/1 (LED) | off | botón | off = program-dependent 3–30 ms; on = **3 ms/20 dB** |
 | RANGE | 0 … 40 dB (0 = inactivo) · serigrafía **0/5/10/20/30/35/40** | **0** (7 h, inactivo) | verde | gate/expander; `TAP_MAP` (pasos 5/5/10/10/5/5) |
 | EXP THRESHOLD | −30 … +10 dBu · serigrafía **−30/−25/−20/−12/−4/+5/+10** | **−30** (7 h) | verde | histéresis 5 dB; eje **normal** (sube con el puntero, al revés que el del compresor) |
-| EXP RELEASE | 0.1 … 4 s · serigrafía vieja .1/.5/1/2/4 (ley **log**, pendiente de numerar) | **0,1 s** (7 h; decisión sesión 6) | verde | interactúa con RANGE |
+| EXP RELEASE | 0.1 … 4 s · serigrafía **.1/.15/.2/.4/1/2/4** (idéntica a la del compresor) | **0,1 s** (7 h; decisión sesión 6) | verde | interactúa con RANGE; `TAP_MAP`, misma ley y tabla que el release del compresor |
 | EXP / GATE (`SELECT`) | EXP = 2:1 · GATE = ∞:1 | GATE | botón/LED | un solo gate (sin G2) |
 | F.ATK (exp) | 0/1 (LED) | off | botón | off = 1.5 ms/40 dB; on = **100 µs/40 dB** |
 | LINK | 0/1 | on | botón | detección dominante L/R |
@@ -303,6 +303,11 @@ que pisa su serigrafía (`TAP_MAPDEC` el THRESHOLD, `TAP_QMAP` el Q — ambas co
 de valores **decreciente**, `decPos/decVal`); LPF igual con la
 cutoff — **OUT (22 kHz) abajo-izquierda → 3 kHz abajo-derecha**, de modo que
 OFF→máxima cutoff es un salto mínimo en vez del salto brutal OFF→3 kHz.
+**Regla de ingeniería que queda fijada** (y vigilada por `probe_dials`): dos mandos **no
+pueden compartir tabla de serigrafía si tienen leyes distintas** — las posiciones de una ley
+son falsas para la otra (fue el bug del Q, y estuvo a punto de pasar con los dos releases).
+Compartirla solo es legítimo cuando comparten también la ley: es el caso de RELEASE comp/exp.
+
 El **Q no es lineal**: usa **`TAP_QMAP`**, ley lineal a trozos que pisa los 5
 números del frontal (**3**·7h, **2**·10h30, **1.5**·12h, **1**·1h30, **.5**·5h);
 `qPos`/`qVal` son inversas exactas y el **default de fábrica es 1.5 = las 12 h**
@@ -442,7 +447,7 @@ Series, puestas **mirando el frontal de UAD** (`/tmp/uad.png`):
 | RATIO | 1, 2, 3, 5, 8, 20, **∞** (7 posiciones; ∞ a las 5 h, medido en `uad.webp`) |
 | THRESHOLD comp (VU, invertido) | **+10, +5, 0, −5, −10, −15, −20** (7 posiciones, pasos de 5 dB; dictado 1‑dic. Ojo: el «0» cae a las **10h30**, no a las 12 h — a las 12 h es «−5») |
 | RELEASE comp | **.1, .15, .2, .4, 1, 2, 4** s (7 posiciones; dictado 2‑dic. NO es progresión geométrica, por eso se dejó la ley log y se pasó a `TAP_MAP`) |
-| RELEASE exp | .1, .5, 1, 2, 4 (5 cifras, ley log exacta — **tabla propia `D_EXPREL`**; pendiente de dictado) |
+| RELEASE exp | **.1, .15, .2, .4, 1, 2, 4** s (dictado 2‑dic; en la mesa los dos releases son idénticos ⇒ **comparten ley y tabla** con el del compresor) |
 | THRESHOLD exp (VU) | **−30, −25, −20, −12, −4, +5, +10** (7 posiciones, dictado 2‑dic. Pasos DESIGUALES 5/5/8/8/9/5 dB — la escala del expansor se comprime arriba; `TAP_MAP`. El «−12» a las 12 h) |
 | RANGE | **0, 5, 10, 20, 30, 35, 40** dB (7 posiciones, dictado 2‑dic; pasos desiguales 5/5/10/10/5/5 — arriba va apretado. El «20» sí cae a las 12 h) |
 | GANANCIAS EQ | −15, −6, 0, +6, +15 |

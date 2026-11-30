@@ -1913,3 +1913,35 @@ pintados `0 5 10 20 30 35 40`, inversas exactas en 400 muestras, 0 dB en 7 h y 4
 a las 12 h lee **20 dB** y a las 10h30 **10 dB**; default añadido a la lista de defaults de
 fábrica («RANGE 0 dB (inactivo) = 7 h»).  Batería **19/19**, host TODO OK, roundtrip 39/39.
 Render: las 7 cifras caben sin solaparse.
+
+
+## 40. RELEASE del expansor: las mismas 7 cifras (y el caso de la tabla compartida, 2‑dic)
+
+**Dictado del titular:** release del expansor «**.1, .15, .2, .4, 1, 2, 4**» — idéntico al del
+compresor.  En la mesa los dos potenciômetros de release son el mismo componente (0,1…4 s),
+así que el frontal y la ley deben ser los mismos: `TAP_MAP` con **`REL_V/REL_N`** y la tabla
+**`D_REL`** del compresor.  Se ha **borrado `D_EXPREL`** (la tabla log de 5 cifras .1/.5/1/2/4
+que tenía el expansor).
+
+**Por qué había que borrarla y no solo cambiarla.** `D_REL` la compartían los dos releases
+con **leyes distintas** (`TAP_LOG` el expansor, `TAP_MAP` el compresor) desde el paso anterior.
+Eso ya pintaba las cifras del expansor en ángulos ajenos a su ley — la misma clase de bug del
+Q (§31).  Con las 7 cifras nuevas y la ley log, medido con `knobPos`, «.15» habría caído a las
+**8h06**, «.4» a las **10h45** y «1» a las **1h15** (lo imprime el probe como dato).  Ahora los
+dos mandos llevan **la misma ley con la misma tabla**, que es lo único coherente.
+
+**Regla que queda fijada y vigilada** (nuevo check general en `probe_dials`):
+> dos mandos **no pueden compartir tabla de serigrafía si tienen leyes distintas**;
+> compartirla solo es legítimo cuando comparten también la ley.
+
+El check recorre toda la tabla `KNOBS` y cuenta los pares que comparten puntero `ticks` con
+`taper` distinto — ahora da **0**.  Y se comprueba explícitamente que los dos releases usan
+`taper`, `ticks`, `mapv` y `mapn` idénticos, para que si alguien separa las leyes en el
+futuro, el probe avise antes de pintar cifras falsas.
+
+**Verificado** (`probe_dials` §2f): las 7 cifras del expansor pisan n y ángulos exactos
+(<1e‑9), 0,1 s en 7 h y 4 s en 5 h, a las 12 h lee **.4 s**, inversas exactas en 400 muestras;
+default 0,1 s = 7 h (ya estaba en la lista de fábrica).  El param no cambia (0,1…4 s): la
+balística del expansor y su interacción con RANGE quedan intactas.  Batería **19/19**, host
+TODO OK, roundtrip 39/39.  Render: caben las 7 cifras y la «F» del FAST del expansor no se
+solapa con el «.1».
