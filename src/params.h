@@ -65,8 +65,8 @@ enum ParamID {
   P_OUT_FADER   = 33,  // -80 (= -inf) .. +10 dB
   P_POLARITY    = 34,  // 0/1
   P_POWER       = 35,  // 0/1 bypass global (defecto on)
-  P_OS          = 36,  // oversampling del DRIVE: 1 = x4 con anti-alias (defecto),
-                       // 0 = etapa directa x1 sin filtro (alias audible). Clic en "Apolo".
+  P_OS          = 36,  // DEROGADO 2-dic (queda INERTE por compatibilidad de ids): el OS
+                       // del DRIVE es fijo x4 con el pote encendido; no hay boton en la GUI.
   P_HPF_X3      = 37,  // x3 del HPF: la frecuencia del dial x3 (F6.2, paso 1)
   P_LPF_D3      = 38,  // /3 del LPF: la frecuencia del dial /3 (F6.2, paso 1)
   P_NPARAMS     = 39
@@ -148,8 +148,8 @@ static const ParamDef PARAM_DEFS[P_NPARAMS] = {
   { "Output Fader",    -20.0,   20.0,   0.0, false },   // igual que el TRIM (sesion 4)
   { "Polarity",          0.0,    1.0,   0.0, true  },
   { "Power (IN)",        0.0,    1.0,   1.0, true  },
-  { "Oversample x4",     0.0,    1.0,   1.0, true  },   // DEFECTO ON (2-dic): el sonido
-                                                         // aprobado corre con DRIVE a x4
+  { "Oversample x4",     0.0,    1.0,   1.0, true  },   // INERTE (derogado 2-dic): el slot se
+                                                         // conserva para no mover los ids 37/38
   // x3 // /3 (F6.2 paso 1, decisión del usuario 30-nov) AL FINAL del array: el
   // orden de PARAM_DEFS es por ID y los ids nuevos van tras "Oversample x4" (36).
   // Como en la mesa, amplían el rango MULTIPLICANDO/DIVIDENDO por 3 la frecuencia
@@ -221,7 +221,7 @@ static inline bool paramToText(int id, double v, char *buf, unsigned cap) {
                       return true;
     case P_POLARITY:  snprintf(buf, cap, "%s", v > 0.5 ? "INV" : "NORM"); return true;
     case P_POWER:     onoff(v > 0.5); return true;
-    case P_OS:        snprintf(buf, cap, "%s", v > 0.5 ? "OS x4 On" : "OS x4 Off");
+    case P_OS:        snprintf(buf, cap, "OS x4 always on (retired)");
                       return true;
     default: (void)d; return false;
   }

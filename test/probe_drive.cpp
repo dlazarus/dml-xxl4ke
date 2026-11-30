@@ -389,10 +389,12 @@ int main() {
           thB - thA, 188, 60);
   }
 
-  // H) OS conmutable por P_OS (opcion 2, 2-dic): el boton del logo APOLO manda de verdad.
-  // On  = DRIVE a x4 con anti-alias 20 kHz: el 3er armonico de 10 kHz (30 kHz) llega muy
-  //         atenuado al bajar (transicion 20-24 kHz del LP) -> imagen en 18 kHz <= -20 dB rel.
-  // Off = etapa DIRECTA a 48 kHz: 30 kHz pliega a 18 kHz sin filtro -> alias claro.
+  // H) Alias del OS FIJO x4 del DRIVE (decision final 2-dic: sin boton; el param P_OS y el
+  // toggle del logo fueron derogados).  Con el OS actual (x4 + 2xButterworth 20 kHz) el 3er
+  // armonico de 10 kHz (30 kHz) llega muy atenuado al bajar (transicion 20-24 kHz del LP):
+  // imagen en 18 kHz <= -20 dB rel H1.  Con el OS directo x1 que se probo unas horas la
+  // imagen subia a -11 dB (16 dB mas, audible); queda aqui como evidencia de por que el OS
+  // va SIEMPRE con el drive encendido.
   {
     const double srA = 48000.0; const int NA = 4800;   // bin 10 Hz: H1=1000, alias=1800
     static double bufL[NA], bufR[NA], oL[NA], oR[NA];
@@ -410,17 +412,12 @@ int main() {
       }
       *h1 = goertzel(oL, NA, 1000); *h18 = goertzel(oL, NA, 1800);
     };
-    double h1a, h18a, h1b, h18b;
+    double h1a, h18a;
     meas(1, &h1a, &h18a);
-    meas(0, &h1b, &h18b);
     double onRel  = 20 * log10(h18a / h1a + 1e-12);
-    double offRel = 20 * log10(h18b / h1b + 1e-12);
-    printf("\n  H) OS conmutable (10 kHz a -0.4 dBFS, drive 1.0; el 3er armonico 30 kHz pliega a 18 kHz)\n");
-    printf("     OS x4 (logo ON):  18 kHz rel H1 = %+6.1f dB   (anti-alias 20 kHz)\n", onRel);
-    printf("     OS x1 (logo OFF): 18 kHz rel H1 = %+6.1f dB   (directo, alias sin filtrar)\n", offRel);
-    CHECK(offRel > onRel + 10.0, "OS off deja PASAR mas alias que OS on (> 10 dB de diferencia)",
-          offRel - onRel, 0, 10);
-    CHECK(onRel <= -20.0, "OS on mantiene la imagen de 18 kHz <= -20 dB rel H1", onRel, -25.8, 8);
+    printf("\n  H) OS fijo x4 (10 kHz a -0.4 dBFS, drive 1.0; 3er armonico 30 kHz -> pliegue 18 kHz)\n");
+    printf("     imagen de 18 kHz rel H1 = %+6.1f dB   (anti-alias 20 kHz; sin OS subia a -11)\n", onRel);
+    CHECK(onRel <= -20.0, "imagen de 18 kHz <= -20 dB rel H1 con el OS fijo", onRel, -25.8, 8);
   }
 
   printf(fails ? "\nprobe_drive: HAY FALLOS\n" : "\nprobe_drive: TODO OK\n");

@@ -594,24 +594,12 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
   hline(cr, 9, PANEL_W - 9, Y_DYN_ROUTING - 10.0);
 
   // ---- panel 3: logo + salida ----
-  if (v[P_OS] > 0.5) {
-    cairo_pattern_t *gl = cairo_pattern_create_radial(LOGO_X, LOGO_Y, 3,
-                                                      LOGO_X, LOGO_Y, 28);
-    cairo_pattern_add_color_stop_rgba(gl, 0.0, 1.0, 0.15, 0.08, 0.45);
-    cairo_pattern_add_color_stop_rgba(gl, 1.0, 1.0, 0.15, 0.08, 0.0);
-    cairo_set_source(cr, gl);
-    cairo_rectangle(cr, LOGO_X - 40, LOGO_Y - 22, 80, 44);
-    cairo_fill(cr);
-    cairo_pattern_destroy(gl);
-    txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.98, 0.16, 0.10);
-  } else {
-    txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.95, 0.95, 0.95);
-  }
+  // (2-dic, decision final del titular) El logo es SOLO identitario: siempre blanco, sin
+  // halo rojo ni cartel "OS x4".  El oversampling del DRIVE es fijo x4 con el pote
+  // encendido; el boton del logo y el param P_OS quedaron derogados (param inerte id 36
+  // para no mover los ids de x3//3).  Ver ESPEC 9 y CALIBRACION 49.
+  txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.95, 0.95, 0.95);
   txt(cr, LOGO_X, LOGO_Y + 15, "XXL 4k E", 10.5, true, 0.9, 0.9, 0.9);
-  // "OS x4" solo se ve CON el oversampling activado (rojo); apagado = nada (2-dic, titular).
-  // El param manda de verdad: on = DRIVE x4 + anti-alias; off = etapa directa x1.
-  if (v[P_OS] > 0.5)
-    txt(cr, LOGO_X, LOGO_Y + 27, "OS x4", 5.6, true, 0.98, 0.18, 0.12);
   hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
   sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
   sectionHeader(cr, 2 * PANEL_W, "OUTPUT", Y_OUTPUT, 8.0);
@@ -809,12 +797,7 @@ struct Editor::Impl {
       }
     }
     if (press) {
-      // toggle OS: la palabra "APOLO" del logo (panel 3)
-      if (std::fabs(x - LOGO_X) < LOGO_HW && std::fabs(y - LOGO_Y) < LOGO_HH) {
-        setVal(P_OS, val(P_OS) > 0.5 ? 0 : 1);
-        paint();
-        return;
-      }
+      // (el clic del logo APOLO que conmutaba OS fue DEROGADO 2-dic: OS fijo x4)
       int k = hitKnob(x, y);
       if (k >= 0) {
         unsigned long t = nowMs();

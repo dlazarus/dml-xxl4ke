@@ -94,8 +94,8 @@ int main() {
     { "EQ al SC (EQ SC) off -> on",               P_EQ_SC,    0, 1 },
     { "FLT al SC (FLT SC) off -> on",             P_FLT_SC,   0, 1 },
     { "DRIVE 0 -> 0.9 (pote subido en caliente)", P_DRIVE,    0, 0.9 },
-    { "OS x4 -> x1 (P_OS, DRIVE 0.9 en caliente)", P_OS,      1, 0 },
-    { "OS x1 -> x4 (P_OS, DRIVE 0.9 en caliente)", P_OS,      0, 1 },
+    // (los casos del toggle OS x4<->x1 se borraron el 2-dic: el OS es fijo, el param
+    //  P_OS quedo derogado/inerte; la medicion de alias vive en probe_drive H)
   };
 
   for (Case &c : cases) {
@@ -107,7 +107,6 @@ int main() {
     v[P_HPF] = 0.5; v[P_LPF] = 0.5;                 // filtros puestos (cutoffs intermedios)
     v[P_RATIO] = 4; v[P_CMP_THR] = -24; v[P_CMP_REL] = 0.2;
     v[P_EXP_THR] = -34; v[P_EXP_RANGE] = 20;
-    if (c.band == P_OS) v[P_DRIVE] = 0.9;   // el OS solo afecta al DRIVE: sin pote no hay nada que conmutar
     v[c.band] = c.a;
 
     // (1) regimen estacionario con A -> slew natural y peak

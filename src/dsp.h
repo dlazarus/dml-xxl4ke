@@ -552,10 +552,9 @@ struct DriveStage {
   double k = 1, c2 = 0, mkLin = 1;
   // modelo zener (82E149): pre-ganancia del previo, codo, pendiente log, techo calibrado
   double gLin = 1, zk = 0.70, zw = 0.10, zcal = 1;
-  int os = driveOs();                     // sobre-muestreo interno (x8 en el zener)
-  bool osEnable = true;                   // P_OS (clic en el logo APOLO): false = x1 DIRECTO,
-                                          // sin interpolador ni LP anti-alias (alias audible;
-                                          // opcion 2, 2-dic: el boton dice lo que hace)
+  int os = driveOs();                     // sobre-muestreo SIEMPRE activo con el drive
+                                          // encendido (decision final 2-dic: sin boton;
+                                          // XXL_DRIVE_OS=1 es la unica forma de quitarlo)
   int lpN = driveLpN();                   // stages del LP de 20 kHz
   bool useShelf = false, zenerModel = true, normMap = true;
   // valor de pote SUAVIZADO: el pote pedido (driveTgt) se persigue a ~XXL_DRIVE_XF ms.
@@ -606,7 +605,7 @@ struct DriveStage {
     shelf.reset(); lpA.reset(); lpB.reset(); lpC.reset(); lpD.reset();
     lpE.reset(); lpF.reset(); }
   void configure(double drive, double sr) {
-    os = osEnable ? driveOs() : 1;   // P_OS off = etapa directa a tasa base
+    os = driveOs();                      // OS fijo x4 (el toggle P_OS fue derogado 2-dic)
     lpN = driveLpN();
     double osr = os * sr;
     // anti-alias fijos a 20 kHz (no dependen del pote)
@@ -632,14 +631,12 @@ struct DriveStage {
       y = std::tanh(k * y) / k;
     }
     y *= mkLin;
-    if (os > 1) {                    // anti-alias solo existe con OS; con x1 directo
-      y = lpA.process(y);            // la etapa NO filtra (alias honesto, con su
-      y = lpB.process(y);            // medida en ESPEC 9)
-      if (lpN >= 3) y = lpC.process(y);
-      if (lpN >= 4) y = lpD.process(y);
-      if (lpN >= 5) y = lpE.process(y);
-      if (lpN >= 6) y = lpF.process(y);
-    }
+    y = lpA.process(y);                  // anti-alias 20 kHz (el OS va siempre, 2-dic)
+    y = lpB.process(y);
+    if (lpN >= 3) y = lpC.process(y);
+    if (lpN >= 4) y = lpD.process(y);
+    if (lpN >= 5) y = lpE.process(y);
+    if (lpN >= 6) y = lpF.process(y);
     yOut = y;
     return y;
   }
@@ -737,14 +734,9 @@ struct XxlChannel {
   // ceba xPrev con la muestra actual.
   double driveW = 0.0;
   bool driveWasOn = false;
-  // ---- crossfade del OS (opcion 2, 2-dic) ----------------------------------
-  // Al cambiar P_OS la etapa DRIVE conmuta entre el camino x4+anti-alias y el directo
-  // x1. Los dos senales son parecidas pero NO identicas (coloreado y fase): cambiar de
-  // golpe hace salto (medido +27 dB sobre el slew en probe_toggles). Como con la
-  // polaridad, se cruza desde la ULTIMA salida de la ruta vieja (hold congelado) a la
-  // nueva en ~3 ms: sin click y sin duck de nivel.  osX=1 => ruta nueva plena.
-  double osX = 1.0;
-  double osHold = 0.0;   // ultima salida del camino drive (congelada al conmutar)
+  // (El crossfade del toggle OS que vivia aqui se BORRO el 2-dic: el OS quedo
+  //  fijo x4 con el drive encendido; ver ESPEC 9 y CALIBRACION 49.  El param P_OS
+  //  (id 36) se conserva INERTE para no mover los ids 37/38 (x3//3) ni romper estados.)
   double drivePresence(double sr, bool on) {
     double tgt = on ? 1.0 : 0.0;
     if (driveW != tgt) {
@@ -1354,7 +1346,6 @@ struct XxlDSP {
   double sr = 44100.0;
   bool eqIn = true, driveOn = false;
   bool snapRoute = true;            // el siguiente refresh() fija el ruteo sin rampa
-  bool osWas = true;                // ultimo P_OS visto (toggle OS x4<->x1, opcion 2 2-dic)
   // Presencia de la DINAMICA en el camino (boton DYN IN) con rampa: quitar la GR y el
   // make-up de golpe hace CLICK (+14.1 dB medidos en probe_toggles).
   double dynW = 1.0;
@@ -1404,12 +1395,8 @@ struct XxlDSP {
     eqIn = v[P_EQ_IN] > 0.5;
     // DRIVE sin botón: el propio pote tiene OFF en las 7h (decisión F5)
     driveOn = v[P_DRIVE] > 1e-3;
-    // OS conmutable (opcion 2, 2-dic): P_OS (clic en el logo APOLO) manda de verdad.
-    // On  = DRIVE a x4 con anti-alias 20 kHz (el sonido aprobado; defecto del param = 1).
-    // Off = etapa DIRECTA a tasa base, sin interpolador ni LP: alias audible a 0.1 dB.
-    // Conmutar CON señal encima no hace click: se suelta el duck de presencia del DRIVE
-    // (driveW=0) y el camino nuevo entra cruzando en XXL_DRIVE_XF ms, como el boton DRIVE.
-    const bool osOn = v[P_OS] > 0.5;
+    // (P_OS ya no se lee aqui: el OS del DRIVE es fijo x4 con el pote encendido,
+    //  decision final del titular 2-dic.  El param queda inerte por compatibilidad de ids.)
     double dt = v[P_DYN_TO]; dynTo = dt < 0.5 ? 0 : (dt < 1.5 ? 1 : 2);
     eqSc = v[P_EQ_SC] > 0.5;
     eqPre = v[P_EQ_PRE] > 0.5 && !eqSc;   // EQ SC excluye PRE DYN (ESPEC §4)
@@ -1430,17 +1417,11 @@ struct XxlDSP {
         ch[c].driveWasOn = v[P_DRIVE] > 1e-3;
       }
       dynW = (v[P_DYN_IN] > 0.5 && dynTo != 2) ? 1.0 : 0.0;   // arranque: sin rampa
-      osWas = osOn;                                            // arranque: sin duck
       snapRoute = false;
     } else {
       for (int c = 0; c < 2; ++c) {
         ch[c].fltWantPos = fltToIn ? 1 : 0;
         ch[c].fltWantIn = fltAudNow;
-      }
-      if (osOn != osWas) {           // toggle OS en marcha: crossfade de ruta (osX=0).
-        osWas = osOn;                // OJO: NO soltar el duck de presencia (driveW): el paso
-        ch[0].osX = 0.0;             // a raw de golpe hace un salto MAYOR que el propio
-        ch[1].osX = 0.0;             // cambio de OS (primer intento: +27 dB de click)
       }
     }
     link = v[P_LINK] > 0.5;
@@ -1464,7 +1445,6 @@ struct XxlDSP {
       x.hf.q = 1.0;
       x.setCrossovers(sr);
       x.setEq(sr);
-      x.drive.osEnable = osOn;
       x.drive.configure(v[P_DRIVE], sr);
       Dyn &d = dyn[c];
       d.cmpThr = v[P_CMP_THR]; d.cmpRel = v[P_CMP_REL]; d.ratio = v[P_RATIO];
@@ -1497,7 +1477,6 @@ struct XxlDSP {
     // La polaridad NO se aplica aqui: va por muestra con rampa (stepPolarity), porque
     // girar el signo de golpe en mitad de un ciclo hace CLICK (sesion 6).
     double mk = makeupDb;                        // el comp siempre va con DYN_IN
-    const double osRamp = 1.0 / (3.0e-3 * sr);   // crossfade del toggle OS: 3 ms
     double grMax = 0, gcMax = 0, geMax = 0, peak = 0;
     auto updMeter = [&]() {
       double c0 = dyn[0].grComp(), c1 = dyn[1].grComp();
@@ -1534,8 +1513,8 @@ struct XxlDSP {
       if (dOn) {
         // Al ENTRAR en la etapa se ceba xPrev con la muestra actual: si no, el
         // interpolador sobre-muestreado interpola desde 0 y el primer sub-paso da un salto.
-        if (!ch[0].driveWasOn && dOn0) { ch[0].drive.xPrev = raw0; ch[0].osX = 1.0; }
-        if (!ch[1].driveWasOn && dOn1) { ch[1].drive.xPrev = raw1; ch[1].osX = 1.0; }
+        if (!ch[0].driveWasOn && dOn0) ch[0].drive.xPrev = raw0;
+        if (!ch[1].driveWasOn && dOn1) ch[1].drive.xPrev = raw1;
         const int os = ch[0].drive.os;
         const double inv = 1.0 / (double)os;
         double y0, y1, xp = ch[0].drive.xPrev;
@@ -1548,19 +1527,6 @@ struct XxlDSP {
           ch[1].drive.step(xp + (v1 - xp) * inv * (jj + 1), y1);
         ch[1].drive.xPrev = v1;
         v1 = ch[1].drive.dcBlock(y1, sr);
-        // crossfade OS (ver XxlChannel::osX): se entra con osX=0 solo al conmutar P_OS
-        if (ch[0].osX < 1.0) {
-          ch[0].osX += osRamp; if (ch[0].osX > 1.0) ch[0].osX = 1.0;
-          double s = ch[0].osX; s = s * s * (3.0 - 2.0 * s);
-          v0 = s * v0 + (1.0 - s) * ch[0].osHold;
-        }
-        if (ch[1].osX < 1.0) {
-          ch[1].osX += osRamp; if (ch[1].osX > 1.0) ch[1].osX = 1.0;
-          double s = ch[1].osX; s = s * s * (3.0 - 2.0 * s);
-          v1 = s * v1 + (1.0 - s) * ch[1].osHold;
-        }
-        ch[0].osHold = v0;
-        ch[1].osHold = v1;
       }
       // Presencia del DRIVE cruzada (XXL_DRIVE_XF): subir el pote desde 0 con la pista
       // sonando deja de ser un salto (+13.3 dB medidos sobre el slew en probe_toggles).

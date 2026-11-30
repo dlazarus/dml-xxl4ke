@@ -2259,3 +2259,22 @@ HPF/LPF a **0** (con la subida global doblegaban y quedaban altas); serigrafía 
 4k E» del pie del panel 1.  Render mando a mando + OK en vivo del titular: «ahora sí, todo
 está bien».  (Lección de protocolo: tras el último retoque **no instalé** antes de reiniciar
 REAPER y el titular no vio nada — `./build.sh install` + hash único antes del visto bueno.)
+
+### 49.1 Addendum mismo 2-dic — el botón OS se DEROGA: OS fijo ×4, logo sin rojo ni cartel
+
+Mismo día, cambio de idea del titular: el oversampling va **siempre** (mientras DRIVE esté
+encendido) y desaparecen el halo rojo del logo, el cartel "OS x4" y el clic del logo.  Estado
+final:
+
+- `DriveStage::configure` → `os = driveOs()` sin conmutación; LP anti-alias siempre en el
+  camino; borrados `osEnable/osWas/osX/osHold/osRamp` y el bloque de crossfade del process.
+- GUI: "APOLO" siempre blanco; fuera el handler del clic del logo; fuera el cartel.
+- **P_OS (id 36) se conserva INERTE**: no lo lee el DSP; `value_to_text` = "OS x4 always on
+  (retired)".  Se mantiene el slot a propósito: borrarlo correría los ids 37/38 (x3//3) y
+  rompería estados guardados (`roundtrip.sh` y presets del proyecto de prueba).
+- Tests: fuera los dos casos del toggle de `probe_toggles`; `probe_drive` H se queda midiendo
+  la imagen de 18 kHz del OS fijo (≤ −20 dB; con ×1 directo subía a −11 dB — evidencia
+  guardada).  Batería 19/19 + host + RT 39/39 (P_OS sigue viaja y vuelve en el estado,
+  inerte) + install hash único.
+- Toda la maquinaria del toggle (crossfade congelado, mediciones) queda descrita arriba y en
+  ESPEC §9: si algún día se quisiera revivir un "ON/SAFE" honesto, está el camino trazado.

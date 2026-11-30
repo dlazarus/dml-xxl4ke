@@ -368,7 +368,7 @@ int main(int argc, char **argv) {
   prm->value_to_text(p, P_OUT_FADER, -80.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "-inf"), "value_to_text fader -inf");
   prm->value_to_text(p, P_OS, 1.0, buf, sizeof buf);
-  CHECK(!strcmp(buf, "OS x4 On"), "value_to_text OS On");
+  CHECK(!strcmp(buf, "OS x4 always on (retired)"), "value_to_text OS (param derogado, fijo)");
   prm->value_to_text(p, P_HMF_Q, 3.0, buf, sizeof buf);
   CHECK(!strcmp(buf, "Q 3.00"), "value_to_text hmf Q 3.00 (cifra pintada; tope real Q 4, F6.4)");
   prm->value_to_text(p, P_HMF_Q, 4.0, buf, sizeof buf);
@@ -635,7 +635,6 @@ int main(int argc, char **argv) {
   if (render) {
     double shown[P_NPARAMS];
     for (int i = 0; i < P_NPARAMS; ++i) shown[i] = PARAM_DEFS[i].def;
-    shown[P_OS] = 1;        // OS on: halo rojo en el logo
     shown[P_DYN_IN] = 1;
     shown[P_CMP_THR] = -15; // umbral abajo: los knobs se mueven del default
     shown[P_EXP_THR] = -5; shown[P_EXP_RANGE] = 18;
