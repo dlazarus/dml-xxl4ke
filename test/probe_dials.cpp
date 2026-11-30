@@ -448,13 +448,73 @@ int main() {
           "RELEASE exp: 0,1 s a las 7 h y 4 s a las 5 h", 0.0, 0.0, 1e-9);
     CHECK(std::fabs(knobVal(0.5, *kx) - 0.4) < 1e-9,
           "RELEASE exp: a las 12 h el dial lee .4 s", knobVal(0.5, *kx), 0.4, 1e-9);
-    // con la ley LOG antigua, ¿donde caian las cifras nuevas?  (solo informativo: explica
-    // por que habia que cambiar la ley, no es un check de fidelidad)
-    const double lo = PARAM_DEFS[P_EXP_REL].min, hi = PARAM_DEFS[P_EXP_REL].max;
+    // Con la LOG antigua, ¿donde habrian caido las cifras nuevas?  (informativo: explica
+    // por que habia que cambiar la ley; ver CALIBRACION §40)
+    double xlo = PARAM_DEFS[P_EXP_REL].min, xhi = PARAM_DEFS[P_EXP_REL].max;
     printf("    (log antigua: .15 -> %s, .4 -> %s, 1 -> %s)\n",
-           hourOf(knobAngleN(log(REL_V[1] / lo) / log(hi / lo))),
-           hourOf(knobAngleN(log(REL_V[3] / lo) / log(hi / lo))),
-           hourOf(knobAngleN(log(REL_V[4] / lo) / log(hi / lo))));
+           hourOf(knobAngleN(log(REL_V[1] / xlo) / log(xhi / xlo))),
+           hourOf(knobAngleN(log(REL_V[3] / xlo) / log(xhi / xlo))),
+           hourOf(knobAngleN(log(REL_V[4] / xlo) / log(xhi / xlo))));
+  }
+
+  // ---- 2g) FRECUENCIA DE AGUDOS, la perilla roja (dictado 2-dic):
+  // 1.5(7h) 2(9h) 5(10h30) 8(12h) 10(1h30) 14(3h) 16(5h) kHz.  Con la LOG antigua: «2» a
+  // las 8h13, «5» a las 12h05, «8» a las 2h04, «10» a las 3h01 y «14» a las 4h26. §41.
+  {
+    const KnobUI *kf = knobOf(P_HF_FREQ);
+    CHECK(kf && kf->taper == TAP_MAP && kf->ticks == D_HFF && kf->nticks == 7 && kf->nmap == 7,
+          "HF freq: TAP_MAP con la tabla D_HFF de 7 puntos",
+          kf ? (double)kf->nticks : -1.0, 7.0, 0.0);
+    const double angs[7] = { -150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0 };
+    const char *lab[7]   = { "1.5", "2", "5", "8", "10", "14", "16" };
+    double worst = 0, worstAng = 0, worstLab = 0, wInv = 0;
+    const double lo = PARAM_DEFS[P_HF_FREQ].min, hi = PARAM_DEFS[P_HF_FREQ].max;
+    printf("\n    HF freq  kHz       n       angulo     numero     (log antigua)\n");
+    for (int i = 0; i < 7; ++i) {
+      double n = knobPos(HFF_V[i], *kf);
+      double a = knobAngleN(n);
+      double nlog = log(HFF_V[i] / lo) / log(hi / lo);
+      if (std::fabs(n - HFF_N[i]) > worst) worst = std::fabs(n - HFF_N[i]);
+      if (std::fabs(a - angs[i]) > worstAng) worstAng = std::fabs(a - angs[i]);
+      const char *tx = kf->ticks[i].text;
+      if (std::strcmp(tx, lab[i]) != 0) worstLab = 1.0;
+      printf("    %6.1f kHz  %.4f  %+8.2f deg      %5s      %s\n", HFF_V[i] / 1000.0, n, a,
+             tx ? tx : "(null)", hourOf(knobAngleN(nlog)));
+    }
+    CHECK(worst < 1e-9, "HF freq: el puntero pisa las 7 cifras (0/.2/.35/.5/.65/.8/1)",
+          worst, 0.0, 1e-9);
+    CHECK(worstAng < 1e-9, "HF freq: esas 7 cifras caen en 7h/9h/10h30/12h/1h30/3h/5h",
+          worstAng, 0.0, 1e-9);
+    CHECK(worstLab == 0.0, "HF freq: los numeros pintados son 1.5 2 5 8 10 14 16",
+          worstLab, 0.0, 1.0);
+    worst = 0;
+    for (int t = 0; t < kf->nticks; ++t) {          // el texto esta en kHz
+      double v = atof(kf->ticks[t].text) * 1000.0;
+      double err = std::fabs(knobPos(v, *kf) - kf->ticks[t].n);
+      if (err > worst) worst = err;
+    }
+    CHECK(worst < 1e-9, "HF freq: cada numero pintado = posicion de su valor", worst, 0.0, 1e-9);
+    for (int s = 0; s <= 400; ++s) {
+      double n = s / 400.0;
+      double err = std::fabs(knobPos(knobVal(n, *kf), *kf) - n);
+      if (err > wInv) wInv = err;
+    }
+    CHECK(wInv < 1e-12, "HF freq: knobPos y knobVal son inversas exactas", wInv, 0.0, 1e-9);
+    CHECK(std::fabs(knobAngle(PARAM_DEFS[P_HF_FREQ].min, *kf) + 150.0) < 1e-9 &&
+          std::fabs(knobAngle(PARAM_DEFS[P_HF_FREQ].max, *kf) - 150.0) < 1e-9,
+          "HF freq: 1,5 kHz a las 7 h y 16 kHz a las 5 h", 0.0, 0.0, 1e-9);
+    CHECK(std::fabs(knobVal(0.5, *kf) - 8000.0) < 1e-6,
+          "HF freq: a las 12 h el dial lee 8 kHz", knobVal(0.5, *kf), 8000.0, 1e-3);
+    CHECK(std::fabs(knobVal(0.35, *kf) - 5000.0) < 1e-6,
+          "HF freq: a las 10h30 el dial lee 5 kHz", knobVal(0.35, *kf), 5000.0, 1e-3);
+    // El DEFAULT (4900 Hz, centro LOG de 1,5..16 k) ya NO cae a las 12 h con la ley a
+    // trozos: 4900 Hz -> n = .2 + .15*(4900-2000)/3000 = .345 -> -46,5 deg (10h27).
+    // Se fija aqui para que el cambio sea visible; el titular decide si el default debe
+    // moverse a la cifra serigrafiada de las 12 h (8 kHz).  CALIBRACION §41.
+    double adef = knobAngle(PARAM_DEFS[P_HF_FREQ].def, *kf);
+    printf("    default %.0f Hz -> %s (%+.2f deg)\n", PARAM_DEFS[P_HF_FREQ].def, hourOf(adef), adef);
+    CHECK(std::fabs(adef + 46.5) < 1e-3, "HF freq: default 4,9 kHz a las 10h27 (no 12 h)",
+          adef, -46.5, 1e-3);
   }
 
   // ---- 3) defaults de fabrica (ESPEC §2.2): angulo del puntero al abrir el plugin
@@ -463,7 +523,9 @@ int main() {
   struct Exp { int param; double ang, tol; const char *what; };
   const Exp exps[] = {
     { P_HF_GAIN, 0, 1e-9, "HF gain 0 = 12 h" },
-    { P_HF_FREQ, 0, 0.25, "HF freq centro log = 12 h" },
+    // HF freq: con la ley a trozos de las 7 cifras (2-dic), el default 4900 Hz (centro LOG
+    // de 1,5..16 k) ya NO cae a las 12 h: cae a las 10h27 (-46,5 deg).  Ver §41.
+    { P_HF_FREQ, -46.5, 1e-3, "HF freq 4,9 kHz = 10h27 (antes 12 h)" },
     { P_HMF_GAIN, 0, 1e-9, "HMF gain 0 = 12 h" },
     { P_HMF_FREQ, 0, 0.25, "HMF freq centro log = 12 h" },
     { P_HMF_Q, 0, 1e-9, "HMF Q 1.5 = 12 h" },

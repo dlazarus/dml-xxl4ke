@@ -343,10 +343,22 @@ static const DialTick D_HMF[] = {                                     {".6", 0.0
                                     {"5", 0.8630},
                                     {"7", 1.0000} };
 
-// HF 1500..16000 Hz, ley log exacta
+// Frecuencia de AGUDOS (la perilla ROJA) -- F6.2 paso 4 (2-dic, dictado del titular):
+//   1.5(7h)  2(9h)  5(10h30)  8(12h)  10(1h30)  14(3h)  16(5h)   en kHz.
+// La serigrafia de la mesa NO es geometrica (1,5->2 es x1,33; 2->5 x2,5; 10->14 x1,4), asi
+// que la ley LOG exacta no podia pisar esas 7 cifras: medido con knobPos, el «2» paraba a
+// las 8h13, el «5» a las 12h05, el «8» a las 2h04, el «10» a las 3h01 y el «14» a las 4h26.
+// Puntero TAP_MAP (valores CRECIENTES, en Hz): lineal a trozos por las 7 cifras del frontal,
+// exacto en ellas.  El param sigue en Hz 1500..16000 y el DSP come Hz reales: no cambia la
+// ley del estante de agudos, solo la curva angulo<->valor del mando.  CALIBRACION §41.
+static const double HFF_V[7]  = { 1500.0, 2000.0, 5000.0, 8000.0, 10000.0, 14000.0, 16000.0 };
+static const double HFF_N[7]  = { 0.0, 0.20, 0.35, 0.50, 0.65, 0.80, 1.00 };
 static const DialTick D_HFF[] = {                                     {"1.5", 0.0000},
-                                    {"4", 0.4144},
-                                    {"8", 0.7072},
+                                    {"2", 0.2000},
+                                    {"5", 0.3500},
+                                    {"8", 0.5000},
+                                    {"10", 0.6500},
+                                    {"14", 0.8000},
                                     {"16", 1.0000} };
 
 // Q INVERTIDO (3 en las 7 h, 0.5 en las 5 h) - techo 3.0.  F6.2 paso 4 (30-nov):
@@ -443,7 +455,8 @@ static const KnobUI KNOBS[] = {
   // falda numerada ni la etiqueta del selector de frecuencia de graves).
   { P_HF_GAIN,  PC_L(1), 52.0,  12, "HF",       KC_RED,   -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_HF_BELL,  PC_R(1), 46.0,  10, "BELL",     KC_WHITE, 2, 0, TAP_LIN, nullptr, 0 },
-  { P_HF_FREQ,  PC_R(1), 92.0,  12, "kHz",      KC_RED,   -1, 0, TAP_LOG, D_HFF, 4 },
+  { P_HF_FREQ,  PC_R(1), 92.0,  12, "kHz",      KC_RED,   -1, 0, TAP_MAP, D_HFF, 7,
+    7, HFF_V, HFF_N, 0.0 },
 
   { P_HMF_GAIN, PC_L(1), 126.0, 12, "HMF",      KC_GREEN, -1, 0, TAP_LIN, D_GAIN, 3 },
   { P_HMF_FREQ, PC_R(1), 163.0, 12, "kHz",      KC_GREEN, -1, 0, TAP_LOG, D_HMF, 5 },

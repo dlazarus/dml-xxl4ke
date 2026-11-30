@@ -1945,3 +1945,41 @@ default 0,1 s = 7 h (ya estaba en la lista de fábrica).  El param no cambia (0,
 balística del expansor y su interacción con RANGE quedan intactas.  Batería **19/19**, host
 TODO OK, roundtrip 39/39.  Render: caben las 7 cifras y la «F» del FAST del expansor no se
 solapa con el «.1».
+
+
+## 41. Frecuencia de AGUDOS (perilla roja): 1.5 · 2 · 5 · 8 · 10 · 14 · 16 kHz (2‑dic)
+
+**Dictado del titular:** «la de agudos (la roja): **1.5, 2, 5, 8, 10, 14, 16**».
+
+**La serigrafía de la mesa no es geométrica** (1,5→2 es ×1,33; 2→5 ×2,5; 5→8 ×1,6; 10→14
+×1,4), así que la ley `TAP_LOG` exacta (1500…16000 Hz) no podía pisar esas 7 cifras.  Medido
+con el propio `knobPos` (lo imprime `probe_dials`):
+
+| kHz | n log | ángulo antes | hora | n nueva | ángulo nuevo |
+|---|---|---|---|---|---|
+| 1.5 | 0.0000 | −150,0° | **7 h** ✓ | 0.0000 | −150,0° ✓ |
+| 2 | 0.1215 | −113,5° | **8h13** | 0.2000 | −90,0° = **9 h** |
+| 5 | 0.5086 | +2,6° | **12h05** | 0.3500 | −45,0° = **10h30** |
+| 8 | 0.7072 | +62,2° | **2h04** | 0.5000 | 0,0° = **12 h** |
+| 10 | 0.8014 | +90,4° | **3h01** | 0.6500 | +45,0° = **1h30** |
+| 14 | 0.9436 | +133,1° | **4h26** | 0.8000 | +90,0° = **3 h** |
+| 16 | 1.0000 | +150,0° | **5 h** ✓ | 1.0000 | +150,0° ✓ |
+
+**Hecho**: `TAP_MAP` con `HFF_V = {1500, 2000, 5000, 8000, 10000, 14000, 16000}` Hz y
+`HFF_N` del patrón; `D_HFF` con las 7 cifras.  El **param sigue en Hz** (1500…16000) y el DSP
+come Hz reales: la ley del estante de agudos no se toca; solo la curva ángulo↔valor del mando.
+
+**Efecto colateral en el DEFAULT (avisado y fijado en el probe).** El default histórico es
+**4900 Hz = centro LOGARÍTMICO** del rango, que con la ley log caía justo a las 12 h (era la
+convención de §2.2: «todas las perillas del EQ al centro»).  Con la ley a trozos, 4900 Hz →
+n = 0,2 + 0,15·(4900−2000)/3000 = **0,345 → −46,5° = 10h27**, porque a las 12 h ahora hay una
+cifra serigrafiada: **8 kHz**.  No hemos movido el default (no cambia el sonido de apertura),
+pero **queda pendiente de decisión del titular**: default en la cifra de las 12 h (8 kHz) o
+dejar 4,9 kHz.  `probe_dials` fija −46,5° en dos sitios (sección 2g y la lista de defaults)
+para que cualquier cambio sea intencional y visible.
+
+**Verificado** (`probe_dials` §2g): las 7 cifras pisan n y ángulos exactos (<1e‑9), textos
+pintados `1.5 2 5 8 10 14 16`, `knobPos∘knobVal` inversa exacta en 400 muestras, extremos 1,5
+kHz en 7 h y 16 kHz en 5 h, a las 12 h lee **8 kHz** y a las 10h30 **5 kHz**.  Batería
+**19/19**, host TODO OK, roundtrip 39/39.  Render: las 7 cifras caben; el puntero del default
+se ve entre «5» y las 10h30, coherente con 10h27.
