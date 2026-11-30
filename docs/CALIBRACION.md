@@ -1723,11 +1723,15 @@ escalada a MK_FULL.  `K = MK_FULL/(ref − thr_lo) = 5/20 = 0,25` ⇒ compensaci
 | thr \ R | 1 | 1,5 | 2 | 4 | 20 | ∞ (100) |
 |---|---|---|---|---|---|---|
 | **+10 VU** | 0 | 0 | 0 | 0 | 0 | 0 |
-| **+5 VU** | 0 | 0,004 | 0,006 | 0,008 | 0,010 | 0,010 |
-| **0 VU** (ref) | 0 | 0,047 | 0,094 | 0,188 | 0,238 | 0,250 |
-| **−3 VU** | 0 | 0,300 | 0,500 | 0,900 | 1,235 | 1,300 |
+| **+5 VU** | 0 | 0 | 0 | 0 | 0 | 0 |   ← debajo de **+3 VU** no arranca (rodilla) |
+| **0 VU** (ref) | 0 | 0,063 | 0,094 | 0,141 | 0,178 | 0,188 |
+| **−3 VU** | 0 | 0,250 | 0,375 | 0,562 | 0,713 | 0,750 |
 | **−10 VU** | 0 | 0,833 | 1,250 | 1,875 | 2,375 | 2,500 |
 | **−20 VU** | **0** | 1,667 | **2,500** | 3,750 | 4,750 | **5,000** |
+
+Los valores vienen de `mk = 5·(1−1/R)·f_knee(ref−thr)/20`: **por encima de +3 VU la rodilla
+aún no empieza** (f_knee = 0 mientras `ref − thr ≤ −3`), a 0 VU f = 0,75 y a partir de
+−3 VU la curva ya es lineal, o sea `mk = 0,75·(VU_del_umbral_al_revés)·(1−1/R)` hasta el tope.
 
 **Medición de salida — barrido del umbral (+10 → −20 VU), tres modos** (señal senoidal
 1 kHz; `probe_mk`):

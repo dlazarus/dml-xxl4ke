@@ -545,7 +545,7 @@ mal en el plugin).
 
 - **mk con el pote al fondo (−20 VU)** con MK_FULL = 5: R=1 → **0 dB** · 1,5 → 1,67 ·
   **2 → 2,50** · 4 → 3,75 · 20 → 4,75 · **∞ → 5,00 dB**. En el propio nivel de referencia
-  (0 VU) mk = 0,094 dB a R=2 (la rodilla lo hace entrar suave) y es 0 por encima de +2,5 VU.
+  (0 VU) mk = 0,094 dB a R=2 (la rodilla lo hace entrar suave) y es **0 por encima de +3 VU** (la rodilla no empieza hasta `ref − thr > −3`).
 - **K = MK_FULL/(ref − THR_LO) = 5/20 = 0,25 → compensación PARCIAL** (decisión del titular
   1‑dic). Con `XXL_MK_FULL=20` (K = 1) se recupera el *«steady output level»* literal de
   S3/S4/S7: medido, al barrer el umbral con la señal en la referencia la salida se mueve
