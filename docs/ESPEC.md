@@ -1,8 +1,11 @@
-# ESPEC.md — especificación cerrada del Apolo XXL 4k E
+# ESPEC.md — especificación cerrada del DML XXL 4k E
 
 Decisiones de proyecto (sesión 1, 2026-11-28). Evidencia en `docs/CIRCUITO.md`.
 Formato: **CLAP 1.2 solo**, C++17 + Cairo + X11 (como `../ssl-bus-comp` y `../1073`).
-Nombre visible **"Apolo XXL 4k E"** · id `com.apolo.xxl4ke` · fichero `xxl4ke.clap`.
+Nombre visible **"DML XXL 4k E"** (renombrado de "Apolo" el 2-dic, titular) · id
+`com.apolo.xxl4ke` **intocado** (REAPER casa los proyectos por el id; cambiarlo desconectaría
+los .rpp guardados) · fichero `xxl4ke.clap` y símbolo `apolo_xxl4ke_render_png` también
+intocados (técnicos).
 
 ## 1. Controles (frontal)
 
@@ -65,12 +68,12 @@ Q 4** (antes 18 caía en 3.0).
 
 ### Panel 3 — SALIDA / GLOBAL
 
-Logo **"Apolo XXL 4k E"** (halo rojo sobre "Apolo"), TRIM y DRIVE en INPUT y, en
+Logo **"DML XXL 4k E"** ("DML" en blanco arriba, "XXL 4k E" debajo), TRIM y DRIVE en INPUT y, en
 OUTPUT, el **doble medidor de LEDs** estilo consola: dos columnas de 6 LEDs con la
 escala **20 · 14 · 10 · 6 · 3 dB** impresa entre ellas — **GATE** (verde, GR de
 puerta/expander) y **COMP** (rojo→ámbar→amarillo, GR del compresor) — más **OVL**
 rojo (peak detector + retención 250 ms), **fader de salida** −∞ … +10 dB,
-**Ø (polaridad)** y **POWER/IN** (bypass global).  El logo **"APOLO" es solo identitario**:
+**Ø (polaridad)** y **POWER/IN** (bypass global).  El logo **"DML" es solo identitario**:
 blanco, sin halo ni carteles.  Hubo un botón OS en el logo (clic = rojo + cartel "OS x4",
 parámetro 36) que llegó a mandar de verdad sobre el oversampling del DRIVE, pero el titular
 lo derogó el 2‑dic: **el OS es fijo ×4 con el drive encendido** y en el frontal no se pinta

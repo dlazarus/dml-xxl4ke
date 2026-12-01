@@ -36,9 +36,10 @@ static const char *const PLUGIN_FEATURES[] = {
 
 static const clap_plugin_descriptor_t PLUGIN_DESC = {
     CLAP_VERSION,
-    "com.apolo.xxl4ke",
-    "Apolo XXL 4k E",
-    "Apolo",
+    "com.apolo.xxl4ke",          // id INTACTO (2-dic): REAPER casa los proyectos por id;
+                                 // cambiarlo desconectaria el test-xxl4ke.rpp ya guardado.
+    "DML XXL 4k E",              // 2-dic: renombrado Apolo -> DML (decisión del titular)
+    "DML",
     "", "", "",
     "0.1.0",
     "Channel strip estereo estilo SSL SL 4000 E (242 Black EQ + dinamica E)",
@@ -431,7 +432,7 @@ static bool G_create(const clap_plugin_t *p, const char *api, bool floating) {
     fprintf(stderr, "[xxl] editor create inst=%p api=%s\n", (void *)m, api);
   m->editor = Editor::create(m, floating);
   if (!m->editor) {
-    m->log("Apolo XXL 4k E: no se pudo abrir la conexion X11");
+    m->log("DML XXL 4k E: no se pudo abrir la conexion X11");
     return false;
   }
   return true;

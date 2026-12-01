@@ -98,7 +98,7 @@ static bool finiteBuf(const float *p, uint32_t n) {
 
 int main(int argc, char **argv) {
   const char *path = argc > 1 ? argv[1] : "xxl4ke.clap";
-  printf("== Apolo XXL 4k E :: mini-host CLAP (F0 pasamano) ==\n");
+  printf("== DML XXL 4k E :: mini-host CLAP (F0 pasamano) ==\n");
 
   void *lib = dlopen(path, RTLD_NOW);
   if (!lib) { printf("dlopen: %s\n", dlerror()); return 1; }

@@ -598,7 +598,7 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
   // halo rojo ni cartel "OS x4".  El oversampling del DRIVE es fijo x4 con el pote
   // encendido; el boton del logo y el param P_OS quedaron derogados (param inerte id 36
   // para no mover los ids de x3//3).  Ver ESPEC 9 y CALIBRACION 49.
-  txt(cr, LOGO_X, LOGO_Y, "APOLO", 14, true, 0.95, 0.95, 0.95);
+  txt(cr, LOGO_X, LOGO_Y, "DML", 14, true, 0.95, 0.95, 0.95);   // 2-dic: Apolo -> DML
   txt(cr, LOGO_X, LOGO_Y + 15, "XXL 4k E", 10.5, true, 0.9, 0.9, 0.9);
   hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
   sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
@@ -938,7 +938,7 @@ Editor *Editor::create(UiSink *sink, bool floating) {
   im->win = w;
 
   if (floating) {
-    XStoreName(dpy, w, "Apolo XXL 4k E");
+    XStoreName(dpy, w, "DML XXL 4k E");
     XSetWMProtocols(dpy, w, &im->atomDelete, 1);
   } else {
     Atom ei = XInternAtom(dpy, "_XEMBED_INFO", False);
