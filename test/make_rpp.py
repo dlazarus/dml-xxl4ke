@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera `test-xxl4ke.rpp` para el Apolo XXL 4k E (REAPER 7.84, CLAP).
+"""Genera `test-xxl4ke.rpp` para el DML XXL 4k E (REAPER 7.84, CLAP).
 
 Cada pista = un escenario de F5 (EQ, filtros, comp AUTO/FAST, gate/expander,
 DRIVE, mezcla real, make-up). Los items van escalonados en el tiempo para que

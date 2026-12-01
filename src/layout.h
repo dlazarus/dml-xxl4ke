@@ -1,4 +1,8 @@
 #pragma once
+
+// Version del plugin: unica fuente (descriptor CLAP + esquina inf. der. del frontal).
+#define DML_VERSION "0.1.0"
+
 // Geometría del frontal — Apolo XXL 4k E (docs/ESPEC.md §3).
 // Lógico 408x546 (3 paneles de 136x546), escala 1.5 → ventana 612x819 px.
 //

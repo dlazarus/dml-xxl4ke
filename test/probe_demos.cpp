@@ -45,7 +45,7 @@ static const clap_output_events_t OUTQ = {nullptr, out_push};
 static const void *host_getExt(const clap_host_t *, const char *) { return nullptr; }
 static void host_noop(const clap_host_t *) {}
 static const clap_host_t HOST = {
-    CLAP_VERSION, nullptr, "probe_demos", "Apolo", "", "0.1",
+    CLAP_VERSION, nullptr, "probe_demos", "DML", "", "0.1",
     host_getExt, host_noop, host_noop, host_noop,
 };
 

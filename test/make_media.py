@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Genera el material de prueba del Apolo XXL 4k E en Media/ (48 kHz, estéreo, f32).
+"""Genera el material de prueba del DML XXL 4k E en Media/ (48 kHz, estéreo, f32).
 
 Uso:  python3 test/make_media.py [ruta-flac-musica ...]
 
@@ -158,15 +158,14 @@ def main():
                         f"{OUT}/sine220.wav"], check=True)
         print("  sine220.wav")
 
-    music = [
-        (os.path.expanduser("~/Torrent/Michael Jackson - Thriller - PBTHAL/"
-                            "06 - Billie Jean.flac"), 0, "mix-billie.wav"),
-        (os.path.expanduser("~/Torrent/Michael Jackson - Thriller - PBTHAL/"
-                            "01 - Wanna Be Startin' Somethin'.flac"), 0, "mix-wbss.wav"),
-    ]
+    # Mezclas con musica real: OPCIONAL. Anyade tus propios ficheros como
+    # argumentos (los probes de la bateria no dependen de estas mezclas):
+    #   python3 test/make_media.py /ruta/a/cancion.flac [otra.wav ...]
+    music = []
     for extra in sys.argv[1:]:
-        music.append((extra, 0, f"mix-extra{len(music)}.wav"))
-    music_excerpts(music)
+        music.append((os.path.expanduser(extra), 0, f"mix-extra{len(music)}.wav"))
+    if music:
+        music_excerpts(music)
     print("OK")
 
 

@@ -48,7 +48,7 @@ static void host_noop(const clap_host_t *) {}
 static void host_noop2(const clap_host_t *) {}
 static void host_noop3(const clap_host_t *) {}
 static const clap_host_t HOST = {
-    CLAP_VERSION, nullptr, "clap_host_test", "Apolo", "", "0.1",
+    CLAP_VERSION, nullptr, "clap_host_test", "DML", "", "0.1",
     host_getExt, host_noop, host_noop2, host_noop3,
 };
 

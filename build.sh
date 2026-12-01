@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apolo XXL 4k E — construir (y opcionalmente instalar) el plugin CLAP.
+# DML XXL 4k E — construir (y opcionalmente instalar) el plugin CLAP.
 #   ./build.sh           -> build/dmlxxl4ke.clap + build/clap_host_test + probes
 #   ./build.sh install   -> además copia a ~/.clap/
 set -euo pipefail

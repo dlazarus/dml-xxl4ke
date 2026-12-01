@@ -703,6 +703,21 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
     if (KNOBS[i].steps >= 2) drawButton(cr, KNOBS[i], v[KNOBS[i].param]);
     else drawKnob(cr, KNOBS[i], v[KNOBS[i].param]);
   }
+
+  // Version en la esquina inferior derecha del panel 3 (fondo oscuro): texto
+  // blanco tenue, 9 px efectivos con escala 1.5.
+  {
+    const char *ver = "v" DML_VERSION;
+    cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL,
+                           CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, 6.0);
+    cairo_text_extents_t ext;
+    cairo_text_extents(cr, ver, &ext);
+    cairo_set_source_rgba(cr, 1, 1, 1, 0.42);
+    cairo_move_to(cr, UI_W - 3.0 - ext.x_bearing - ext.width,
+                  UI_H - 4.0);   // linea base: texto sin descendentes
+    cairo_show_text(cr, ver);
+  }
 }
 
 // ---------------------------------------------------------------------------

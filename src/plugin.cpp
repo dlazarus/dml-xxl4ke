@@ -41,7 +41,7 @@ static const clap_plugin_descriptor_t PLUGIN_DESC = {
     "DML XXL 4k E",              // 2-dic: renombrado Apolo -> DML (decisión del titular)
     "DML",
     "", "", "",
-    "0.1.0",
+    DML_VERSION,  // version (macro en layout.h)
     "Channel strip estereo estilo SSL SL 4000 E (242 Black EQ + dinamica E)",
     PLUGIN_FEATURES,
 };
