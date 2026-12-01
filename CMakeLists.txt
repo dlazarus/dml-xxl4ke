@@ -20,6 +20,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin.cpp)
   set_target_properties(xxl4ke PROPERTIES
     PREFIX ""
     SUFFIX ".clap"
+    OUTPUT_NAME "dmlxxl4ke"   # 2-dic: renombrado Apolo->DML (build/dmlxxl4ke.clap)
     C_VISIBILITY_PRESET hidden
     CXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
@@ -41,7 +42,7 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/plugin.cpp)
   add_custom_target(install-clap
     COMMAND ${CMAKE_COMMAND} -E make_directory $ENV{HOME}/.clap
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:xxl4ke> $ENV{HOME}/.clap/xxl4ke.clap
+            $<TARGET_FILE:xxl4ke> $ENV{HOME}/.clap/dmlxxl4ke.clap
     DEPENDS xxl4ke
   )
 endif()

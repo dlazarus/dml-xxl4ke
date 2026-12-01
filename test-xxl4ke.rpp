@@ -107,7 +107,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDAgMCAxIC04IDAuMSAwIDAgLTQ4IDAgMC4xIDAgMSAxIDAgMCAwIDAgNiA4MDAwIDAgLTMgMjUwMCAxIDQgNzAwIDEuNCA2IDEyMCAwIDAgMCAxIDAK
@@ -172,7 +172,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDAgMCAxIC04IDAuMSAwIDAgLTQ4IDAgMC4xIDAgMSAxIDAgMCAwIDAgMTIgNDAwMCAxIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgLTEyIDIwMCAwIDAgMCAxIDAK
@@ -237,7 +237,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMC41IDAuNSAwIDAgMSAtOCAwLjEgMCAwIC00OCAwIDAuMSAwIDEgMSAwIDAgMSAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==
@@ -302,7 +302,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDEgMCA0IC0xMCAwLjUgMCAwIC00OCAwIDAuMSAwIDEgMSAwIDAgMCAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==
@@ -367,7 +367,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDEgMCA0IC0xMCAwLjUgMSAwIC00OCAwIDAuMSAwIDEgMSAwIDAgMCAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==
@@ -432,7 +432,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDEgMCAxIDEwIDAuMSAwIDAgLTI1IDQwIDAuMiAxIDEgMSAwIDAgMCAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==
@@ -497,7 +497,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDEgMCAxIDEwIDAuMSAwIDEgLTMwIDIwIDAuMiAxIDEgMSAwIDAgMCAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==
@@ -562,7 +562,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAuNyAwIDAgMCAwIDEgLTggMC4xIDAgMCAtNDggMCAwLjEgMCAxIDEgMCAwIDAgMCAwIDQ5MDAgMCAwIDIwNTAgMS43NSAwIDcwNyAxLjc1IDAgMTE2IDAgMCAwIDEgMAo=
@@ -627,7 +627,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAyIDAuMyAwIDAgMSAwIDIgLTQgMC42IDAgMCAtNDggMCAwLjEgMCAxIDEgMCAwIDAgMCAxLjUgMTAwMDAgMCAwIDIwNTAgMS43NSAwIDcwNyAxLjc1IDIgODAgMCAwIDAgMSAwCg==
@@ -692,7 +692,7 @@
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           eHhsNGtlMiAwIDAgMCAwIDEgMCA4IC0xNSAwLjUgMCAwIC00OCAwIDAuMSAwIDEgMSAwIDAgMCAwIDAgNDkwMCAwIDAgMjA1MCAxLjc1IDAgNzA3IDEuNzUgMCAxMTYgMCAwIDAgMSAwCg==

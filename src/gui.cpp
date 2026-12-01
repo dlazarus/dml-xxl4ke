@@ -921,7 +921,7 @@ Editor *Editor::create(UiSink *sink, bool floating) {
   im->dpy = dpy;
   im->scr = DefaultScreen(dpy);
 
-  im->atomRedraw = XInternAtom(dpy, "APOLO_REDRAW", False);
+  im->atomRedraw = XInternAtom(dpy, "DML_REDRAW", False);
   im->atomDelete = XInternAtom(dpy, "WM_DELETE_WINDOW", False);
 
   XSetWindowAttributes at = {};
@@ -1021,7 +1021,7 @@ void Editor::wake() {
 }
 
 // render offscreen para el mini-host / tests (meters: [comp, gate, ovl, pkdB])
-extern "C" EXPORT int apolo_xxl4ke_render_png(const char *path, const double *v,
+extern "C" EXPORT int dml_xxl4ke_render_png(const char *path, const double *v,
                                               const double *meters) {
   double dv[P_NPARAMS];
   if (v) memcpy(dv, v, sizeof dv);

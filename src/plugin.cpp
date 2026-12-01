@@ -36,8 +36,8 @@ static const char *const PLUGIN_FEATURES[] = {
 
 static const clap_plugin_descriptor_t PLUGIN_DESC = {
     CLAP_VERSION,
-    "com.apolo.xxl4ke",          // id INTACTO (2-dic): REAPER casa los proyectos por id;
-                                 // cambiarlo desconectaria el test-xxl4ke.rpp ya guardado.
+    "com.dml.xxl4ke",            // 2-dic: id renombrado junto al nombre (antes com.apolo.xxl4ke;
+                                 // limpieza total decidida por el titular; ver ESPEC 1)
     "DML XXL 4k E",              // 2-dic: renombrado Apolo -> DML (decisión del titular)
     "DML",
     "", "", "",

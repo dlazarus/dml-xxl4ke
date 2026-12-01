@@ -92,7 +92,7 @@ def state():
 
 HEADER = """<REAPER_PROJECT 0.1 "7.84/linux-x86_64" 1795802519 0
   <NOTES 0 2
-    Apolo XXL 4k E -- round-trip de presets (F5.7.1).
+    DML XXL 4k E -- round-trip de presets (F5.7.1).
     1 pista, valores distintivos; ver test/make_rt_rpp.py
   >
   RIPPLE 0 0
@@ -188,7 +188,7 @@ TRACK = """  <TRACK {{{tg}}}
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           {st}
@@ -209,7 +209,7 @@ TRACK = """  <TRACK {{{tg}}}
       FADEOUT 1 0 0 1 0 0 0 1 0 0 1 0 0
       MUTE 0 0
       SEL 0
-      IGUID {{~Apolo-rt1~}}
+      IGUID {{~DML-rt1~}}
       IID 1
       NAME sine220.wav
       VOLPAN 0.8 0 1 -1

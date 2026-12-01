@@ -2,10 +2,16 @@
 
 Decisiones de proyecto (sesión 1, 2026-11-28). Evidencia en `docs/CIRCUITO.md`.
 Formato: **CLAP 1.2 solo**, C++17 + Cairo + X11 (como `../ssl-bus-comp` y `../1073`).
-Nombre visible **"DML XXL 4k E"** (renombrado de "Apolo" el 2-dic, titular) · id
-`com.apolo.xxl4ke` **intocado** (REAPER casa los proyectos por el id; cambiarlo desconectaría
-los .rpp guardados) · fichero `xxl4ke.clap` y símbolo `apolo_xxl4ke_render_png` también
-intocados (técnicos).
+Nombre visible **"DML XXL 4k E"** · id **`com.dml.xxl4ke`** · fichero **`dmlxxl4ke.clap`** ·
+símbolo de render **`dml_xxl4ke_render_png`** · átomo X11 `DML_REDRAW`.
+
+**Procedencia del nombre (para el registro)**: el proyecto nació como **«Apolo XXL 4k E»**
+(id `com.apolo.xxl4ke`, fichero `xxl4ke.clap`, símbolo `apolo_xxl4ke_render_png`); el 2-dic el
+titular lo renombró a **DML** con limpieza total: se eliminaron el id, el fichero instalado y
+los símbolos viejos (no hay alias de compatibilidad; cualquier proyecto antiguo con el id
+`com.apolo.xxl4ke` habrá que re-insertarlo).  El **estado CLAP no cambió**: la magia del
+`clap.state` sigue siendo `xxl4ke2` (neutral), así que los presets de texto de la era Apolo se
+cargan tal cual en el DML.  El proyecto `test-xxl4ke.rpp` se migró a mano in situ.
 
 ## 1. Controles (frontal)
 

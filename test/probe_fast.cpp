@@ -98,7 +98,7 @@ static const clap_plugin_t *mkInstance(double fast, double &sr, uint32_t &blk) {
     if (!entry || !entry->init(PATH)) { printf("entry.init fallo\n"); return nullptr; }
   }
   auto f = (const clap_plugin_factory_t *)entry->get_factory(CLAP_PLUGIN_FACTORY_ID);
-  const clap_plugin_t *p = f->create_plugin(f, &HOST, "com.apolo.xxl4ke");
+  const clap_plugin_t *p = f->create_plugin(f, &HOST, "com.dml.xxl4ke");
   if (!p || !p->init(p)) { printf("create/init fallo\n"); return nullptr; }
   PRM = (const clap_plugin_params_t *)p->get_extension(p, CLAP_EXT_PARAMS);
   blk = 64;
@@ -230,7 +230,7 @@ static Squash kickRun(bool fast, const Wav &w, double srD) {
 }
 
 int main(int argc, char **argv) {
-  PATH = argc > 1 ? argv[1] : "build/xxl4ke.clap";
+  PATH = argc > 1 ? argv[1] : "build/dmlxxl4ke.clap";
   printf("== probe_fast :: el boton FAST por el .clap real (dlopen + events de CLAP) ==\n");
   printf("   umbral -20 dBFS, RATIO 8, RELEASE 0.5 s, puerta fuera, bloques de 64\n");
 

@@ -6,7 +6,7 @@ Uso:  python3 test/render_gui.py [salida.png] [--meters comp,gate,ovl,pkdB]
             comp/gate = dB de reduccion (0..-60 aprox, se pasa directo a m[])
             ovl = 1 enciende OVL ; pkdB = peak de salida en dBFS (p.ej. -18)
 
-LLama apolo_xxl4ke_render_png(path, params NULL=defaults, meters[4]) del .clap.
+LLama dml_xxl4ke_render_png(path, params NULL=defaults, meters[4]) del .clap.
 """
 import ctypes, sys
 
@@ -23,8 +23,8 @@ def main():
         else:
             out = args[i]
             i += 1
-    lib = ctypes.CDLL("./build/xxl4ke.clap")
-    fn = lib.apolo_xxl4ke_render_png
+    lib = ctypes.CDLL("./build/dmlxxl4ke.clap")
+    fn = lib.dml_xxl4ke_render_png
     fn.argtypes = [ctypes.c_char_p, ctypes.c_void_p,
                    ctypes.POINTER(ctypes.c_double)]
     fn.restype = ctypes.c_int

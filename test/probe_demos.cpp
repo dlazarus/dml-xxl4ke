@@ -12,7 +12,7 @@
 // comprueba que ninguna pista clippea el master (Automute/«proteccion de
 // picos» no debe saltar).
 //
-// Uso:  ./build/probe_demos build/xxl4ke.clap test/rt/demos_scenes.txt Media
+// Uso:  ./build/probe_demos build/dmlxxl4ke.clap test/rt/demos_scenes.txt Media
 
 #include <dlfcn.h>
 #include <cstdio>
@@ -65,7 +65,7 @@ struct Scene {
 };
 
 int main(int argc, char **argv) {
-  const char *clapPath = argc > 1 ? argv[1] : "build/xxl4ke.clap";
+  const char *clapPath = argc > 1 ? argv[1] : "build/dmlxxl4ke.clap";
   const char *scenesPath = argc > 2 ? argv[2] : "test/rt/demos_scenes.txt";
   const char *mediaDir = argc > 3 ? argv[3] : "Media";
   const double SR = 48000.0;
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
 
   for (auto &s : scenes) {
     // instancia nueva por pista, como REAPER; el state entra ANTES de activate
-    const clap_plugin_t *p = factory->create_plugin(factory, &HOST, "com.apolo.xxl4ke");
+    const clap_plugin_t *p = factory->create_plugin(factory, &HOST, "com.dml.xxl4ke");
     if (!p || !p->init(p)) { printf("FALLO: create/init (%s)\n", s.name.c_str()); fails = 1; continue; }
     auto st = (const clap_plugin_state_t *)p->get_extension(p, CLAP_EXT_STATE);
     bool stOk = false;

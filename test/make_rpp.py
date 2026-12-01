@@ -132,7 +132,7 @@ SCENES = [
 
 HEADER = """<REAPER_PROJECT 0.1 "7.84/linux-x86_64" 1795802519 0
   <NOTES 0 2
-    Apolo XXL 4k E -- test F5. Play desde 0 y los 10 demos suenan en cadena.
+    DML XXL 4k E -- test F5. Play desde 0 y los 10 demos suenan en cadena.
     Cada pista lleva su preset del plugin. Marcadores 1..10 en cada inicio.
   >
   RIPPLE 0 0
@@ -233,7 +233,7 @@ TRACK = """  <TRACK {{{tg}}}
       LASTSEL 0
       DOCKED 0
       BYPASS 0 0 0
-      <CLAP "CLAP: Apolo XXL 4k E (Apolo)" com.apolo.xxl4ke ""
+      <CLAP "CLAP: DML XXL 4k E (DML)" com.dml.xxl4ke ""
         CFG 4 612 819 ""
         <STATE
           {st}

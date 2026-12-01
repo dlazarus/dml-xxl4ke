@@ -97,7 +97,7 @@ static bool finiteBuf(const float *p, uint32_t n) {
 }
 
 int main(int argc, char **argv) {
-  const char *path = argc > 1 ? argv[1] : "xxl4ke.clap";
+  const char *path = argc > 1 ? argv[1] : "build/dmlxxl4ke.clap";
   printf("== DML XXL 4k E :: mini-host CLAP (F0 pasamano) ==\n");
 
   void *lib = dlopen(path, RTLD_NOW);
@@ -111,8 +111,8 @@ int main(int argc, char **argv) {
   if (!factory) return 1;
   CHECK(factory->get_plugin_count(factory) == 1, "1 plugin en el factory");
   const clap_plugin_descriptor_t *desc = factory->get_plugin_descriptor(factory, 0);
-  CHECK(desc && !strcmp(desc->id, "com.apolo.xxl4ke"), "descriptor com.apolo.xxl4ke");
-  const clap_plugin_t *p = factory->create_plugin(factory, &HOST, "com.apolo.xxl4ke");
+  CHECK(desc && !strcmp(desc->id, "com.dml.xxl4ke"), "descriptor com.dml.xxl4ke");
+  const clap_plugin_t *p = factory->create_plugin(factory, &HOST, "com.dml.xxl4ke");
   CHECK(p != nullptr, "create_plugin");
   if (!p) return 1;
   CHECK(p->init(p), "plugin.init");
@@ -455,7 +455,7 @@ int main(int argc, char **argv) {
 
     // (c) carga en una instancia NUEVA antes de activate() -> audio IDENTICO al de
     //     la instancia configurada parametro a parametro (el caso del preset/fxb)
-    const clap_plugin_t *q = factory->create_plugin(factory, &HOST, "com.apolo.xxl4ke");
+    const clap_plugin_t *q = factory->create_plugin(factory, &HOST, "com.dml.xxl4ke");
     CHECK(q != nullptr, "preset: segunda instancia (sesion nueva) creada");
     if (q) {
       CHECK(q->init(q), "preset: init 2a instancia");
@@ -630,8 +630,8 @@ int main(int argc, char **argv) {
 
   // GUI PNG offscreen
   auto render = (int (*)(const char *, const double *, const double *))
-      dlsym(lib, "apolo_xxl4ke_render_png");
-  CHECK(render != nullptr, "simbolo apolo_xxl4ke_render_png");
+      dlsym(lib, "dml_xxl4ke_render_png");
+  CHECK(render != nullptr, "simbolo dml_xxl4ke_render_png");
   if (render) {
     double shown[P_NPARAMS];
     for (int i = 0; i < P_NPARAMS; ++i) shown[i] = PARAM_DEFS[i].def;
