@@ -3,7 +3,8 @@
 > [!NOTE]
 > **Nota del autor:** no sé programar. Este plugin está hecho íntegramente con *vibe coding* (lo escriben agentes de IA bajo mi dirección, y yo lo pruebo a diario en REAPER). Tampoco soy un experto en GitHub: tenlo en cuenta al leer el código; si abres un issue y tardo en responder, no es desidia — estoy aprendiendo. Mi intención es compartir: como amante del software libre, quiero que cualquiera pueda usarlo, clonarlo y mejorarlo.
 
-<img src="docs/screenshot.png" alt="Frontal del DML XXL 4k E: filtros, EQ de 4 bandas, dinámica y sección de entrada/salida con LEDs y medidores en acción" width="210" align="right">
+<table><tr>
+<td width="60%" valign="top">
 
 **DML XXL 4k E** es un *channel strip* estéreo en formato **[CLAP](https://clap.audio)** para
 **Linux (x86‑64)**: C++17 + Cairo, sin frameworks. Está inspirado en el canal de la mesa
@@ -14,6 +15,14 @@ transformador con **oversampling ×4**.
 Tres paneles verticales al estilo de la mesa: **FILTROS + DINÁMICA**, **EQ** y **ENTRADA/SALIDA**.
 La luz roja del logo "DML" indica el oversampling activo; los medidores (GATE|COMP y nivel de
 salida con OVL) trabajan igual que en la mesa.
+
+</td>
+<td width="40%" valign="top" align="center">
+
+<img src="docs/screenshot.png" alt="Frontal del DML XXL 4k E: filtros, EQ de 4 bandas, dinámica y sección de entrada/salida con LEDs y medidores en acción" width="210">
+
+</td>
+</tr></table>
 
 ## Qué trae
 
