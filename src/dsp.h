@@ -510,8 +510,13 @@ static inline int driveLpN() {
   return v;
 }
 static inline int driveOs() {
+  // OJO (3-dic): el rango era 2..16, con lo que XXL_DRIVE_OS=1 se IGNORABA y se quedaba
+  // en x4, pese a que ESPEC 9 y el comentario de arriba prometian «=1 = etapa directa».
+  // Ahora 1 SI vale (el bucle de sub-pasos con os=1 es la etapa directa, sin interpolar):
+  // es la unica via de A/B para medir el alias sin OS, y es la que apaga la luz del logo
+  // (gui.cpp oversamplingOn).  Medido con probe_drive: ver CALIBRACION.
   static const int v = [] { double d = 4.0;
-    if (const char *e = getenv("XXL_DRIVE_OS")) { double x = atof(e); if (x >= 2 && x <= 16) d = floor(x); }
+    if (const char *e = getenv("XXL_DRIVE_OS")) { double x = atof(e); if (x >= 1 && x <= 16) d = floor(x); }
     return (int)d; }();
   return v;
 }

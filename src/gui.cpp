@@ -9,6 +9,7 @@
 // ---------------------------------------------------------------------------
 #include "gui.h"
 #include "layout.h"
+#include "dsp.h"      // driveOs(): la luz del logo refleja el OS REAL (A/B XXL_DRIVE_OS)
 
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
@@ -70,6 +71,36 @@ void txtA(cairo_t *cr, double x, double y, const char *s, double size, int align
   cairo_set_source_rgb(cr, r, g, b);
   cairo_move_to(cr, tx, ty);
   cairo_show_text(cr, s);
+}
+
+// txt con ALPHA (txt() solo pinta rgb).  Misma ancoración centrada.
+void txtRGBA(cairo_t *cr, double x, double y, const char *s, double size,
+             double r, double g, double b, double a) {
+  cairo_select_font_face(cr, "sans-serif", CAIRO_FONT_SLANT_NORMAL,
+                         CAIRO_FONT_WEIGHT_NORMAL);
+  cairo_set_font_size(cr, size);
+  cairo_text_extents_t ext;
+  cairo_text_extents(cr, s, &ext);
+  double tx = x - (ext.x_bearing + ext.width / 2.0);
+  double ty = y - (ext.y_bearing + ext.height / 2.0);
+  cairo_set_source_rgba(cr, r, g, b, a);
+  cairo_move_to(cr, tx, ty);
+  cairo_show_text(cr, s);
+}
+
+// Texto «encendido» (el logo rojo del oversampling): ocho copias del glifo desplazadas
+// ~1 px con poca alpha + el texto encima — el borde difuso que lo hace ver luminoso.
+// OJO: se HACE con copias y NO con cairo_stroke sobre el camino del texto: trazar glifos
+// cambia la tolerancia del rasterizador de cairo y alguna linea fina posterior de 1 px
+// (la regla del «INPUT») se pinta ~3/255 mas arriba.  Invisible, pero test/probe_logo.py
+// compara el frontal encendido contra el apagado y eso lo detecta.
+void txtLit(cairo_t *cr, double x, double y, const char *s, double size,
+            double r, double g, double b, double glowA = 0.30, double spread = 1.05) {
+  for (int i = 0; i < 8; ++i) {
+    double a = i * (M_PI / 4.0);
+    txtRGBA(cr, x + spread * std::cos(a), y + spread * std::sin(a), s, size, r, g, b, glowA);
+  }
+  txtRGBA(cr, x, y, s, size, r, g, b, 1.0);
 }
 
 // El «8 tumbado» (∞ = U+221E) de la falda del RATIO.  La API toy de cairo selecciona una
@@ -535,6 +566,21 @@ void drawMeterLevel(cairo_t *cr, double x, double y, double w, double h,
   }
 }
 
+// ---------------------------------------------------------------------------
+// Luz del logo = oversampling EN EL CAMINO (3‑dic, titular)
+// ---------------------------------------------------------------------------
+// El DRIVE sobremuestrea a ×4 siempre que el pote está encendido (ESPEC §9: OS fijo,
+// sin botón ni cartel).  El aviso visual es el propio logo «DML»: blanco de arranque y
+// ROJO LUMINOSO mientras el OS trabaja.  El criterio es el MISMO del DSP, para que la
+// luz y el sonido se enciendan y apaguen a la vez:
+//   · pote encendido  -> v[P_DRIVE] > 1e‑3   (dsp.h refresh(): driveOn; el display del
+//     host ya dice «OFF» con v <= 0.001 — params.h —: misma frontera)
+//   · POWER off = bypass PURO (plugin.cpp): no pasa nada por el drive -> sin OS -> sin luz
+//   · XXL_DRIVE_OS=1 (A/B interno con la etapa directa) -> sin luz: el logo no miente
+static bool oversamplingOn(const double v[P_NPARAMS]) {
+  return v[P_POWER] > 0.5 && v[P_DRIVE] > 1e-3 && driveOs() > 1;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------------------
@@ -594,11 +640,32 @@ void paint_ui(cairo_t *cr, const double v[P_NPARAMS], const double meters[4]) {
   hline(cr, 9, PANEL_W - 9, Y_DYN_ROUTING - 10.0);
 
   // ---- panel 3: logo + salida ----
-  // (2-dic, decision final del titular) El logo es SOLO identitario: siempre blanco, sin
-  // halo rojo ni cartel "OS x4".  El oversampling del DRIVE es fijo x4 con el pote
-  // encendido; el boton del logo y el param P_OS quedaron derogados (param inerte id 36
-  // para no mover los ids de x3//3).  Ver ESPEC 9 y CALIBRACION 49.
-  txt(cr, LOGO_X, LOGO_Y, "DML", 14, true, 0.95, 0.95, 0.95);   // 2-dic: Apolo -> DML
+  // El logo es identitario y hace de UNIQUE indicador del oversampling (3-dic, titular,
+  // que recuperamos del boton derogado): blanco al arrancar y con el DRIVE en OFF (7h),
+  // ROJO LUMINOSO con halo mientras la etapa de drive trabaja a x4.  Sin cartel "OS x4"
+  // y sin boton: el param P_OS sigue inerte (id 36) y el OS es fijo x4 con el pote
+  // encendido.  Ver ESPEC 9 y CALIBRACION 49.
+  const bool osOn = oversamplingOn(v);
+  if (osOn) {
+    // El rojo de siempre (1.0, 0.15, 0.08): manto amplio y suave sobre el panel + nucleo
+    // ceñido al "DML".  Recortado al panel 3 y por encima de la linea del pie (y=60).
+    struct Halo { double r0, r1, a; } halos[2] = { {4.0, 42.0, 0.26}, {1.5, 18.0, 0.45} };
+    for (int h = 0; h < 2; ++h) {
+      cairo_pattern_t *gl = cairo_pattern_create_radial(LOGO_X, LOGO_Y, halos[h].r0,
+                                                        LOGO_X, LOGO_Y, halos[h].r1);
+      cairo_pattern_add_color_stop_rgba(gl, 0.0, 1.0, 0.15, 0.08, halos[h].a);
+      cairo_pattern_add_color_stop_rgba(gl, 1.0, 1.0, 0.15, 0.08, 0.0);
+      cairo_set_source(cr, gl);
+      // el manto ancho no cruza los bordes del panel ni la regla del pie
+      double x0 = 2 * PANEL_W + 5.0, x1 = 3 * PANEL_W - 5.0;
+      cairo_rectangle(cr, x0, 3.0, x1 - x0, 55.0);
+      cairo_fill(cr);
+      cairo_pattern_destroy(gl);
+    }
+    txtLit(cr, LOGO_X, LOGO_Y, "DML", 14, 0.99, 0.17, 0.11);   // texto encendido
+  } else {
+    txt(cr, LOGO_X, LOGO_Y, "DML", 14, true, 0.95, 0.95, 0.95);   // 2-dic: Apolo -> DML
+  }
   txt(cr, LOGO_X, LOGO_Y + 15, "XXL 4k E", 10.5, true, 0.9, 0.9, 0.9);
   hline(cr, 2 * PANEL_W + 9, 3 * PANEL_W - 9, 60.0);
   sectionHeader(cr, 2 * PANEL_W, "INPUT", Y_INPUT, 8.0);
@@ -1024,8 +1091,14 @@ void Editor::wake() {
 extern "C" EXPORT int dml_xxl4ke_render_png(const char *path, const double *v,
                                               const double *meters) {
   double dv[P_NPARAMS];
-  if (v) memcpy(dv, v, sizeof dv);
-  else for (int i = 0; i < P_NPARAMS; ++i) dv[i] = PARAM_DEFS[i].def;
+  // v == NULL -> defaults.  Con v, una entrada NaN deja el DEFAULT de ese param (así un
+  // test puede pintar «defaults + DRIVE a 0.6» sin conocer los 39 valores de fábrica).
+  if (v) {
+    for (int i = 0; i < P_NPARAMS; ++i)
+      dv[i] = std::isnan(v[i]) ? PARAM_DEFS[i].def : v[i];
+  } else {
+    for (int i = 0; i < P_NPARAMS; ++i) dv[i] = PARAM_DEFS[i].def;
+  }
   double mm[4] = { meters ? meters[0] : 0.0, meters ? meters[1] : 0.0,
                    (meters && meters[2] > 0.5) ? 1.0 : 0.0,
                    meters ? meters[3] : -140.0 };
